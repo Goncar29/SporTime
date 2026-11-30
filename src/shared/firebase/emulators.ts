@@ -1,10 +1,6 @@
 import { initializeApp } from "firebase/app";
-import {
-  connectAuthEmulator,
-  getAuth,
-  GoogleAuthProvider,
-  signInWithCredential,
-} from "firebase/auth";
+import { connectAuthEmulator, GoogleAuthProvider, signInWithCredential } from "firebase/auth";
+import { firebaseAuth } from "../../auth/infrastructure/firebaseAuth";
 
 declare global {
   interface Window {
@@ -18,13 +14,15 @@ declare global {
  * `demo-` project, which cannot reach real data. Never part of a production build.
  */
 export function connectToEmulators(): void {
-  const app = initializeApp({
+  // Becomes the app's default app, so firebaseApp() hands it out from now on.
+  initializeApp({
     apiKey: "demo-key",
     authDomain: "localhost",
     projectId: "demo-sportime",
     appId: "demo-app",
   });
-  const auth = getAuth(app);
+  // The same Auth the app uses, so these tests run its real start-up.
+  const auth = firebaseAuth();
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
 
   window.signInForTest = (name) =>

@@ -1,7 +1,6 @@
 import {
   GoogleAuthProvider,
   deleteUser,
-  getAuth,
   reauthenticateWithPopup,
   reauthenticateWithRedirect,
   signOut,
@@ -13,7 +12,7 @@ import {
   redirectReauthenticatedUserId,
   toFailure,
 } from "../../auth/infrastructure/firebaseAuthGateway";
-import { firebaseApp } from "../../shared/firebase/firebaseApp";
+import { firebaseAuth, googleSignIn } from "../../auth/infrastructure/firebaseAuth";
 import type { AccountIdentity } from "../application/ports";
 
 /** Firebase refuses to remove an account after about five minutes; this leaves a margin. */
@@ -69,7 +68,7 @@ function takePendingDeletion(): { userId: string; at: number } | null {
 }
 
 export function createFirebaseAccountIdentity(userId: string): AccountIdentity {
-  const auth = getAuth(firebaseApp());
+  const auth = firebaseAuth();
   // Kept across attempts, so one identity must serve every attempt for this account. Monotonic
   // time, so a wrong device clock cannot extend it, and a sign-in only ever gets more recent.
   let recentUntil = 0;
@@ -117,7 +116,7 @@ export function createFirebaseAccountIdentity(userId: string): AccountIdentity {
       const viaRedirect = async () => {
         rememberPendingDeletion(userId);
         try {
-          await reauthenticateWithRedirect(user, provider);
+          await reauthenticateWithRedirect(user, provider, googleSignIn);
         } catch (error) {
           // The page never left, so nothing will come back to finish it.
           takePendingDeletion();
@@ -128,7 +127,7 @@ export function createFirebaseAccountIdentity(userId: string): AccountIdentity {
         if (currentSignInMethod() === "redirect") {
           await viaRedirect();
         } else {
-          await reauthenticateWithPopup(user, provider);
+          await reauthenticateWithPopup(user, provider, googleSignIn);
         }
       } catch (error) {
         if (errorCode(error) !== "auth/popup-blocked") throw toFailure(error);
