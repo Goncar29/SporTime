@@ -95,6 +95,11 @@ pnpm exec firebase deploy --only firestore:rules   # rules first, when they chan
 pnpm exec firebase deploy --only hosting
 ```
 
+## Capacity and plans
+
+How many daily users fit on Firebase's free Spark plan, its limits, and what to check before
+moving to the paid Blaze plan: [docs/capacity-and-plans.md](docs/capacity-and-plans.md).
+
 ---
 
 <p align="center">
