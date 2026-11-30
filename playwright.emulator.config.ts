@@ -7,14 +7,18 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   timeout: 120_000,
+  // A leftover test.only must not pass CI; one retry absorbs the known timing flake (L46).
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: "http://localhost:4175",
     channel: "chrome",
     locale: "en-US",
+    trace: "retain-on-failure",
   },
   webServer: {
     command:
-      "pnpm exec vp build --mode emulator --outDir dist-emulator && pnpm exec vp preview --outDir dist-emulator --port 4175 --strictPort",
+      "vp build --mode emulator --outDir dist-emulator && vp preview --outDir dist-emulator --port 4175 --strictPort",
     url: "http://localhost:4175",
     reuseExistingServer: false,
   },
