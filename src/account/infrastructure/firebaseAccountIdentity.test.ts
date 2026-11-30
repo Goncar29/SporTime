@@ -15,6 +15,7 @@ const auth = vi.hoisted(() => ({
 
 vi.mock("firebase/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("firebase/auth")>()),
+  initializeAuth: () => auth,
   getAuth: () => auth,
   reauthenticateWithPopup: auth.reauthenticateWithPopup,
   reauthenticateWithRedirect: auth.reauthenticateWithRedirect,
@@ -51,6 +52,23 @@ describe("confirm", () => {
       ...auth.reauthenticateWithPopup.mock.calls,
       ...auth.reauthenticateWithRedirect.mock.calls,
     ]);
+
+  it("loads Google's sign-in for the re-confirmation only when it is asked for", async () => {
+    const { browserPopupRedirectResolver } = await import("firebase/auth");
+    await createFirebaseAccountIdentity("u1").confirm();
+    expect(auth.reauthenticateWithPopup).toHaveBeenCalledWith(
+      auth.currentUser,
+      expect.anything(),
+      browserPopupRedirectResolver,
+    );
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    await createFirebaseAccountIdentity("u1").confirm();
+    expect(auth.reauthenticateWithRedirect).toHaveBeenCalledWith(
+      auth.currentUser,
+      expect.anything(),
+      browserPopupRedirectResolver,
+    );
+  });
 
   it("lets Google re-confirm without forcing its chooser, since the modal already asked", async () => {
     await createFirebaseAccountIdentity("u1").confirm();
