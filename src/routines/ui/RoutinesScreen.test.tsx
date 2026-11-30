@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
-import type { Routine } from "../domain/routine";
+import { withOutbox, type Outbox } from "../../shared/application/outbox";
+import { useNewestList } from "../../shared/ui/useNewestList";
+import type { Routine, RoutineDraft } from "../domain/routine";
 import { RoutinesScreen } from "./RoutinesScreen";
 
 const own: Routine = { id: "r1", name: "Empuje", createdAt: 2, stages: [] };
@@ -235,5 +237,77 @@ describe("copies that could not be opened (T29 W5)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Block/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Delete the routine from/ })).toHaveLength(2);
+  });
+});
+
+describe("Show more while a save is held on the device (T40)", () => {
+  /** Routines read through an outbox still holding one save; each read answers when told to. */
+  function ShownThroughOutbox({ outbox }: { outbox: Outbox<Routine, RoutineDraft> }) {
+    const list = useNewestList(outbox.subscribe, "Loading routines");
+    return (
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["en-US"]}>
+        <RoutinesScreen
+          routines={list.items}
+          errors={[]}
+          onBack={vi.fn()}
+          onNew={vi.fn()}
+          onOpen={vi.fn()}
+          onEdit={vi.fn()}
+          onRemove={vi.fn()}
+          onShowMore={list.hasMore ? list.showMore : undefined}
+        />
+      </I18nProvider>
+    );
+  }
+
+  it("keeps the list and the focused Show more button until the bigger read answers", () => {
+    const reads: { newest: number | undefined; answer: (items: Routine[]) => void }[] = [];
+    const routine = (index: number): Routine => ({
+      id: `r${index}`,
+      name: `Routine ${index}`,
+      createdAt: 100 - index,
+      stages: [],
+    });
+    const outbox = withOutbox<Routine, RoutineDraft>({
+      collection: {
+        subscribe(onData, _onError, newest) {
+          reads.push({ newest, answer: onData });
+          return () => undefined;
+        },
+        newId: () => "new",
+        put: () => new Promise(() => undefined),
+        has: () => Promise.resolve(false),
+      },
+      store: {
+        load: () => [{ id: "held", draft: { name: "Held", createdAt: 1000, stages: [] } }],
+        save: () => undefined,
+      },
+      parse: (id, draft) => ({ id, ...(draft as RoutineDraft) }),
+      newestFirst: (a, b) => b.createdAt - a.createdAt,
+      // Never ready, so the save stays held on the device.
+      whenReady: () => Promise.resolve(false),
+    });
+    const answer = () => {
+      const read = reads.at(-1)!;
+      act(() => {
+        read.answer(
+          Array.from({ length: Math.min(50, read.newest ?? 50) }, (_, i) => routine(i + 1)),
+        );
+      });
+    };
+    render(<ShownThroughOutbox outbox={outbox} />);
+    answer();
+    const list = () =>
+      within(screen.getByRole("list", { name: "Routines" })).getAllByRole("listitem");
+    expect(list()).toHaveLength(20);
+    const showMore = screen.getByRole("button", { name: "Show more" });
+    showMore.focus();
+    fireEvent.click(showMore);
+    expect(reads.map(({ newest }) => newest)).toEqual([21, 41]);
+    expect(list()).toHaveLength(20);
+    expect(screen.getByRole("button", { name: "Show more" })).toHaveFocus();
+    answer();
+    expect(list()).toHaveLength(40);
+    expect(screen.getByRole("button", { name: "Show more" })).toHaveFocus();
   });
 });
