@@ -136,6 +136,20 @@ describe("createFirestoreContactStore", () => {
     expect(writes()).toEqual(["setDoc users/u1/contacts/bob"]);
   });
 
+  it("finds who an email stands for without adding them, refusing like add", async () => {
+    const { contacts, store } = setup();
+    await expect(contacts.find(" Bob@Example.COM ")).resolves.toEqual(bob);
+    expect(firestore.calls).toEqual(["serverRead directory/bob@example.com"]);
+    expect(writes()).toEqual([]);
+    expect(store.load()).toEqual([]);
+
+    expect(await refusalOf(contacts.find("carol@example.com"))).toBe("notListed");
+    expect(await refusalOf(contacts.find("bob"))).toBe("invalidEmail");
+    firestore.serverReachable = false;
+    expect(await refusalOf(contacts.find("bob@example.com"))).toBe("offline");
+    expect(writes()).toEqual([]);
+  });
+
   it("keeps only a Google photo and a clean name", async () => {
     firestore.directory.set("directory/bob@example.com", {
       uid: "bob",

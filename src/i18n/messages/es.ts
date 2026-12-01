@@ -192,7 +192,7 @@ export const es: Messages = {
   privacySections: [
     {
       heading: "Qué guardamos",
-      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión. También guardamos tus entrenamientos guardados, tus rutinas y tus sesiones terminadas, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas.",
+      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión. También guardamos tus entrenamientos guardados, tus rutinas y tus sesiones terminadas, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
     },
     {
       heading: "Dónde se guarda",
@@ -213,6 +213,19 @@ export const es: Messages = {
   ],
   privacyContactHeading: "Contacto",
   privacyContactBody: "Para consultas sobre tus datos, o para pedirnos que los borremos, escribe a",
+  shareApp: "Compartir SporTime",
+  shareAppHint:
+    "Muéstrale este código a alguien: puede escanearlo con la cámara de su teléfono para abrir SporTime.",
+  qrCodeOf: (value) => `Código QR: ${value}`,
+  shareContact: "Mi QR de contacto",
+  shareContactHint:
+    "Muéstrale este código a alguien: al escanearlo con la cámara de su teléfono, SporTime le ofrece agregarte como contacto.",
+  shareContactNeedsListing:
+    "Para que te agreguen desde tu código, tienen que poder encontrarte por email.",
+  shareContactLetFind: "Permitir que me encuentren",
+  addFromQr: "Agregar contacto",
+  addFromQrFinding: "Buscando…",
+  addFromQrConfirm: "Agregar contacto",
   deleteAccount: "Eliminar cuenta",
   deleteAccountWarning:
     "Esto borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas y tus contactos, y las personas que bloqueaste. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. No se puede deshacer.",

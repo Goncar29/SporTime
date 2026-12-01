@@ -186,7 +186,7 @@ export const en: Messages = {
   privacySections: [
     {
       heading: "What we keep",
-      body: "From your Google account we use your name, email and profile photo, to show who is signed in. We also keep your saved workouts, routines and finished sessions, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines.",
+      body: "From your Google account we use your name, email and profile photo, to show who is signed in. We also keep your saved workouts, routines and finished sessions, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
     },
     {
       heading: "Where it is kept",
@@ -207,6 +207,19 @@ export const en: Messages = {
   ],
   privacyContactHeading: "Contact",
   privacyContactBody: "For questions about your data, or to ask us to remove it, write to",
+  shareApp: "Share SporTime",
+  shareAppHint:
+    "Show this code to someone: they can scan it with their phone's camera to open SporTime.",
+  qrCodeOf: (value) => `QR code: ${value}`,
+  shareContact: "My contact QR",
+  shareContactHint:
+    "Show this code to someone: when they scan it with their phone's camera, SporTime offers to add you as a contact.",
+  shareContactNeedsListing:
+    "To add you from your code, people need to be able to find you by email.",
+  shareContactLetFind: "Let people find me",
+  addFromQr: "Add contact",
+  addFromQrFinding: "Looking them up…",
+  addFromQrConfirm: "Add contact",
   deleteAccount: "Delete account",
   deleteAccountWarning:
     "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, and the people you blocked. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",

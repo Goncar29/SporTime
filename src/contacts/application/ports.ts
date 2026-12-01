@@ -18,6 +18,11 @@ export interface ContactStore {
    * the contact is stored on this device; rejects with `ContactRefused` when they cannot be added.
    */
   add(email: string): Promise<AddedContact>;
+  /**
+   * Who `add` would keep for the email, without keeping them, so they can be shown first; rejects
+   * with `ContactRefused` as `add` would.
+   */
+  find(email: string): Promise<Contact>;
   /** Settles when the server answers, which never happens offline, so callers must not wait for it. */
   remove(uid: string): Promise<void>;
 }

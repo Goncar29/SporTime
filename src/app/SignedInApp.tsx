@@ -9,6 +9,7 @@ import type { ContactStore } from "../contacts/application/ports";
 import type { DirectoryListing } from "../directory/application/ports";
 import type { HistoryLog } from "../history/application/ports";
 import type { RoutineLibrary, SeenRoutines } from "../routines/application/ports";
+import type { PendingAdd } from "../share/application/ports";
 import type { BlockedSenders, InboxReceiving, RoutineSharing } from "../sharing/application/ports";
 import type { WorkoutLibrary } from "../workouts/application/ports";
 import { App, type TimerDependencies } from "./App";
@@ -58,13 +59,21 @@ interface SignedInAppProps {
   /** Who is signed in, with the sign-out button driven by `signOut`. */
   account?: (signOut: AccountSignOut) => ReactNode;
   reload?: () => void;
+  /** A contact QR opened before signing in, offered once the app shows. */
+  pendingAdd?: PendingAdd;
 }
 
 const reloadPage = () => {
   location.reload();
 };
 
-export function SignedInApp({ timer, storesFor, account, reload = reloadPage }: SignedInAppProps) {
+export function SignedInApp({
+  timer,
+  storesFor,
+  account,
+  reload = reloadPage,
+  pendingAdd,
+}: SignedInAppProps) {
   const { user, reportFailure } = useAuth();
   const stores = useMemo(() => storesFor(user.id), [storesFor, user.id]);
   const { id, name, email, photoUrl } = user;
@@ -103,6 +112,8 @@ export function SignedInApp({ timer, storesFor, account, reload = reloadPage }: 
       routines={stores.routines}
       directory={directory}
       contactStore={stores.contacts}
+      ownEmail={email}
+      pendingAdd={pendingAdd}
       sharing={sharing}
       receiving={stores.receiving}
       seenRoutines={stores.seenRoutines}

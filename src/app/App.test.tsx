@@ -39,6 +39,7 @@ import type { WorkoutLibrary } from "../workouts/application/ports";
 import type { SavedWorkout } from "../workouts/domain/savedWorkout";
 import { defaultConfig } from "../workouts/domain/workout";
 import { createFakeWorkoutLibrary } from "../workouts/infrastructure/fakeWorkoutLibrary";
+import type { PendingAdd } from "../share/application/ports";
 import { App } from "./App";
 
 interface Stores {
@@ -63,6 +64,10 @@ interface Stores {
   updater?: AppUpdater;
   /** This tab is signing out. */
   signingOut?: boolean;
+  /** The signed-in account's email; without it, Profile offers no contact QR. */
+  ownEmail?: string;
+  /** The email of someone to add, from a contact QR; without it, nothing is offered. */
+  pendingAdd?: PendingAdd;
 }
 
 function setup({
@@ -79,6 +84,8 @@ function setup({
   deletionConfirmedByRedirect = () => Promise.resolve(false),
   updater = createAppUpdater(() => undefined),
   signingOut = false,
+  ownEmail,
+  pendingAdd,
 }: Stores = {}) {
   let now = 0;
   const timer = {
@@ -107,6 +114,8 @@ function setup({
           deletionConfirmedByRedirect={deletionConfirmedByRedirect}
           otherTabs={otherTabs}
           signingOut={signingOut}
+          ownEmail={ownEmail}
+          pendingAdd={pendingAdd}
         />
       </UpdateProvider>
     </I18nProvider>
@@ -555,6 +564,19 @@ describe("tab navigation", () => {
     expect(heading("Profile")).toBeInTheDocument();
   });
 
+  it("shows SporTime's address as a QR code from Profile and returns there", () => {
+    setup();
+    click("Profile");
+    click("Share SporTime");
+    expect(heading("Share SporTime")).toBeInTheDocument();
+    expect(tab("Profile")).toHaveAttribute("aria-current", "page");
+    const address = `${window.location.origin}/`;
+    expect(screen.getByRole("img", { name: `QR code: ${address}` })).toBeInTheDocument();
+    expect(screen.getByText(address)).toBeInTheDocument();
+    click("Back");
+    expect(heading("Profile")).toBeInTheDocument();
+  });
+
   it("saves on the Timer tab and loads from the Saved tab back into the Timer", () => {
     setup();
     click(/^EMOM/);
@@ -674,6 +696,15 @@ describe("App account data", () => {
       }
       click("Back");
       expect(screen.getByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
+    });
+
+    it("says that my contact QR shows my email to anyone who scans it", () => {
+      setup();
+      click("Profile");
+      click("Privacy");
+      expect(screen.getByRole("main")).toHaveTextContent(
+        "Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
+      );
     });
 
     it("names who to contact about the data, with a link that writes to them", () => {
@@ -2266,6 +2297,157 @@ describe("routines", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("We couldn't delete that routine.");
     expect(consoleError).toHaveBeenCalledWith("Deleting a routine failed:", "no code");
     consoleError.mockRestore();
+  });
+});
+
+describe("adding from a contact QR", () => {
+  const bob = {
+    id: "bob",
+    name: "Bob Stone",
+    email: "Bob@Example.com",
+    photoUrl: null,
+  };
+  const settle = () => act(() => Promise.resolve());
+  const pending = (email: string) => ({ read: () => email, clear: vi.fn() });
+  const savedContacts = () =>
+    JSON.parse(localStorage.getItem("sportime.fakeContacts.alice") ?? "[]") as Contact[];
+
+  beforeEach(async () => {
+    localStorage.clear();
+    await createFakeDirectoryListing(bob).list();
+  });
+
+  it("asks first, showing who it is, then adds them and opens Contacts", async () => {
+    const pendingAdd = pending("bob@example.com");
+    setup({ contacts: createFakeContactStore("alice"), pendingAdd });
+    expect(screen.getByRole("heading", { name: "Add contact" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "page");
+    await settle();
+    expect(screen.getByText("Bob Stone")).toBeInTheDocument();
+    expect(screen.getByText("bob@example.com")).toBeInTheDocument();
+    expect(pendingAdd.clear).toHaveBeenCalled();
+    expect(savedContacts()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add contact" }));
+    await settle();
+    expect(screen.getByRole("heading", { name: "Contacts" })).toBeInTheDocument();
+    expect(savedContacts().map(({ uid }) => uid)).toEqual(["bob"]);
+    expect(screen.getByText("Bob Stone")).toBeInTheDocument();
+  });
+
+  it("adds nobody when cancelled", async () => {
+    setup({ contacts: createFakeContactStore("alice"), pendingAdd: pending("bob@example.com") });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("heading", { name: "Add contact" })).not.toBeInTheDocument();
+    expect(savedContacts()).toEqual([]);
+  });
+
+  it("says why someone cannot be added, and offers no Add", async () => {
+    setup({ contacts: createFakeContactStore("alice"), pendingAdd: pending("carol@example.com") });
+    await settle();
+    expect(
+      screen.getByText(
+        "Nobody can be found by that email. Ask them to turn on “Let people find me by email” in their Profile.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add contact" })).not.toBeInTheDocument();
+    expect(savedContacts()).toEqual([]);
+  });
+
+  it("says so when they are already a contact", async () => {
+    const contacts = createFakeContactStore("alice");
+    await contacts.add("bob@example.com");
+    setup({ contacts, pendingAdd: pending("bob@example.com") });
+    await settle();
+    expect(screen.getByText("That person is already in your contacts.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add contact" })).not.toBeInTheDocument();
+  });
+
+  it("offers nothing without contacts", () => {
+    setup({ pendingAdd: pending("bob@example.com") });
+    expect(screen.queryByRole("heading", { name: "Add contact" })).not.toBeInTheDocument();
+  });
+});
+
+describe("my contact QR", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const me = {
+    id: "u1",
+    name: "Ana Pérez",
+    email: "Ana@Example.com",
+    photoUrl: null,
+  };
+  const contactLink = `${window.location.origin}/?add=Ana%40Example.com`;
+  const settle = () => act(() => Promise.resolve());
+  const open = (stores: Stores) => {
+    setup({ contacts: createFakeContactStore(me.id), ownEmail: me.email, ...stores });
+    click("Profile");
+    click("My contact QR");
+  };
+
+  it("is offered only with contacts, the directory and my email", () => {
+    const directory = createFakeDirectoryListing(me);
+    setup({ directory, contacts: createFakeContactStore(me.id) });
+    click("Profile");
+    expect(screen.queryByRole("button", { name: "My contact QR" })).not.toBeInTheDocument();
+    cleanup();
+    setup({ directory, ownEmail: me.email });
+    click("Profile");
+    expect(screen.queryByRole("button", { name: "My contact QR" })).not.toBeInTheDocument();
+    cleanup();
+    setup({ contacts: createFakeContactStore(me.id), ownEmail: me.email });
+    click("Profile");
+    expect(screen.queryByRole("button", { name: "My contact QR" })).not.toBeInTheDocument();
+  });
+
+  it("shows a QR code with a link that adds me, when people can find me by email", async () => {
+    await createFakeDirectoryListing(me).list();
+    open({ directory: createFakeDirectoryListing(me) });
+    expect(screen.getByRole("heading", { name: "My contact QR" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("img", { name: `QR code: ${contactLink}` })).toBeInTheDocument();
+    expect(screen.getByText("Ana@Example.com")).toBeInTheDocument();
+    click("Back");
+    expect(screen.getByRole("heading", { name: "Profile" })).toBeInTheDocument();
+  });
+
+  it("explains why it is needed and offers to let people find me, then shows the code", async () => {
+    const fake = createFakeDirectoryListing(me);
+    const directory = { ...fake, list: vi.fn(() => fake.list()) };
+    open({ directory });
+    expect(
+      screen.getByText("To add you from your code, people need to be able to find you by email."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /^QR code/ })).not.toBeInTheDocument();
+    expect(localStorage.getItem("sportime.fakeDirectory.ana@example.com")).toBeNull();
+
+    click("Let people find me");
+    await settle();
+    expect(directory.list).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("img", { name: `QR code: ${contactLink}` })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Let people find me" })).not.toBeInTheDocument();
+  });
+
+  it("says so when letting people find me is refused, and shows no code", async () => {
+    const fake = createFakeDirectoryListing(me);
+    open({ directory: { ...fake, list: () => Promise.reject(new Error("denied")) } });
+    click("Let people find me");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't change whether people can find you by email.",
+    );
+    expect(screen.queryByRole("img", { name: /^QR code/ })).not.toBeInTheDocument();
+  });
+
+  it("shows no code while it is unknown whether people can find me", () => {
+    const fake = createFakeDirectoryListing(me);
+    open({ directory: { ...fake, subscribe: () => () => undefined } });
+    expect(screen.queryByRole("img", { name: /^QR code/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Let people find me" })).not.toBeInTheDocument();
   });
 });
 

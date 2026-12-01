@@ -144,6 +144,7 @@ export function createFirestoreContactStore(
           return { contact, saved: answer };
         });
       }),
+    find: (email) => findContact(email, { entryOf, current, ownUid: userId }),
     async remove(uid) {
       const ref = doc(contacts, uid);
       const { answer } = await guard(async () => {
