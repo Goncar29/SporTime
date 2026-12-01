@@ -118,6 +118,19 @@ export interface Messages {
   privacyContactHeading: string;
   /** Shown before the contact email, which is not translated. */
   privacyContactBody: string;
+  shareApp: string;
+  shareAppHint: string;
+  /** The QR code's accessible name, with the text it holds. */
+  qrCodeOf: (value: string) => string;
+  shareContact: string;
+  shareContactHint: string;
+  /** Shown instead of the contact QR while people cannot find the account by email. */
+  shareContactNeedsListing: string;
+  shareContactLetFind: string;
+  /** The heading of the screen a contact QR opens, to add the person it stands for. */
+  addFromQr: string;
+  addFromQrFinding: string;
+  addFromQrConfirm: string;
   deleteAccount: string;
   deleteAccountWarning: string;
   deleteAccountConfirmNote: string;

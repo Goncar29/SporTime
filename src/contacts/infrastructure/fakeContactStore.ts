@@ -30,6 +30,16 @@ export function createFakeContactStore(userId: string): ContactStore {
     });
   };
 
+  const find = (email: string) =>
+    findContact(email, {
+      entryOf: (address) =>
+        navigator.onLine
+          ? Promise.resolve(fakeDirectoryEntry(address))
+          : Promise.reject(new ContactRefused("offline")),
+      current: () => Promise.resolve(read()),
+      ownUid: userId,
+    });
+
   return {
     subscribe(onData) {
       listeners.add(onData);
@@ -38,17 +48,11 @@ export function createFakeContactStore(userId: string): ContactStore {
     },
     add: (email) =>
       serial(async () => {
-        const contact = await findContact(email, {
-          entryOf: (address) =>
-            navigator.onLine
-              ? Promise.resolve(fakeDirectoryEntry(address))
-              : Promise.reject(new ContactRefused("offline")),
-          current: () => Promise.resolve(read()),
-          ownUid: userId,
-        });
+        const contact = await find(email);
         write([...read(), contact]);
         return { contact, saved: Promise.resolve() };
       }),
+    find,
     remove(uid) {
       write(read().filter((contact) => contact.uid !== uid));
       return Promise.resolve();

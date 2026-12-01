@@ -22,6 +22,20 @@ describe("createFakeContactStore", () => {
     vi.restoreAllMocks();
   });
 
+  it("finds someone listed in the fake directory without adding them", async () => {
+    await createFakeDirectoryListing(bob).list();
+    const contacts = createFakeContactStore("alice");
+    await expect(contacts.find("bob@example.com")).resolves.toEqual({
+      uid: "bob",
+      name: "Bob Stone",
+      photo: bob.photoUrl,
+      email: "bob@example.com",
+    });
+    expect(localStorage.getItem("sportime.fakeContacts.alice")).toBeNull();
+    expect(await kindOf(contacts.find("carol@example.com"))).toBe("notListed");
+    expect(await kindOf(createFakeContactStore("bob").find("bob@example.com"))).toBe("self");
+  });
+
   it("adds someone listed in the fake directory, lists and removes them", async () => {
     await createFakeDirectoryListing(bob).list();
     const contacts = createFakeContactStore("alice");

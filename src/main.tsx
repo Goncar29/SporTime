@@ -24,6 +24,7 @@ import {
 } from "./install/infrastructure/browserInstall";
 import { InstallProvider } from "./install/ui/InstallProvider";
 import type { RoutineDraft } from "./routines/domain/routine";
+import { capturePendingAdd, sessionPendingAdd } from "./share/infrastructure/pendingAdd";
 import type { BlockedSender } from "./sharing/domain/blockedSender";
 import { blockedOutboxKey } from "./sharing/infrastructure/blockedOutboxKey";
 import { startBrowserUpdates } from "./update/infrastructure/browserUpdates";
@@ -39,6 +40,10 @@ import {
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element not found");
+
+// First, before signing in can leave the page: a contact QR's link waits for the app in this tab.
+capturePendingAdd();
+const pendingAdd = sessionPendingAdd();
 
 // Before any await below: the browser may offer the install while the rest still loads.
 const install = createBrowserInstall();
@@ -430,6 +435,7 @@ createRoot(root).render(
                 <SignedInApp
                   timer={timer}
                   storesFor={storesFor}
+                  pendingAdd={pendingAdd}
                   account={(signOut) => <AccountMenu signOut={signOut} />}
                 />
               )}

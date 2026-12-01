@@ -13,6 +13,9 @@ interface ProfileScreenProps {
   deletion: AccountDeletion;
   onOpenSettings: () => void;
   onOpenPrivacy: () => void;
+  onOpenShareApp: () => void;
+  /** Without it, no contact QR is offered. */
+  onOpenShareContact?: () => void;
   /** Without it, the Routines section is not offered. */
   onOpenRoutines?: () => void;
   /** How many received routines are new (T27); none is shown while unknown (null) or zero. */
@@ -31,6 +34,8 @@ export function ProfileScreen({
   deletion,
   onOpenSettings,
   onOpenPrivacy,
+  onOpenShareApp,
+  onOpenShareContact,
   onOpenRoutines,
   newRoutineCount = null,
   onOpenContacts,
@@ -75,6 +80,16 @@ export function ProfileScreen({
             <Chevron />
           </button>
         )}
+        {onOpenShareContact && (
+          <button className={profile.item} onClick={onOpenShareContact}>
+            {t.shareContact}
+            <Chevron />
+          </button>
+        )}
+        <button className={profile.item} onClick={onOpenShareApp}>
+          {t.shareApp}
+          <Chevron />
+        </button>
         <button className={profile.item} onClick={onOpenSettings}>
           {t.settings}
           <Chevron />

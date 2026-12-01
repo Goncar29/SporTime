@@ -1,0 +1,7 @@
+.code {
+  display: block;
+  width: min(100%, 18rem);
+  height: auto;
+  margin: 1.5rem auto 1rem;
+  border-radius: 0.5rem;
+}

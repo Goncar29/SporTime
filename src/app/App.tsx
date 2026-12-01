@@ -27,6 +27,11 @@ import type {
   UnopenedCopy,
 } from "../sharing/application/ports";
 import { blockedSenderOf, isBlocked, type BlockedSender } from "../sharing/domain/blockedSender";
+import type { PendingAdd } from "../share/application/ports";
+import { appAddress } from "../share/domain/appAddress";
+import { AddContactScreen } from "../share/ui/AddContactScreen";
+import { ShareAppScreen } from "../share/ui/ShareAppScreen";
+import { ShareContactScreen } from "../share/ui/ShareContactScreen";
 import { BlockedScreen } from "../sharing/ui/BlockedScreen";
 import { ShareRoutineScreen } from "../sharing/ui/ShareRoutineScreen";
 import type { SubscribeToList, SubscribeToNewest } from "../shared/application/liveList";
@@ -94,6 +99,13 @@ interface AppProps {
   directory?: DirectoryListing;
   /** Without it, Profile offers no Contacts section. */
   contactStore?: ContactStore;
+  /** The signed-in account's email; without it (or contacts and the directory), no contact QR. */
+  ownEmail?: string;
+  /**
+   * The email of a contact QR opened before the app started; without it (or contacts), the app
+   * opens on the Timer.
+   */
+  pendingAdd?: PendingAdd;
   /** Sends copies of routines to contacts; without it (or contacts), no routine offers Share. */
   sharing?: RoutineSharing;
   /**
@@ -126,13 +138,17 @@ interface AppProps {
 }
 
 /**
- * Settings, Privacy, Contacts, with the blocked list, and Routines, with its view and editor, open
- * from Profile, so its tab stays marked while they are shown.
+ * Settings, Privacy, the two QR codes, Contacts, with the blocked list, and Routines, with its view
+ * and editor, open from Profile, so its tab stays marked while they are shown. So does adding the
+ * person a contact QR stands for.
  */
 type Screen =
   | Tab
   | "settings"
   | "privacy"
+  | "shareApp"
+  | "shareContact"
+  | "addContact"
   | "contacts"
   | "blocked"
   | "routines"
@@ -143,6 +159,9 @@ type Screen =
 const tabOf = (screen: Screen): Tab =>
   screen === "settings" ||
   screen === "privacy" ||
+  screen === "shareApp" ||
+  screen === "shareContact" ||
+  screen === "addContact" ||
   screen === "contacts" ||
   screen === "blocked" ||
   screen === "routines" ||
@@ -174,6 +193,8 @@ export function App({
   routines,
   directory,
   contactStore,
+  ownEmail,
+  pendingAdd,
   sharing,
   receiving,
   seenRoutines,
@@ -189,7 +210,15 @@ export function App({
   const [configs, setConfigs] = useState(initialConfigs);
   const [selectedMode, setSelectedMode] = useState<WorkoutMode>("tabata");
   const [active, setActive] = useState<ActiveWorkout | null>(null);
-  const [screen, setScreen] = useState<Screen>("timer");
+  // Read without forgetting it, so a second render (StrictMode) still finds it; forgotten below.
+  const [addEmail, setAddEmail] = useState(() => pendingAdd?.read() ?? null);
+  const [screen, setScreen] = useState<Screen>(() =>
+    addEmail !== null && contactStore ? "addContact" : "timer",
+  );
+  // Offered once: a reload after this opens on the Timer.
+  useEffect(() => {
+    pendingAdd?.clear();
+  }, [pendingAdd]);
   const [saveFailure, setSaveFailure] = useState<{
     what: "workout" | "session";
     kind: StoreFailureKind;
@@ -546,6 +575,16 @@ export function App({
             onOpenPrivacy={() => {
               setScreen("privacy");
             }}
+            onOpenShareApp={() => {
+              setScreen("shareApp");
+            }}
+            onOpenShareContact={
+              contactStore && directory && ownEmail
+                ? () => {
+                    setScreen("shareContact");
+                  }
+                : undefined
+            }
             onOpenRoutines={
               routines &&
               (() => {
@@ -564,6 +603,36 @@ export function App({
             contactCount={contactCount}
             findByEmail={directory && <FindByEmailSwitch listing={directory} />}
           />
+        );
+      case "shareApp":
+        return <ShareAppScreen address={appAddress()} onBack={openProfile} />;
+      case "shareContact":
+        return (
+          directory &&
+          ownEmail && (
+            <ShareContactScreen email={ownEmail} listing={directory} onBack={openProfile} />
+          )
+        );
+      case "addContact":
+        return (
+          contactStore &&
+          addEmail !== null && (
+            <AddContactScreen
+              email={addEmail}
+              contactStore={contactStore}
+              onAdded={(added) => {
+                contactSaveFailures.track(added);
+                setAddEmail(null);
+                // The listener stops for good after an error, so opening Contacts reads again.
+                if (liveContacts.failed) liveContacts.retry();
+                setScreen("contacts");
+              }}
+              onCancel={() => {
+                setAddEmail(null);
+                setScreen("timer");
+              }}
+            />
+          )
         );
       case "contacts":
         return (

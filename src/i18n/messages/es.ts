@@ -213,6 +213,19 @@ export const es: Messages = {
   ],
   privacyContactHeading: "Contacto",
   privacyContactBody: "Para consultas sobre tus datos, o para pedirnos que los borremos, escribe a",
+  shareApp: "Compartir SporTime",
+  shareAppHint:
+    "Muéstrale este código a alguien: puede escanearlo con la cámara de su teléfono para abrir SporTime.",
+  qrCodeOf: (value) => `Código QR: ${value}`,
+  shareContact: "Mi QR de contacto",
+  shareContactHint:
+    "Muéstrale este código a alguien: al escanearlo con la cámara de su teléfono, SporTime le ofrece agregarte como contacto.",
+  shareContactNeedsListing:
+    "Para que te agreguen desde tu código, tienen que poder encontrarte por email.",
+  shareContactLetFind: "Permitir que me encuentren",
+  addFromQr: "Agregar contacto",
+  addFromQrFinding: "Buscando…",
+  addFromQrConfirm: "Agregar contacto",
   deleteAccount: "Eliminar cuenta",
   deleteAccountWarning:
     "Esto borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas y tus contactos, y las personas que bloqueaste. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. No se puede deshacer.",
