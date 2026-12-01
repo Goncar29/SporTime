@@ -1,8 +1,11 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 
 const PROJECT_AUTH_DOMAIN = "sportime-4dc6e.firebaseapp.com";
-/** The live site and its preview channels, which Hosting names `<site>--<channel>-<hash>.web.app`. */
-const HOSTING_DOMAIN = /^sportime-4dc6e(--[a-z0-9-]+)?\.web\.app$/;
+/**
+ * The live site and its preview channels, which Hosting names `<site>--<channel>-<hash>.web.app`,
+ * and the test site, a fixed address authorized once for trying a branch on a phone.
+ */
+const HOSTING_DOMAIN = /^(sportime-4dc6e(--[a-z0-9-]+)?|sportime-pruebas)\.web\.app$/;
 
 /**
  * Serving the auth handler from the app's own domain keeps redirect sign-in
