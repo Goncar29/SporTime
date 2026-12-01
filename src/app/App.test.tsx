@@ -698,6 +698,15 @@ describe("App account data", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
     });
 
+    it("says that my contact QR shows my email to anyone who scans it", () => {
+      setup();
+      click("Profile");
+      click("Privacy");
+      expect(screen.getByRole("main")).toHaveTextContent(
+        "Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
+      );
+    });
+
     it("names who to contact about the data, with a link that writes to them", () => {
       setup();
       click("Profile");
