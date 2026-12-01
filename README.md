@@ -95,8 +95,22 @@ suites on every pull request and on each push to `main` ([.github/workflows/ci.y
 ```bash
 vp run build
 pnpm exec firebase deploy --only firestore:rules   # rules first, when they change
-pnpm exec firebase deploy --only hosting
+pnpm exec firebase deploy --only hosting:live
 ```
+
+### Trying a branch on a phone
+
+The test site, [sportime-pruebas.web.app](https://sportime-pruebas.web.app), has a fixed address,
+so Google sign-in was authorized for it once: no per-branch domains to add or remove. Each deploy
+replaces what it served. Build on the branch to try and deploy only that site:
+
+```bash
+vp run build
+pnpm exec firebase deploy --only hosting:pruebas
+```
+
+It uses the same Firebase project as the live site, so the same accounts and data: whatever is
+done there is done for real. `firebase deploy --only hosting`, without a target, deploys to both.
 
 ## Capacity and plans
 

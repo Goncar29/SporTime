@@ -9,7 +9,11 @@ interface HeaderRule {
   headers: { key: string; value: string }[];
 }
 
-const rules: HeaderRule[] = firebaseConfig.hosting.headers;
+/** Each Hosting site the app is deployed to, by deploy target. */
+const sites = new Map(firebaseConfig.hosting.map(({ target, ...site }) => [target, site]));
+const live = sites.get("live");
+if (!live) throw new Error("No hosting entry for the live site");
+const rules: HeaderRule[] = live.headers;
 
 /** The rule that protects the app's pages: the one that sends the Content-Security-Policy. */
 function pageRule(): HeaderRule {
@@ -122,5 +126,12 @@ describe("hosting headers", () => {
     expect(rules.find((rule) => rule.source === "/assets/**")?.headers).toEqual([
       { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
     ]);
+  });
+});
+
+describe("hosting sites", () => {
+  it("serves the test site exactly as the live site, so what is tried there is what ships", () => {
+    expect([...sites.keys()].sort()).toEqual(["live", "pruebas"]);
+    expect(sites.get("pruebas")).toEqual(live);
   });
 });

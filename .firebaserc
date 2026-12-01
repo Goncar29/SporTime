@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "sportime-4dc6e"
+  },
+  "targets": {
+    "sportime-4dc6e": {
+      "hosting": {
+        "live": [
+          "sportime-4dc6e"
+        ],
+        "pruebas": [
+          "sportime-pruebas"
+        ]
+      }
+    }
   }
 }

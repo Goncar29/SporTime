@@ -12,6 +12,16 @@ describe("authDomainFor", () => {
     expect(authDomainFor(preview)).toBe(preview);
   });
 
+  it("does the same on the test site, which has its own fixed address", () => {
+    expect(authDomainFor("sportime-pruebas.web.app")).toBe("sportime-pruebas.web.app");
+    for (const hostname of [
+      "sportime-pruebas.web.app.evil.example",
+      "evil.sportime-pruebas.web.app",
+    ]) {
+      expect(authDomainFor(hostname)).toBe("sportime-4dc6e.firebaseapp.com");
+    }
+  });
+
   it("does not mistake other sites for a preview channel", () => {
     for (const hostname of [
       "sportime-4dc6e--x.web.app.evil.example",
