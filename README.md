@@ -87,6 +87,9 @@ vp dev       # start the dev server
 
 The emulator scripts need the Firebase CLI's emulators, which require Java.
 
+GitHub Actions runs `vp check`, the unit tests, the build, the rules tests and both end-to-end
+suites on every pull request and on each push to `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+
 ## Deploying
 
 ```bash

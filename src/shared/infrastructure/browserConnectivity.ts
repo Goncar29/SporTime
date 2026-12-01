@@ -6,11 +6,17 @@ export interface Connectivity {
   whenOnline: () => Promise<void>;
 }
 
-/** The browser's own report: navigator.onLine and the window's 'online' event. */
+/**
+ * The browser's own report: navigator.onLine and the window's 'online' event. Only an explicit
+ * false is offline: where the runtime cannot tell (Node leaves navigator.onLine undefined), the
+ * server's own answer decides, as before this check existed.
+ */
+const knownOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+
 export const browserConnectivity: Connectivity = {
-  isOnline: () => navigator.onLine,
+  isOnline: () => !knownOffline(),
   whenOnline: () =>
-    navigator.onLine
+    !knownOffline()
       ? Promise.resolve()
       : new Promise<void>((resolve) => {
           window.addEventListener("online", () => resolve(), { once: true });

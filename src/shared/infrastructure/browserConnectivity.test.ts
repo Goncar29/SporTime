@@ -12,6 +12,12 @@ describe("browserConnectivity", () => {
     await expect(browserConnectivity.whenOnline()).resolves.toBeUndefined();
   });
 
+  it("counts as online where the runtime cannot tell (navigator.onLine undefined, as in Node)", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(undefined as unknown as boolean);
+    expect(browserConnectivity.isOnline()).toBe(true);
+    await expect(browserConnectivity.whenOnline()).resolves.toBeUndefined();
+  });
+
   it("while offline, settles only on the browser's 'online' event", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     expect(browserConnectivity.isOnline()).toBe(false);
