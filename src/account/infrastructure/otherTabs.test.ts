@@ -46,6 +46,13 @@ function createBrowser(
         signOuts += 1;
         toOthers((tab) => tab.signedOut, ending);
       },
+      /** Stores the sign-out now, and tells the other tabs only when the returned call says so. */
+      announceLate(ending?: AccountEnding) {
+        signOuts += 1;
+        return () => {
+          toOthers((tab) => tab.signedOut, ending);
+        };
+      },
       subscribe: subscribe(own.signedOut),
       signedOutSinceLoad: () => signOuts !== atLoad,
     };
@@ -132,6 +139,29 @@ describe("other tabs of the account", () => {
     await expect(saving).resolves.toBe("stored");
     expect(write).toHaveBeenCalledOnce();
     expect(b.otherTabs.get()).toBe("idle");
+  });
+
+  it("keeps showing that another tab signs out until that sign-out reaches this tab, even once it let go", async () => {
+    const openTab = createBrowser();
+    const a = openTab();
+    const b = openTab();
+    let deliver = () => undefined as void;
+    const ending = deferred();
+    const result = a.otherTabs.holdOff(async () => {
+      await ending.promise;
+      deliver = a.signedOut.announceLate();
+      return "signedOut";
+    });
+    await settle();
+
+    ending.resolve();
+    await result;
+    await settle();
+    expect(b.otherTabs.get()).toBe("signingOut");
+    expect(b.reload).not.toHaveBeenCalled();
+
+    deliver();
+    expect(b.reload).toHaveBeenCalledOnce();
   });
 
   it("refuses that change when the tab signed out, says so, and reloads a moment later", async () => {
