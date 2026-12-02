@@ -15,6 +15,10 @@ import type { AuthGateway } from "./auth/application/ports";
 import type { Contact } from "./contacts/domain/contact";
 import { AccountMenu } from "./auth/ui/AccountMenu";
 import { AuthGate } from "./auth/ui/AuthGate";
+import {
+  holdWhileEndingElsewhere,
+  type EndingElsewhere,
+} from "./auth/application/heldSessionGateway";
 import type { HistoryDraft } from "./history/domain/historyEntry";
 import { localStorageLanguageStore } from "./i18n/infrastructure/localStorageLanguageStore";
 import { I18nProvider } from "./i18n/ui/I18nProvider";
@@ -92,6 +96,26 @@ let reloadsOnSignOutElsewhere = true;
 signOutSignal.subscribe(() => {
   if (reloadsOnSignOutElsewhere) reloadPage();
 });
+
+// What the signed-in account's other tabs are doing, once its stores exist: while one ends the
+// session, this tab keeps its screen until it explains a lost change and reloads.
+let otherTabsHere: { get: () => string; subscribe: (listener: () => void) => () => void } | null =
+  null;
+const endingListeners = new Set<() => void>();
+const endingElsewhere: EndingElsewhere = {
+  active: () => otherTabsHere !== null && otherTabsHere.get() !== "idle",
+  subscribe(listener) {
+    endingListeners.add(listener);
+    return () => {
+      endingListeners.delete(listener);
+    };
+  },
+};
+const notifyEnding = () => {
+  endingListeners.forEach((listener) => {
+    listener();
+  });
+};
 
 // Decided at build time, so the fake stores are never shipped in a production build.
 async function createStoresFactory(
@@ -244,6 +268,8 @@ async function createStoresFactory(
       reload: reloadPage,
     });
     reloadsOnSignOutElsewhere = false;
+    otherTabsHere = otherTabs;
+    otherTabs.subscribe(notifyEnding);
     // Each change is followed until the server answers: a sign-out elsewhere that drops one
     // must say so here.
     const workoutLibrary = createFirestoreWorkoutLibrary(firestore(), userId, {
@@ -413,7 +439,7 @@ if (import.meta.env.MODE === "emulator") {
   connectToEmulators();
 }
 
-const authGateway = await createAuthGateway();
+const authGateway = holdWhileEndingElsewhere(await createAuthGateway(), endingElsewhere);
 
 // A sign-out cut short (page closed, or reloaded) left the account's copy on this device: clear
 // it now, before anyone signs in, rather than on the next sign-in.
