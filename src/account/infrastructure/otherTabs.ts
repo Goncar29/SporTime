@@ -105,6 +105,9 @@ export function createOtherTabs({
       const ongoing = ending === "deletion" ? "deletingAccount" : "signingOut";
       set(ongoing);
       const ended = () => {
+        // Signed out already, though not told yet: that word reloads here or explains a lost change,
+        // and going idle first would show sign-in before it.
+        if (signedOut.signedOutSinceLoad()) return;
         overruled = false;
         if (status === ongoing) set("idle");
       };
