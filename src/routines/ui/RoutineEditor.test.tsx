@@ -23,7 +23,10 @@ it("refuses to save a link to the local network or an IP address, with an error 
   await user.type(screen.getByRole("textbox", { name: "Nombre de la rutina" }), "Empuje");
   await user.click(screen.getByRole("button", { name: "Agregar etapa" }));
   const link = screen.getByRole("textbox", { name: "Enlace" });
-  await user.type(link, "https://192.168.0.1/video");
+  // Pasted rather than typed: a key at a time re-renders the editor for each one, which made this
+  // the suite's slowest test and let it pass 5 s on a busy machine.
+  await user.click(link);
+  await user.paste("https://192.168.0.1/video");
 
   expect(link).toHaveAttribute("aria-invalid", "true");
   expect(link).toHaveAccessibleDescription(LOCAL_LINK_ERROR);
@@ -34,7 +37,7 @@ it("refuses to save a link to the local network or an IP address, with an error 
   expect(onSave).not.toHaveBeenCalled();
 
   await user.clear(link);
-  await user.type(link, "https://www.youtube.com/watch?v=abc");
+  await user.paste("https://www.youtube.com/watch?v=abc");
   expect(link).toHaveAttribute("aria-invalid", "false");
   expect(screen.queryByText(LOCAL_LINK_ERROR)).not.toBeInTheDocument();
   await user.click(save);
