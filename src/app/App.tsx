@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import type { OtherTabsStatus } from "../account/application/ports";
 import { ProfileScreen } from "../account/ui/ProfileScreen";
 import { useAccountDeletion } from "../account/ui/useAccountDeletion";
+import screenStyles from "../account/ui/AccountScreens.module.css";
 import { PrivacyScreen } from "../account/ui/PrivacyScreen";
 import { SettingsScreen } from "../settings/ui/SettingsScreen";
 import type { HistoryLog } from "../history/application/ports";
@@ -30,12 +31,11 @@ import { blockedSenderOf, isBlocked, type BlockedSender } from "../sharing/domai
 import type { PendingAdd } from "../share/application/ports";
 import { appAddress } from "../share/domain/appAddress";
 import { AddContactScreen } from "../share/ui/AddContactScreen";
-import { ShareAppScreen } from "../share/ui/ShareAppScreen";
-import { ShareContactScreen } from "../share/ui/ShareContactScreen";
 import { BlockedScreen } from "../sharing/ui/BlockedScreen";
 import { ShareRoutineScreen } from "../sharing/ui/ShareRoutineScreen";
 import type { SubscribeToList, SubscribeToNewest } from "../shared/application/liveList";
 import type { StoreFailureKind } from "../shared/domain/storeFailure";
+import { LazyLoadBoundary, retryableLazy } from "../shared/ui/LazyLoadBoundary";
 import { reportStoreFailure, storeFailureMessage } from "../shared/ui/storeFailure";
 import { useLiveList } from "../shared/ui/useLiveList";
 import { mayBeOlder, useNewestList } from "../shared/ui/useNewestList";
@@ -170,6 +170,17 @@ const tabOf = (screen: Screen): Tab =>
   screen === "routineShare"
     ? "profile"
     : screen;
+
+/**
+ * The QR screens, and the code that draws QR codes, load only when one is opened (S10): few open
+ * them, and they need not weigh on every start. One that fails to load can be tried again.
+ */
+const shareAppScreen = retryableLazy(() =>
+  import("../share/ui/ShareAppScreen").then(({ ShareAppScreen }) => ShareAppScreen),
+);
+const shareContactScreen = retryableLazy(() =>
+  import("../share/ui/ShareContactScreen").then(({ ShareContactScreen }) => ShareContactScreen),
+);
 
 /** Stands in for a missing routine library: it never answers, and nothing reads it. */
 const noRoutines: SubscribeToNewest<Routine> = () => () => undefined;
@@ -542,6 +553,26 @@ export function App({
     routines?.remove(id).catch(reportRoutineFailure("delete", "Deleting a routine"));
   };
 
+  /**
+   * A QR screen, with Loading… while its code is fetched the first time it is opened, and Try
+   * again and Back if that fails, so a failed load leaves the rest of the app usable (S10).
+   */
+  const withQrLoading = (retry: () => void, qrScreen: () => ReactNode) => (
+    <LazyLoadBoundary onRetry={retry} onBack={openProfile}>
+      {() => (
+        <Suspense
+          fallback={
+            <main className={screenStyles.page} aria-busy="true">
+              <p className={screenStyles.body}>{t.loading}</p>
+            </main>
+          }
+        >
+          {qrScreen()}
+        </Suspense>
+      )}
+    </LazyLoadBoundary>
+  );
+
   const content = (() => {
     switch (screen) {
       case "saved":
@@ -605,13 +636,18 @@ export function App({
           />
         );
       case "shareApp":
-        return <ShareAppScreen address={appAddress()} onBack={openProfile} />;
+        return withQrLoading(shareAppScreen.retry, () => {
+          const ShareAppScreen = shareAppScreen.current();
+          return <ShareAppScreen address={appAddress()} onBack={openProfile} />;
+        });
       case "shareContact":
         return (
           directory &&
-          ownEmail && (
-            <ShareContactScreen email={ownEmail} listing={directory} onBack={openProfile} />
-          )
+          ownEmail &&
+          withQrLoading(shareContactScreen.retry, () => {
+            const ShareContactScreen = shareContactScreen.current();
+            return <ShareContactScreen email={ownEmail} listing={directory} onBack={openProfile} />;
+          })
         );
       case "addContact":
         return (

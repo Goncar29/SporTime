@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import styles from "../../account/ui/AccountScreens.module.css";
 import type { DirectoryListing } from "../../directory/application/ports";
+import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
+import { CopyableText } from "../../shared/ui/CopyableText";
+import { copyToClipboard, type CopyText } from "../../shared/ui/copyText";
 import { reportStoreFailure } from "../../shared/ui/storeFailure";
 import { appAddress } from "../domain/appAddress";
 import { contactLink } from "../domain/contactLink";
@@ -12,14 +15,21 @@ interface ShareContactScreenProps {
   email: string;
   listing: DirectoryListing;
   onBack: () => void;
+  /** Copies the email; the browser's clipboard unless a test passes another. */
+  copyText?: CopyText;
 }
 
 /**
  * A QR code with a link that offers to add me as a contact. Adding finds me through the
  * directory, so the code is shown only while people can find me by email; otherwise the screen
- * explains that and offers to turn it on.
+ * explains that and offers to turn it on. The email under the code is a button that copies it (S9).
  */
-export function ShareContactScreen({ email, listing, onBack }: ShareContactScreenProps) {
+export function ShareContactScreen({
+  email,
+  listing,
+  onBack,
+  copyText = copyToClipboard,
+}: ShareContactScreenProps) {
   const { t } = useI18n();
   /** Null until the directory answers. */
   const [listed, setListed] = useState<boolean | null>(null);
@@ -61,9 +71,7 @@ export function ShareContactScreen({ email, listing, onBack }: ShareContactScree
         <>
           <p className={styles.body}>{t.shareContactHint}</p>
           <QrCode value={new URL(contactLink(email), appAddress()).href} />
-          <p className={share.address}>
-            <bdi>{email}</bdi>
-          </p>
+          <CopyableText text={email} label={t.copyEmail(isolate(email))} copyText={copyText} />
         </>
       )}
       {listed === false && (

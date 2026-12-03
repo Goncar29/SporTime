@@ -6,9 +6,11 @@ const ME = "athlete@example.com";
 /** Someone else, listed in the fake directory the way a listed account's entry is stored. */
 const COACH = { email: "coach@example.com", uid: "coach-uid", name: "Coach Carla" };
 
-test("Share SporTime shows a QR code of the app's address, with the address as text", async ({
+test("Share SporTime shows a QR code of the app's address, with a button that copies it", async ({
   page,
+  context,
 }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
   const address = `${new URL(page.url()).origin}/`;
@@ -16,12 +18,20 @@ test("Share SporTime shows a QR code of the app's address, with the address as t
   await openTab(page, "Profile");
   await page.getByRole("button", { name: "Share SporTime" }).click();
   await expect(page.getByRole("img", { name: `QR code: ${address}`, exact: true })).toBeVisible();
+  const copy = page.getByRole("button", { name: `Copy address \u2068${address}\u2069` });
+  await expect(copy).toContainText(address);
   await expect(page.getByText(address, { exact: true })).toBeVisible();
+
+  await copy.click();
+  await expect(page.getByRole("status").filter({ hasText: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
 });
 
 test("My contact QR offers to be findable first, then shows a QR code of my add link", async ({
   page,
+  context,
 }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
   const link = `${new URL(page.url()).origin}/?add=${encodeURIComponent(ME)}`;
@@ -35,6 +45,10 @@ test("My contact QR offers to be findable first, then shows a QR code of my add 
   await letFind.click();
   await expect(page.getByRole("img", { name: `QR code: ${link}`, exact: true })).toBeVisible();
   await expect(letFind).toBeHidden();
+
+  await page.getByRole("button", { name: `Copy email \u2068${ME}\u2069` }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ME);
 });
 
 test("an add link opened signed out asks to sign in, then confirms before adding the contact", async ({

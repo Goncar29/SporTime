@@ -127,6 +127,16 @@ export interface Messages {
   /** Shown instead of the contact QR while people cannot find the account by email. */
   shareContactNeedsListing: string;
   shareContactLetFind: string;
+  /** The copy buttons under the QR codes, with the text they copy, isolated (S9). */
+  copyAddress: (address: string) => string;
+  copyEmail: (email: string) => string;
+  /** Shown on those buttons, next to the text they copy. */
+  copy: string;
+  copied: string;
+  /** When the browser refuses to copy: no clipboard, permission refused or an insecure page. */
+  copyFailed: string;
+  /** When the code of a screen loaded only when opened, such as a QR screen, fails to load (S10). */
+  screenLoadFailed: string;
   /** The heading of the screen a contact QR opens, to add the person it stands for. */
   addFromQr: string;
   addFromQrFinding: string;

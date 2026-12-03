@@ -395,3 +395,27 @@ describe("post-review fixes (T29)", () => {
     );
   });
 });
+
+it("names the copy buttons under the QR codes and what copying did (S9)", () => {
+  expect(MESSAGES.en.copyAddress("https://x.example/")).toBe("Copy address https://x.example/");
+  expect(MESSAGES.es.copyAddress("https://x.example/")).toBe(
+    "Copiar la dirección https://x.example/",
+  );
+  expect(MESSAGES.en.copyEmail("a@b.c")).toBe("Copy email a@b.c");
+  expect(MESSAGES.es.copyEmail("a@b.c")).toBe("Copiar el email a@b.c");
+  expect(MESSAGES.en.copy).toBe("Copy");
+  expect(MESSAGES.es.copy).toBe("Copiar");
+  expect(MESSAGES.en.copied).toBe("Copied");
+  expect(MESSAGES.es.copied).toBe("Copiado");
+  expect(MESSAGES.en.copyFailed).toBe("Couldn't copy. Select the text to copy it.");
+  expect(MESSAGES.es.copyFailed).toBe("No se pudo copiar. Selecciona el texto para copiarlo.");
+});
+
+it("says a screen whose code did not load could not open, in the same voice (S10)", () => {
+  expect(MESSAGES.en.screenLoadFailed).toBe(
+    "Couldn't open this screen. Check your connection and try again.",
+  );
+  expect(MESSAGES.es.screenLoadFailed).toBe(
+    "No se pudo abrir esta pantalla. Revisa tu conexión e inténtalo de nuevo.",
+  );
+});
