@@ -148,6 +148,14 @@ export const es: Messages = {
   deleteSession: (when) => `Eliminar la sesión del ${when}`,
   routineSessionSummary: (exercises, sets) =>
     `${exercises} ${exercises === 1 ? "ejercicio" : "ejercicios"} · ${sets} ${sets === 1 ? "serie" : "series"}`,
+  weeklyStreak: (weeks) => `${weeks} ${weeks === 1 ? "semana seguida" : "semanas seguidas"}`,
+  progress: "Progreso",
+  progressExercise: "Ejercicio",
+  progressSummary: (name, from, to, sessions) =>
+    sessions === 1
+      ? `${name}: ${to} en 1 sesión`
+      : `${name}: de ${from} a ${to} en ${sessions} sesiones`,
+  lastWeight: (weight) => `Último: ${weight}`,
   confirmDeleteSession: "¿Eliminar esta sesión?",
   deleteSessionFailed: "No pudimos eliminar esa sesión.",
   saveFailed: "No pudimos guardarlo en tu cuenta. Inténtalo de nuevo.",

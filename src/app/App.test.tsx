@@ -537,6 +537,15 @@ describe("tab navigation", () => {
     expect(screen.getByRole("button", { name: /^Start/ })).toBeInTheDocument();
   });
 
+  it("counts the History streak by the app's clock (T4, S5)", () => {
+    // The test clock reads 0, so only a session from that week counts.
+    const session = { config: defaultConfig("tabata"), finishedAt: 0, activeMs: 1000, marks: 0 };
+    localStorage.setItem("sportime.fakeHistory.test", JSON.stringify([{ ...session, id: "t" }]));
+    setup();
+    click("History");
+    expect(screen.getByText("1 week in a row")).toBeInTheDocument();
+  });
+
   it("keeps the account, language and account options on the Profile tab", () => {
     setup();
     expect(screen.queryByRole("group", { name: "Language" })).not.toBeInTheDocument();

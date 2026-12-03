@@ -619,7 +619,7 @@ export function App({
           />
         );
       case "history":
-        return <HistoryScreen log={history} />;
+        return <HistoryScreen log={history} now={() => timer.clock.now()} />;
       case "profile":
         return (
           <ProfileScreen

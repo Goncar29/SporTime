@@ -141,6 +141,14 @@ export const en: Messages = {
   deleteSession: (when) => `Delete session of ${when}`,
   routineSessionSummary: (exercises, sets) =>
     `${exercises} ${exercises === 1 ? "exercise" : "exercises"} · ${sets} ${sets === 1 ? "set" : "sets"}`,
+  weeklyStreak: (weeks) => `${weeks} ${weeks === 1 ? "week" : "weeks"} in a row`,
+  progress: "Progress",
+  progressExercise: "Exercise",
+  progressSummary: (name, from, to, sessions) =>
+    sessions === 1
+      ? `${name}: ${to} in 1 session`
+      : `${name}: from ${from} to ${to} in ${sessions} sessions`,
+  lastWeight: (weight) => `Last: ${weight}`,
   confirmDeleteSession: "Delete this session?",
   deleteSessionFailed: "We couldn't delete that session.",
   saveFailed: "We couldn't save that to your account. Please try again.",

@@ -8,13 +8,17 @@ import { formatClock } from "../../timer/domain/format";
 import { MARK_KINDS } from "../../workouts/domain/workout";
 import type { HistoryLog } from "../application/ports";
 import { isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
+import { weeklyStreak } from "../domain/progress";
 import styles from "./HistoryScreen.module.css";
+import { ProgressChart } from "./ProgressChart";
 
 interface HistoryScreenProps {
   log: HistoryLog;
+  /** The current time, for the weekly streak. */
+  now: () => number;
 }
 
-export function HistoryScreen({ log }: HistoryScreenProps) {
+export function HistoryScreen({ log, now }: HistoryScreenProps) {
   const { t, language } = useI18n();
   const { items, failed, failure } = useLiveList(log.subscribe, "Loading the history");
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
@@ -29,11 +33,15 @@ export function HistoryScreen({ log }: HistoryScreenProps) {
     });
   };
 
+  const streak = items ? weeklyStreak(items, now()) : 0;
+
   return (
     <main className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>{t.history}</h1>
       </header>
+
+      {streak > 0 && <p className={styles.streak}>{t.weeklyStreak(streak)}</p>}
 
       {failed && (
         <p className={styles.error} role="alert">
@@ -50,6 +58,8 @@ export function HistoryScreen({ log }: HistoryScreenProps) {
       {items === null && !failed && <p className={styles.empty}>{t.loading}</p>}
 
       {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
+
+      {items && <ProgressChart entries={items} />}
 
       {items && items.length > 0 && (
         <ul className={styles.list}>

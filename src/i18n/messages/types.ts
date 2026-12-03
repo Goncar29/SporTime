@@ -76,6 +76,18 @@ export interface Messages {
   cannotBeUndone: string;
   deleteSession(when: string): string;
   routineSessionSummary(exercises: number, sets: number): string;
+  /** The weekly streak under the History title (T4, S5), only when it is at least 1. */
+  weeklyStreak(weeks: number): string;
+  /** The weight progress of one exercise (T4, S4). */
+  progress: string;
+  progressExercise: string;
+  /**
+   * The chart's accessible name; `name` arrives isolated, `from` and `to` already written like
+   * "50 kg". With one session only `to` is said.
+   */
+  progressSummary(name: string, from: string, to: string, sessions: number): string;
+  /** The newest weight of the chart, already written like "65 kg". */
+  lastWeight(weight: string): string;
   confirmDeleteSession: string;
   deleteSessionFailed: string;
   saveFailed: string;
