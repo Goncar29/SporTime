@@ -1,6 +1,6 @@
 import type { WeightUnit } from "../../routines/domain/routine";
 import { isRoutineSession, type HistoryEntry } from "./historyEntry";
-import type { LoggedExercise, LoggedSet, RoutineSession } from "./routineSession";
+import type { LoggedSet, RoutineSession } from "./routineSession";
 
 const KG_PER_LB = 0.45359237;
 
@@ -13,11 +13,22 @@ function routineSessions(entries: readonly HistoryEntry[]): RoutineSession[] {
   return entries.filter((entry) => isRoutineSession(entry)) as RoutineSession[];
 }
 
-function findExercise(session: RoutineSession, key: string): LoggedExercise | undefined {
-  return session.exercises.find(({ name }) => name !== undefined && exerciseKey(name) === key);
+/**
+ * Every set done on an exercise in a session, in the order done: a routine may list an exercise
+ * more than once (a warm-up, then the working sets), and each time counts (JD-A-005). Undefined
+ * when the session does not have it.
+ */
+function setsOf(session: RoutineSession, key: string): LoggedSet[] | undefined {
+  const matching = session.exercises.filter(
+    ({ name }) => name !== undefined && exerciseKey(name) === key,
+  );
+  return matching.length === 0 ? undefined : matching.flatMap(({ sets }) => sets);
 }
 
-/** The sets done on an exercise the last time (S4); `entries` are newest first. */
+/**
+ * The sets done on an exercise the last time (S4), from every time it was done in that session;
+ * `entries` are newest first.
+ */
 export function lastSets(
   entries: readonly HistoryEntry[],
   name: string | undefined,
@@ -25,8 +36,8 @@ export function lastSets(
   if (name === undefined) return undefined;
   const key = exerciseKey(name);
   for (const session of routineSessions(entries)) {
-    const exercise = findExercise(session, key);
-    if (exercise) return exercise.sets;
+    const sets = setsOf(session, key);
+    if (sets) return sets;
   }
   return undefined;
 }
@@ -39,7 +50,7 @@ function convert(weight: number, from: WeightUnit, to: WeightUnit): number {
 
 export interface WeightProgress {
   unit: WeightUnit;
-  /** The heaviest set of each session, oldest first. */
+  /** The heaviest set of each session, across every time it was done there, oldest first. */
   points: { finishedAt: number; weight: number }[];
 }
 
@@ -47,7 +58,7 @@ export interface WeightProgress {
 export function weightProgress(entries: readonly HistoryEntry[], name: string): WeightProgress {
   const key = exerciseKey(name);
   const weighted = routineSessions(entries).flatMap((session) => {
-    const sets = (findExercise(session, key)?.sets ?? []).filter(
+    const sets = (setsOf(session, key) ?? []).filter(
       (set): set is Required<LoggedSet> => set.weight !== undefined,
     );
     return sets.length > 0 ? [{ finishedAt: session.finishedAt, sets }] : [];
@@ -62,7 +73,10 @@ export function weightProgress(entries: readonly HistoryEntry[], name: string): 
   return { unit, points };
 }
 
-/** Every exercise done with a weight, once, by its newest name, newest first. */
+/**
+ * Every exercise done with a weight, once, by its newest name, newest first: each one has at
+ * least one point in `weightProgress`, since both read every time it was done in a session.
+ */
 export function trainedExercises(entries: readonly HistoryEntry[]): string[] {
   const names = new Map<string, string>();
   for (const session of routineSessions(entries)) {

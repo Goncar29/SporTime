@@ -11,6 +11,7 @@ import type { HistoryLog } from "../history/application/ports";
 import type { RoutineLibrary, SeenRoutines } from "../routines/application/ports";
 import type { PendingAdd } from "../share/application/ports";
 import type { BlockedSenders, InboxReceiving, RoutineSharing } from "../sharing/application/ports";
+import type { TrainingInProgressStore } from "../training/application/ports";
 import type { WorkoutLibrary } from "../workouts/application/ports";
 import { App, type TimerDependencies } from "./App";
 
@@ -40,6 +41,11 @@ export interface UserStores {
    * nothing is marked new.
    */
   seenRoutines?: SeenRoutines;
+  /**
+   * The training in progress, kept on this device and erased with it on sign-out (T11, S13);
+   * none where a training is not kept.
+   */
+  trainingInProgress?: TrainingInProgressStore;
   /**
    * Who the user blocked from sending them routines; erased with the account, and from this
    * device on sign-out. None where blocking is not offered.
@@ -117,6 +123,7 @@ export function SignedInApp({
       sharing={sharing}
       receiving={stores.receiving}
       seenRoutines={stores.seenRoutines}
+      trainingInProgress={stores.trainingInProgress}
       blocked={stores.blocked}
       deleteAccount={deleteAccount}
       deletionConfirmedByRedirect={stores.deletionConfirmedByRedirect}

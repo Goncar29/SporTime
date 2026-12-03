@@ -57,7 +57,9 @@ import { parseSoundSettings } from "../timer/domain/soundSettings";
 import { TimerScreen } from "../timer/ui/TimerScreen";
 import { spokenPhrase } from "../timer/ui/spokenPhrase";
 import type { RoutineSessionDraft } from "../history/domain/routineSession";
-import { restTimeline } from "../training/domain/training";
+import type { TrainingInProgressStore } from "../training/application/ports";
+import { restTimeline, startTraining, type Training } from "../training/domain/training";
+import { ResumeTrainingOffer } from "../training/ui/ResumeTrainingOffer";
 import { TrainingScreen } from "../training/ui/TrainingScreen";
 import type { WorkoutLibrary } from "../workouts/application/ports";
 import type { SavedWorkout } from "../workouts/domain/savedWorkout";
@@ -125,6 +127,11 @@ interface AppProps {
    * Which received routines were seen on this device (T27); without it, none is marked new.
    */
   seenRoutines?: SeenRoutines;
+  /**
+   * The training in progress, kept on this device so a reload can offer it back (T11, S13);
+   * without it, nothing is kept.
+   */
+  trainingInProgress?: TrainingInProgressStore;
   /**
    * Who the user blocked from sending them routines (T27); without it, nobody can be blocked and
    * Contacts offers no blocked list.
@@ -206,6 +213,7 @@ export function App({
   sharing,
   receiving,
   seenRoutines,
+  trainingInProgress,
   blocked: blockedSenders,
   deleteAccount,
   deletionConfirmedByRedirect,
@@ -219,7 +227,12 @@ export function App({
   const [selectedMode, setSelectedMode] = useState<WorkoutMode>("tabata");
   const [active, setActive] = useState<ActiveWorkout | null>(null);
   /** The routine being trained (T2), shown full screen like a running workout. */
-  const [training, setTraining] = useState<Routine | null>(null);
+  const [training, setTraining] = useState<Training | null>(null);
+  /**
+   * A training kept on the device from before the app started (T11, S13), offered back until it
+   * is resumed, discarded or replaced by a new one.
+   */
+  const [resumable, setResumable] = useState(() => trainingInProgress?.load() ?? null);
   // Read without forgetting it, so a second render (StrictMode) still finds it; forgotten below.
   const [addEmail, setAddEmail] = useState(() => pendingAdd?.read() ?? null);
   const [screen, setScreen] = useState<Screen>(() =>
@@ -446,15 +459,33 @@ export function App({
       screenAwake: timer.screenAwake,
       voice: announcer(),
       sound,
+      // Back to work when it ends, never "Workout complete" (T10, JD-A-003).
+      ending: "restOver",
     });
     // Started inside the click handler because browsers only unlock audio during a user gesture.
     controller.start();
     return controller;
   };
 
+  /** Starts training a routine (T2), kept on the device as it goes (T11, S13). */
+  const startTrainingOf = (routine: Routine) => {
+    const started = startTraining(routine, timer.clock.now());
+    // A new training replaces one kept from before; one without exercises has nothing to keep.
+    setResumable(null);
+    if (started.exercises.length > 0) trainingInProgress?.save(started);
+    else trainingInProgress?.erase();
+    setTraining(started);
+  };
+
+  /** Leaves the training, which is then no longer kept. */
+  const leaveTraining = () => {
+    trainingInProgress?.erase();
+    setTraining(null);
+  };
+
   /** Keeps a trained session (S4) and shows it in History; one with no set done keeps nothing. */
   const finishTrainingSession = (draft: RoutineSessionDraft | null) => {
-    setTraining(null);
+    leaveTraining();
     if (draft === null) return;
     // Not awaited: the server never answers offline, and the write is already queued.
     history.add(draft).catch((error: unknown) => {
@@ -513,14 +544,15 @@ export function App({
       <>
         <div className={styles.timer} inert={blocked}>
           <TrainingScreen
-            routine={training}
+            training={training}
+            onChange={(next) => {
+              trainingInProgress?.save(next);
+            }}
             now={() => timer.clock.now()}
             history={history.subscribe}
             startRest={startRest}
             onFinish={finishTrainingSession}
-            onExit={() => {
-              setTraining(null);
-            }}
+            onExit={leaveTraining}
           />
         </div>
         {overlay}
@@ -633,7 +665,13 @@ export function App({
           />
         );
       case "history":
-        return <HistoryScreen log={history} now={() => timer.clock.now()} />;
+        return (
+          <HistoryScreen
+            log={history}
+            now={() => timer.clock.now()}
+            saveFailure={saveFailure?.what === "session" ? saveFailure.kind : null}
+          />
+        );
       case "profile":
         return (
           <ProfileScreen
@@ -809,7 +847,7 @@ export function App({
               onDuplicate={(routine) => {
                 openRoutineEditor(null, duplicateRoutine(routine, t.copySuffix));
               }}
-              onTrain={setTraining}
+              onTrain={startTrainingOf}
               onRemove={(routine) => {
                 removeRoutine(routine);
                 openRoutineList();
@@ -954,6 +992,19 @@ export function App({
   return (
     <>
       <div className={styles.withTabs} inert={blocked}>
+        {resumable && (
+          <ResumeTrainingOffer
+            training={resumable}
+            onResume={() => {
+              setResumable(null);
+              setTraining(resumable);
+            }}
+            onDiscard={() => {
+              trainingInProgress?.erase();
+              setResumable(null);
+            }}
+          />
+        )}
         {content}
         <TabBar
           current={tabOf(screen)}

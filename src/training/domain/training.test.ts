@@ -5,6 +5,7 @@ import {
   finishTraining,
   logSet,
   moveTo,
+  parseTraining,
   removeLastSet,
   restTimeline,
   startTraining,
@@ -120,5 +121,68 @@ describe("restTimeline (S3)", () => {
       ],
       totalMs: 90_000,
     });
+  });
+});
+
+describe("a training kept on the device (T11, S13)", () => {
+  const kept = () => {
+    let training = startTraining(routine, 1_000);
+    training = logSet(training, { reps: 10, weight: 60, weightUnit: "kg" });
+    training = logSet(training, {});
+    return moveTo(logSet(moveTo(training, 1), { weight: 22.5, weightUnit: "lb" }), 2);
+  };
+  const stored = () => JSON.parse(JSON.stringify(kept())) as Record<string, unknown>;
+
+  it("remembers which routine it is, by id and name", () => {
+    expect(startTraining(routine, 1_000)).toMatchObject({ routineId: "r1", routine: "Día A" });
+  });
+
+  it("reads back exactly what was kept", () => {
+    expect(parseTraining(stored())).toEqual(kept());
+  });
+
+  it("reads a training started long ago with its own start", () => {
+    expect(parseTraining({ ...stored(), startedAt: 5 })?.startedAt).toBe(5);
+  });
+
+  it("drops anything it cannot fully trust", () => {
+    const broken: unknown[] = [
+      null,
+      "text",
+      [],
+      { ...stored(), routineId: 7 },
+      { ...stored(), routine: "" },
+      { ...stored(), startedAt: Number.NaN },
+      { ...stored(), startedAt: "1000" },
+      { ...stored(), current: 3 },
+      { ...stored(), current: -1 },
+      { ...stored(), current: 0.5 },
+      { ...stored(), exercises: [] },
+      { ...stored(), exercises: "x" },
+      { ...stored(), sets: [[], []] },
+      { ...stored(), sets: [[{ reps: 0 }], [], []] },
+      { ...stored(), sets: [[{ weight: 60, weightUnit: "st" }], [], []] },
+      { ...stored(), sets: [Array.from({ length: 21 }, () => ({ reps: 5 })), [], []] },
+      { ...stored(), sets: [[null], [], []] },
+      {
+        ...stored(),
+        exercises: [{ exercise: {}, position: 1 }, ...(stored().exercises as unknown[]).slice(1)],
+      },
+      {
+        ...stored(),
+        exercises: [
+          { exercise: { name: "Press" }, stage: 3, position: 1 },
+          ...(stored().exercises as unknown[]).slice(1),
+        ],
+      },
+      {
+        ...stored(),
+        exercises: [
+          { exercise: { name: "Press" }, position: 0 },
+          ...(stored().exercises as unknown[]).slice(1),
+        ],
+      },
+    ];
+    for (const raw of broken) expect(parseTraining(raw)).toBeNull();
   });
 });

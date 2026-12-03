@@ -16,9 +16,14 @@ interface HistoryScreenProps {
   log: HistoryLog;
   /** The current time, for the weekly streak. */
   now: () => number;
+  /**
+   * Why the last finished session could not be saved, shown here too, since finishing a routine
+   * opens History (JD-A-002); none when it was saved.
+   */
+  saveFailure?: StoreFailureKind | null;
 }
 
-export function HistoryScreen({ log, now }: HistoryScreenProps) {
+export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenProps) {
   const { t, language } = useI18n();
   const { items, failed, failure } = useLiveList(log.subscribe, "Loading the history");
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
@@ -42,6 +47,12 @@ export function HistoryScreen({ log, now }: HistoryScreenProps) {
       </header>
 
       {streak > 0 && <p className={styles.streak}>{t.weeklyStreak(streak)}</p>}
+
+      {saveFailure && (
+        <p className={styles.error} role="alert">
+          {storeFailureMessage(t, saveFailure, t.sessionSaveFailed)}
+        </p>
+      )}
 
       {failed && (
         <p className={styles.error} role="alert">

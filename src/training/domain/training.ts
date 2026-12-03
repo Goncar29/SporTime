@@ -3,7 +3,15 @@ import {
   type LoggedSet,
   type RoutineSessionDraft,
 } from "../../history/domain/routineSession";
-import type { Exercise, Routine } from "../../routines/domain/routine";
+import {
+  ROUTINE_LIMITS,
+  isWeight,
+  normalizeRoutineName,
+  sanitizeExercise,
+  type Exercise,
+  type Routine,
+} from "../../routines/domain/routine";
+import { isTimestamp } from "../../shared/domain/timestamp";
 import type { Timeline } from "../../workouts/domain/timeline";
 
 /** An exercise as trained: where it sits in the routine (S1). */
@@ -17,6 +25,8 @@ export interface TrainingExercise {
 
 /** A routine being trained: its exercises in order and the sets done on each (S2). */
 export interface Training {
+  /** The routine trained, so a training kept on the device (S13) can say which one it was. */
+  routineId: string;
   routine: string;
   startedAt: number;
   exercises: readonly TrainingExercise[];
@@ -30,6 +40,7 @@ export function startTraining(routine: Routine, now: number): Training {
     .slice(0, SESSION_LIMITS.exercises)
     .map((item, index) => ({ ...item, position: index + 1 }));
   return {
+    routineId: routine.id,
     routine: routine.name,
     startedAt: now,
     exercises,
@@ -78,6 +89,74 @@ export function finishTraining(training: Training, now: number): RoutineSessionD
     finishedAt: now,
     activeMs: Math.max(0, now - training.startedAt),
   };
+}
+
+const isRecord = (raw: unknown): raw is Record<string, unknown> =>
+  typeof raw === "object" && raw !== null && !Array.isArray(raw);
+
+function parseSet(raw: unknown): LoggedSet | null {
+  if (!isRecord(raw)) return null;
+  const { reps, weight, weightUnit } = raw;
+  const set: LoggedSet = {};
+  if (reps !== undefined) {
+    const { min, max } = ROUTINE_LIMITS.reps;
+    if (typeof reps !== "number" || !Number.isInteger(reps) || reps < min || reps > max) {
+      return null;
+    }
+    set.reps = reps;
+  }
+  if (weight !== undefined || weightUnit !== undefined) {
+    if (!isWeight(weight) || (weightUnit !== "kg" && weightUnit !== "lb")) return null;
+    set.weight = weight;
+    set.weightUnit = weightUnit;
+  }
+  return set;
+}
+
+function parseExercise(raw: unknown): TrainingExercise | null {
+  if (!isRecord(raw)) return null;
+  const exercise = sanitizeExercise(raw.exercise);
+  const { stage, position } = raw;
+  if (exercise === null) return null;
+  if (stage !== undefined && typeof stage !== "string") return null;
+  if (typeof position !== "number" || !Number.isInteger(position) || position < 1) return null;
+  return stage === undefined ? { exercise, position } : { exercise, stage, position };
+}
+
+/** Every item of `raw` read by `parse`, or null when it is not a list or any item fails. */
+function parseAll<T>(raw: unknown, parse: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(raw)) return null;
+  const items: T[] = [];
+  for (const item of raw) {
+    const parsed = parse(item);
+    if (parsed === null) return null;
+    items.push(parsed);
+  }
+  return items;
+}
+
+/**
+ * Reads a training kept on the device (T11, S13). Anything that does not read back whole is
+ * dropped (null) rather than resumed half right.
+ */
+export function parseTraining(raw: unknown): Training | null {
+  if (!isRecord(raw)) return null;
+  const { routineId, routine, startedAt, current } = raw;
+  if (typeof routineId !== "string" || typeof routine !== "string") return null;
+  const name = normalizeRoutineName(routine);
+  if (name === null || !isTimestamp(startedAt)) return null;
+  const exercises = parseAll(raw.exercises, parseExercise);
+  if (exercises === null || exercises.length === 0 || exercises.length > SESSION_LIMITS.exercises) {
+    return null;
+  }
+  const sets = parseAll(raw.sets, (list) => {
+    const parsed = parseAll(list, parseSet);
+    return parsed !== null && parsed.length <= SESSION_LIMITS.setsPerExercise ? parsed : null;
+  });
+  if (sets === null || sets.length !== exercises.length) return null;
+  if (typeof current !== "number" || !Number.isInteger(current)) return null;
+  if (current < 0 || current >= exercises.length) return null;
+  return { routineId, routine: name, startedAt, exercises, current, sets };
 }
 
 /** The rest after a set (S3): one countdown, run by the same timer, sounds and vibration. */
