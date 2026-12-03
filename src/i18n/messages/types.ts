@@ -309,4 +309,31 @@ export interface Messages {
   deleteUnopenedRoutine(name: string | null, email: string): string;
   /** The visible text of the button that blocks its sender. */
   blockSenderAction: string;
+  /** Training a routine (T2, S1): the visible text of the button that starts it. */
+  train: string;
+  /** Its accessible name; `name` arrives isolated. */
+  trainRoutine(name: string): string;
+  /** Where the exercise being trained sits in the routine, such as "Exercise 2 of 5". */
+  trainingExercise(current: number, total: number): string;
+  setDone: string;
+  /** The list of the sets done on the exercise being trained. */
+  setsDone: string;
+  /** One set done, `set` already written like "10 × 60 kg". */
+  loggedSet(position: number, set: string): string;
+  /** What was done on the exercise the last time (T3, S4), sets already written and joined. */
+  lastTime(sets: string): string;
+  undoLastSet: string;
+  previousExercise: string;
+  nextExercise: string;
+  /** Said once when the rest after a set starts, and when it ends by itself (S3). */
+  resting: string;
+  restOver: string;
+  skipRest: string;
+  finishTraining: string;
+  /** Asked before leaving a training with sets done. */
+  discardTraining: string;
+  discardTrainingNote: string;
+  discard: string;
+  /** The reps of a set done are one whole number, not a range. */
+  invalidSetReps: string;
 }
