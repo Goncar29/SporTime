@@ -87,3 +87,32 @@ describe("history entries", () => {
     expect(entry && isRoutineSession(entry)).toBe(true);
   });
 });
+
+describe("limits shared with the rules", () => {
+  it("writes weights 1000, 0 and 62.5 and reps 1 and 999 so they read back the same", () => {
+    const limits: RoutineSessionDraft = {
+      ...draft,
+      exercises: [
+        {
+          name: "P",
+          sets: [
+            { reps: 1, weight: 1000, weightUnit: "kg" },
+            { reps: 999, weight: 0, weightUnit: "lb" },
+            { weight: 62.5, weightUnit: "kg" },
+            {},
+          ],
+        },
+      ],
+    };
+    const written = toStoredRoutineSession(limits);
+    expect(written.exercises).toBe("P\t1x1000kg 999x0lb x62.5kg -");
+    expect(parseRoutineSession("i", written)).toEqual({ id: "i", ...limits });
+  });
+
+  it("never writes a name the rules refuse: control characters become spaces, too long is dropped", () => {
+    const line = (name: string) =>
+      toStoredRoutineSession({ ...draft, exercises: [{ name, sets: [{ reps: 1 }] }] }).exercises;
+    expect(line("Re\tmo\u0085")).toBe("Re mo\t1");
+    expect(line("😀".repeat(21))).toBe("\t1");
+  });
+});
