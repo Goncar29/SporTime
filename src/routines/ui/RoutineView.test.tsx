@@ -237,6 +237,32 @@ it("offers Compartir only when sharing is possible, and hands it the routine", (
   expect(onShare).toHaveBeenCalledWith(routine);
 });
 
+it("offers Duplicar only when it can be done, and hands it the routine (T6, S8)", () => {
+  const onDuplicate = vi.fn();
+  const routine = { id: "r1", name: "Piernas", createdAt: 1_000, stages: [] };
+  const view = (duplicate?: typeof onDuplicate) => (
+    <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+      <RoutineView
+        routine={routine}
+        errors={[]}
+        onBack={vi.fn()}
+        onEdit={vi.fn()}
+        onRemove={vi.fn()}
+        onDuplicate={duplicate}
+      />
+    </I18nProvider>
+  );
+  const { rerender } = render(view());
+  expect(
+    screen.queryByRole("button", { name: "Duplicar \u2068Piernas\u2069" }),
+  ).not.toBeInTheDocument();
+  rerender(view(onDuplicate));
+  const button = screen.getByRole("button", { name: "Duplicar \u2068Piernas\u2069" });
+  expect(button.textContent).toBe("Duplicar");
+  button.click();
+  expect(onDuplicate).toHaveBeenCalledWith(routine);
+});
+
 describe("a routine received from a contact (T26, S12)", () => {
   const receivedRoutine = (receivedFrom?: { uid: string; name: string; email: string }) => ({
     id: "r1",

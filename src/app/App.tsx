@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { OtherTabsStatus } from "../account/application/ports";
 import { ProfileScreen } from "../account/ui/ProfileScreen";
 import { useAccountDeletion } from "../account/ui/useAccountDeletion";
@@ -16,6 +16,11 @@ import { FindByEmailSwitch } from "../directory/ui/FindByEmailSwitch";
 import { useI18n } from "../i18n/ui/I18nProvider";
 import type { RoutineLibrary, SeenRoutines } from "../routines/application/ports";
 import type { Routine } from "../routines/domain/routine";
+import {
+  duplicateRoutine,
+  exerciseNameSuggestions,
+  type RoutineTemplate,
+} from "../routines/domain/routineHelpers";
 import { RoutineEditor } from "../routines/ui/RoutineEditor";
 import { RoutineView } from "../routines/ui/RoutineView";
 import { RoutinesScreen } from "../routines/ui/RoutinesScreen";
@@ -260,6 +265,13 @@ export function App({
   }, [screen, clearContactSaveFailures]);
   /** The routine open in the editor, or null for a new one. */
   const [editedRoutine, setEditedRoutine] = useState<Routine | null>(null);
+  /** What a new routine starts from: a copy of another one (T6, S8), or nothing. */
+  const [routineTemplate, setRoutineTemplate] = useState<RoutineTemplate | null>(null);
+  // The names of the exercises in the routines already listed (T5, S7), suggested in the editor.
+  const exerciseNames = useMemo(
+    () => exerciseNameSuggestions(routineList.items ?? [], language),
+    [routineList.items, language],
+  );
   /**
    * The routine being sent to contacts, as it was when Share was pressed: its copy is built from
    * this, and the screen stays to show the results even if the routine changes meanwhile.
@@ -558,8 +570,9 @@ export function App({
     setRoutineFailure({ what, kind: reportStoreFailure(operation, error) });
   };
 
-  const openRoutineEditor = (routine: Routine | null) => {
+  const openRoutineEditor = (routine: Routine | null, template: RoutineTemplate | null = null) => {
     setEditedRoutine(routine);
+    setRoutineTemplate(routine === null ? template : null);
     setScreen("routineEditor");
   };
 
@@ -571,6 +584,7 @@ export function App({
   /** Where the editor goes back to: the routine it was opened from, or the list. */
   const closeRoutineEditor = () => {
     setEditedRoutine(null);
+    setRoutineTemplate(null);
     setScreen(viewedRoutineId === null ? "routines" : "routineView");
   };
 
@@ -789,7 +803,12 @@ export function App({
                 if (viewedRoutine.receivedFrom?.uid === blockFailedFor) setBlockFailedFor(null);
                 openRoutineList();
               }}
-              onEdit={openRoutineEditor}
+              onEdit={(routine) => {
+                openRoutineEditor(routine);
+              }}
+              onDuplicate={(routine) => {
+                openRoutineEditor(null, duplicateRoutine(routine, t.copySuffix));
+              }}
               onTrain={setTraining}
               onRemove={(routine) => {
                 removeRoutine(routine);
@@ -837,8 +856,10 @@ export function App({
         return (
           routines && (
             <RoutineEditor
-              key={editedRoutine?.id ?? "new"}
+              key={editedRoutine?.id ?? (routineTemplate === null ? "new" : "copy")}
               routine={editedRoutine}
+              template={routineTemplate ?? undefined}
+              exerciseNames={exerciseNames}
               onSave={(draft) => {
                 setRoutineFailure(null);
                 // Not awaited: the server never answers offline, and the write is already queued.
@@ -848,6 +869,13 @@ export function App({
                     .catch(reportRoutineFailure("save", "Updating a routine"));
                 } else {
                   routines.save(draft).catch(reportRoutineFailure("save", "Saving a routine"));
+                }
+                // A saved copy shows in the list next to the routine it was copied from.
+                if (routineTemplate !== null) {
+                  setEditedRoutine(null);
+                  setRoutineTemplate(null);
+                  openRoutineList();
+                  return;
                 }
                 closeRoutineEditor();
               }}

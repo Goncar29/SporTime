@@ -411,3 +411,12 @@ it("says the weekly streak and the weight progress in both languages (T4, S4, S5
   expect(MESSAGES.es.lastWeight("65 kg")).toBe("Último: 65 kg");
   expect(MESSAGES.en.lastWeight("65 kg")).toBe("Last: 65 kg");
 });
+
+it("names duplicating a routine and its copy (T6, S8)", () => {
+  expect(MESSAGES.en.duplicate).toBe("Duplicate");
+  expect(MESSAGES.en.duplicateRoutine("Push")).toBe("Duplicate Push");
+  expect(MESSAGES.en.copySuffix).toBe("(copy)");
+  expect(MESSAGES.es.duplicate).toBe("Duplicar");
+  expect(MESSAGES.es.duplicateRoutine("Piernas")).toBe("Duplicar Piernas");
+  expect(MESSAGES.es.copySuffix).toBe("(copia)");
+});

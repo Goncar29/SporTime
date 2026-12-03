@@ -2308,6 +2308,135 @@ describe("routines", () => {
     expect(consoleError).toHaveBeenCalledWith("Deleting a routine failed:", "no code");
     consoleError.mockRestore();
   });
+
+  describe("exercise name suggestions (T5, S7)", () => {
+    const suggestions = (input: HTMLElement) =>
+      [
+        ...(document.getElementById(input.getAttribute("list") ?? "")?.querySelectorAll("option") ??
+          []),
+      ].map((option) => option.getAttribute("value"));
+
+    it("suggests the exercise names of the user's routines, once each, in the editor", async () => {
+      const routines = await routineLibrary([
+        {
+          name: "Old",
+          createdAt: 1_000,
+          stages: [{ exercises: [{ name: "press  BANCA" }, { name: "Row" }] }],
+        },
+        { name: "New", createdAt: 2_000, stages: [{ exercises: [{ name: "Press banca" }] }] },
+      ]);
+      setup({ routines });
+      openRoutines();
+      click("New routine");
+      click("Add stage");
+      const name = within(exercise("Stage 1", 1)).getByRole("combobox", { name: "Exercise name" });
+      expect(suggestions(name)).toEqual(["Press banca", "Row"]);
+    });
+
+    it("suggests nothing while the user has no exercise names", async () => {
+      setup({ routines: await routineLibrary([{ name: "Old", createdAt: 1_000 }]) });
+      openRoutines();
+      click("New routine");
+      click("Add stage");
+      const name = within(exercise("Stage 1", 1)).getByRole("textbox", { name: "Exercise name" });
+      expect(name).not.toHaveAttribute("list");
+    });
+  });
+
+  describe("duplicating a routine (T6, S8)", () => {
+    const push = {
+      name: "Push",
+      notes: "Warm up",
+      createdAt: 1_000,
+      receivedFrom: { uid: "ana", name: "Ana", email: "ana@example.com" },
+      stages: [{ name: "Main", exercises: [{ name: "Bench press", repsMin: 8 }] }],
+    };
+    const openPush = async () => {
+      const routines = await routineLibrary([push]);
+      setup({ routines });
+      openRoutines();
+      click("Open \u2068Push\u2069");
+      click("Duplicate \u2068Push\u2069");
+      return routines;
+    };
+
+    it("opens the editor on a copy as a new routine", async () => {
+      await openPush();
+      expect(screen.getByRole("heading", { level: 1, name: "New routine" })).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Routine name" })).toHaveValue("Push (copy)");
+      expect(screen.getByRole("textbox", { name: "Notes" })).toHaveValue("Warm up");
+      expect(screen.getByRole("group", { name: "Main" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save routine" })).toBeEnabled();
+    });
+
+    it("saves the copy as a second routine of one's own, leaving the original unchanged", async () => {
+      const routines = await openPush();
+      click("Save routine");
+      expect(routines.update).not.toHaveBeenCalled();
+      expect(routines.save).toHaveBeenCalledTimes(1);
+      const copy = routines.save.mock.calls[0]![0];
+      expect(copy).toEqual({
+        name: "Push (copy)",
+        notes: "Warm up",
+        createdAt: expect.any(Number) as number,
+        stages: [{ name: "Main", exercises: [{ name: "Bench press", repsMin: 8 }] }],
+      });
+      await settle();
+      expect(screen.getByRole("heading", { level: 1, name: "Routines" })).toBeInTheDocument();
+      expect(items().map((item) => item.textContent)).toEqual(
+        expect.arrayContaining([expect.stringContaining("Push (copy)")]),
+      );
+      expect(items()).toHaveLength(2);
+      click("Open \u2068Push\u2069");
+      expect(screen.getByText(/Received from/)).toBeInTheDocument();
+      expect(screen.getByText("Warm up")).toBeInTheDocument();
+    });
+
+    it("creates nothing when cancelled, back on the original", async () => {
+      const routines = await openPush();
+      click("Cancel");
+      expect(routines.save).not.toHaveBeenCalled();
+      expect(routines.update).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { level: 1, name: "Push" })).toBeInTheDocument();
+      click("Back");
+      expect(items()).toHaveLength(1);
+    });
+  });
+});
+
+describe("duplicating a routine in Spanish (T6, S8)", () => {
+  it("names the copy '(copia)'", async () => {
+    localStorage.clear();
+    const routines = createFakeRoutineLibrary("test");
+    await routines.save({ name: "Piernas", createdAt: 1, stages: [] });
+    const timer = {
+      clock: { now: () => 0 },
+      cues: { unlock: vi.fn(), play: vi.fn(), vibrate: vi.fn() },
+      voice: { unlock: vi.fn(), canSpeak: () => false, say: vi.fn() },
+      soundStore: { get: () => null, set: vi.fn() },
+      screenAwake: { acquire: vi.fn(), release: vi.fn() },
+    };
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <App
+          timer={timer}
+          workouts={createFakeWorkoutLibrary("test")}
+          history={createFakeHistoryLog("test")}
+          routines={routines}
+          deleteAccount={() => Promise.resolve()}
+          deletionConfirmedByRedirect={() => Promise.resolve(false)}
+        />
+      </I18nProvider>,
+    );
+    click("Perfil");
+    click("Rutinas");
+    click("Ver \u2068Piernas\u2069");
+    click("Duplicar \u2068Piernas\u2069");
+    expect(screen.getByRole("heading", { level: 1, name: "Nueva rutina" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Nombre de la rutina" })).toHaveValue(
+      "Piernas (copia)",
+    );
+  });
 });
 
 describe("adding from a contact QR", () => {

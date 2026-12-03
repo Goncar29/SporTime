@@ -325,6 +325,11 @@ export interface Messages {
   train: string;
   /** Its accessible name; `name` arrives isolated. */
   trainRoutine(name: string): string;
+  /** Opens the editor on a copy of a routine, to save as a new one (T6, S8). */
+  duplicate: string;
+  duplicateRoutine(name: string): string;
+  /** Ends the name of a routine's copy, like "Push (copy)". */
+  copySuffix: string;
   /** Where the exercise being trained sits in the routine, such as "Exercise 2 of 5". */
   trainingExercise(current: number, total: number): string;
   setDone: string;
