@@ -146,6 +146,8 @@ export const es: Messages = {
   cancel: "Cancelar",
   cannotBeUndone: "No se puede deshacer.",
   deleteSession: (when) => `Eliminar la sesión del ${when}`,
+  routineSessionSummary: (exercises, sets) =>
+    `${exercises} ${exercises === 1 ? "ejercicio" : "ejercicios"} · ${sets} ${sets === 1 ? "serie" : "series"}`,
   confirmDeleteSession: "¿Eliminar esta sesión?",
   deleteSessionFailed: "No pudimos eliminar esa sesión.",
   saveFailed: "No pudimos guardarlo en tu cuenta. Inténtalo de nuevo.",

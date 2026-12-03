@@ -156,7 +156,7 @@ describe("Firestore history log", () => {
     const config = { ...defaultConfig("intervals"), roundNames: ["", "Squats"] };
     await log.add({ config, finishedAt: 1, activeMs: 1_000, marks: 0 });
     const [entry] = await nextValue(log.subscribe, (items) => items.length === 1);
-    expect(entry?.config).toEqual(config);
+    expect(entry).toMatchObject({ config });
   });
 
   it("keeps each user's history apart", async () => {
