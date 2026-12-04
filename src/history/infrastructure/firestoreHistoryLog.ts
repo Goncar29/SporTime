@@ -13,7 +13,13 @@ import {
 import { withOutbox, type HeldWrites, type OutboxStore } from "../../shared/application/outbox";
 import { isInLocalCache } from "../../shared/firebase/localCache";
 import type { HistoryLog } from "../application/ports";
-import { parseHistoryEntry, type HistoryDraft, type HistoryEntry } from "../domain/historyEntry";
+import {
+  isRoutineSession,
+  parseHistoryEntry,
+  type HistoryDraft,
+  type HistoryEntry,
+} from "../domain/historyEntry";
+import { toStoredRoutineSession } from "../domain/routineSession";
 import { toStoredConfig } from "../../workouts/domain/workout";
 
 const VISIBLE_ENTRIES = 100;
@@ -61,7 +67,12 @@ export function createFirestoreHistoryLog(
       },
       newId: () => doc(history).id,
       async put(id, draft) {
-        await setDoc(doc(history, id), { ...draft, config: toStoredConfig(draft.config) });
+        await setDoc(
+          doc(history, id),
+          isRoutineSession(draft)
+            ? toStoredRoutineSession(draft)
+            : { ...draft, config: toStoredConfig(draft.config) },
+        );
       },
       has: (id) => isInLocalCache(() => getDocFromCache(doc(history, id))),
     },

@@ -75,6 +75,7 @@ export interface Messages {
   cancel: string;
   cannotBeUndone: string;
   deleteSession(when: string): string;
+  routineSessionSummary(exercises: number, sets: number): string;
   confirmDeleteSession: string;
   deleteSessionFailed: string;
   saveFailed: string;

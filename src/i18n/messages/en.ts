@@ -139,6 +139,8 @@ export const en: Messages = {
   cancel: "Cancel",
   cannotBeUndone: "This cannot be undone.",
   deleteSession: (when) => `Delete session of ${when}`,
+  routineSessionSummary: (exercises, sets) =>
+    `${exercises} ${exercises === 1 ? "exercise" : "exercises"} · ${sets} ${sets === 1 ? "set" : "sets"}`,
   confirmDeleteSession: "Delete this session?",
   deleteSessionFailed: "We couldn't delete that session.",
   saveFailed: "We couldn't save that to your account. Please try again.",

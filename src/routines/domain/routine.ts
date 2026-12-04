@@ -126,7 +126,7 @@ function intIn(value: unknown, { min, max }: Range): value is number {
 }
 
 /** Whole or with one decimal, so rules and the stored line agree on how it is written. */
-function isWeight(value: unknown): value is number {
+export function isWeight(value: unknown): value is number {
   const { min, max } = ROUTINE_LIMITS.weight;
   return (
     typeof value === "number" &&
@@ -218,6 +218,11 @@ export function sanitizeSender(raw: unknown): Sender | undefined {
 export function senderName(sender: Sender): string | null {
   const name = sender.name.trim();
   return hasVisibleCharacter(name) ? name : null;
+}
+
+/** An exercise's name as stored: one line, trimmed, at most 40 characters; undefined otherwise. */
+export function normalizeExerciseName(raw: unknown): string | undefined {
+  return singleLine(raw, ROUTINE_LIMITS.exerciseNameLength);
 }
 
 export function normalizeRoutineName(raw: string): string | null {

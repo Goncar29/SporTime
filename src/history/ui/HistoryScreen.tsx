@@ -7,7 +7,7 @@ import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { formatClock } from "../../timer/domain/format";
 import { MARK_KINDS } from "../../workouts/domain/workout";
 import type { HistoryLog } from "../application/ports";
-import type { HistoryEntry } from "../domain/historyEntry";
+import { isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
 import styles from "./HistoryScreen.module.css";
 
 interface HistoryScreenProps {
@@ -54,13 +54,24 @@ export function HistoryScreen({ log }: HistoryScreenProps) {
       {items && items.length > 0 && (
         <ul className={styles.list}>
           {items.map((entry) => {
-            const markKind = MARK_KINDS[entry.config.mode];
+            const routine = isRoutineSession(entry);
+            const markKind = routine ? undefined : MARK_KINDS[entry.config.mode];
             return (
               <li key={entry.id} className={styles.item}>
-                <span className={styles.mode}>{t.modes[entry.config.mode].label}</span>
+                <span className={styles.mode}>
+                  {routine ? <bdi>{entry.routine}</bdi> : t.modes[entry.config.mode].label}
+                </span>
                 <span className={styles.time}>{formatClock(entry.activeMs)}</span>
                 <span className={styles.detail}>{dates.format(entry.finishedAt)}</span>
-                {markKind && (
+                {routine && (
+                  <span className={styles.detail}>
+                    {t.routineSessionSummary(
+                      entry.exercises.length,
+                      entry.exercises.reduce((total, { sets }) => total + sets.length, 0),
+                    )}
+                  </span>
+                )}
+                {!routine && markKind && (
                   <span className={styles.detail}>{t[markKind].count(entry.marks)}</span>
                 )}
                 <button
