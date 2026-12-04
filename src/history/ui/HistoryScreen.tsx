@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { StoreFailureKind } from "../../shared/domain/storeFailure";
 import { reportStoreFailure, storeFailureMessage } from "../../shared/ui/storeFailure";
@@ -6,9 +6,9 @@ import { useLiveList } from "../../shared/ui/useLiveList";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { formatClock } from "../../timer/domain/format";
 import { MARK_KINDS } from "../../workouts/domain/workout";
-import type { HistoryLog } from "../application/ports";
+import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import { isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
-import { weeklyStreak } from "../domain/progress";
+import { streakEdge, weekStart, weeklyStreak } from "../domain/progress";
 import styles from "./HistoryScreen.module.css";
 import { ProgressChart } from "./ProgressChart";
 
@@ -21,6 +21,57 @@ interface HistoryScreenProps {
    * opens History (JD-A-002); none when it was saved.
    */
   saveFailure?: StoreFailureKind | null;
+}
+
+/** About five years: past it the streak shows as "N+" rather than counting on. */
+const MAX_COUNTED_WEEKS = 260;
+
+interface CountedStreak {
+  /** The start of the first loaded week of the streak, which the count went back from. */
+  edge: number;
+  /** Weeks with a session before `edge`, in a row. */
+  extra: number;
+  /** Whether there may be more: the count failed, was not possible offline, or hit the cap. */
+  atLeast: boolean;
+}
+
+/**
+ * Weeks in a row before `edge`, counted one by one on the server until one has no session (T13,
+ * S15): about one read per week, and only when the streak reaches the oldest loaded session.
+ */
+function useCountedStreak(log: HistoryLog, edge: number | null): CountedStreak | null {
+  const [counted, setCounted] = useState<CountedStreak | null>(null);
+  useEffect(() => {
+    if (edge === null) return;
+    let stopped = false;
+    const settle = (extra: number, atLeast: boolean) => {
+      if (!stopped) setCounted({ edge, extra, atLeast });
+    };
+    void (async () => {
+      let extra = 0;
+      // Offline the count could only fail, perhaps after a long wait.
+      if (!navigator.onLine) return settle(0, true);
+      try {
+        while (extra < MAX_COUNTED_WEEKS) {
+          const sessions = await log.countFinishedBetween(
+            weekStart(edge, -(extra + 1)),
+            weekStart(edge, -extra),
+          );
+          if (stopped) return;
+          if (sessions === 0) return settle(extra, false);
+          extra++;
+        }
+        settle(extra, true);
+      } catch (error) {
+        console.warn("The weekly streak could not be counted past the loaded sessions:", error);
+        settle(extra, true);
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [log, edge]);
+  return counted !== null && counted.edge === edge ? counted : null;
 }
 
 export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenProps) {
@@ -38,7 +89,11 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
     });
   };
 
-  const streak = items ? weeklyStreak(items, now()) : 0;
+  const time = now();
+  const loadedStreak = items ? weeklyStreak(items, time) : 0;
+  const full = items !== null && items.length >= HISTORY_WINDOW;
+  const counted = useCountedStreak(log, items ? streakEdge(items, time, full) : null);
+  const streak = loadedStreak + (counted?.extra ?? 0);
 
   return (
     <main className={styles.page}>
@@ -46,7 +101,11 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
         <h1 className={styles.title}>{t.history}</h1>
       </header>
 
-      {streak > 0 && <p className={styles.streak}>{t.weeklyStreak(streak)}</p>}
+      {streak > 0 && (
+        <p className={styles.streak}>
+          {counted?.atLeast ? t.weeklyStreakAtLeast(streak) : t.weeklyStreak(streak)}
+        </p>
+      )}
 
       {saveFailure && (
         <p className={styles.error} role="alert">
@@ -70,7 +129,7 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
 
       {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
 
-      {items && <ProgressChart entries={items} />}
+      {items && <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />}
 
       {items && items.length > 0 && (
         <ul className={styles.list}>

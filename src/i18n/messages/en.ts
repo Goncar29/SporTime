@@ -142,6 +142,8 @@ export const en: Messages = {
   routineSessionSummary: (exercises, sets) =>
     `${exercises} ${exercises === 1 ? "exercise" : "exercises"} · ${sets} ${sets === 1 ? "set" : "sets"}`,
   weeklyStreak: (weeks) => `${weeks} ${weeks === 1 ? "week" : "weeks"} in a row`,
+  weeklyStreakAtLeast: (weeks) => `${weeks}+ ${weeks === 1 ? "week" : "weeks"} in a row`,
+  progressWindow: (sessions) => `From your last ${sessions} sessions`,
   progress: "Progress",
   progressExercise: "Exercise",
   progressSummary: (name, from, to, sessions) =>

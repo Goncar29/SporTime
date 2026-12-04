@@ -2,17 +2,19 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDocFromCache,
   limit,
   onSnapshot,
   orderBy,
   query,
   setDoc,
+  where,
   type Firestore,
 } from "firebase/firestore";
 import { withOutbox, type HeldWrites, type OutboxStore } from "../../shared/application/outbox";
 import { isInLocalCache } from "../../shared/firebase/localCache";
-import type { HistoryLog } from "../application/ports";
+import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import {
   isRoutineSession,
   parseHistoryEntry,
@@ -21,11 +23,17 @@ import {
 } from "../domain/historyEntry";
 import { toStoredRoutineSession } from "../domain/routineSession";
 import { toStoredConfig } from "../../workouts/domain/workout";
-
-const VISIBLE_ENTRIES = 100;
+import { routeHistoryDrafts } from "./historyOutboxStores";
 
 interface Durability {
+  /** Timer sessions held on this device, under the key older app versions also read. */
   store: OutboxStore<HistoryDraft>;
+  /**
+   * Routine sessions held on this device (T12, S14), apart: an older version's tab reading `store`
+   * would drop them, since it cannot parse them. Without one (scripts and tests with an in-memory
+   * store, which no other tab reads), both kinds share `store`.
+   */
+  routineStore?: OutboxStore<HistoryDraft>;
   whenReady: () => Promise<boolean>;
   /**
    * Runs a change until it is stored on this device, holding off a sign-out in another tab, or
@@ -46,19 +54,20 @@ function answerLater(answer: Promise<void>): { answer: Promise<void> } {
 export function createFirestoreHistoryLog(
   db: Firestore,
   userId: string,
-  { store, whenReady, guard = runAtOnce }: Durability,
+  { store, routineStore, whenReady, guard = runAtOnce }: Durability,
 ): HistoryLog & HeldWrites {
   const history = collection(db, "users", userId, "history");
 
+  // One outbox over both stores: it lists, sends and counts every held session, whatever its kind.
   const outbox = withOutbox<HistoryEntry, HistoryDraft>({
-    store,
+    store: routineStore ? routeHistoryDrafts({ store, routineStore }) : store,
     whenReady,
     parse: parseHistoryEntry,
     newestFirst: (a, b) => b.finishedAt - a.finishedAt,
     collection: {
       subscribe(onData, onError) {
         return onSnapshot(
-          query(history, orderBy("finishedAt", "desc"), limit(VISIBLE_ENTRIES)),
+          query(history, orderBy("finishedAt", "desc"), limit(HISTORY_WINDOW)),
           (snapshot) => {
             onData(snapshot.docs.flatMap((item) => parseHistoryEntry(item.id, item.data()) ?? []));
           },
@@ -101,6 +110,13 @@ export function createFirestoreHistoryLog(
         return removed;
       });
       await answer;
+    },
+    async countFinishedBetween(from, to) {
+      // A range on one field, so no composite index; one read per 1,000 counted.
+      const snapshot = await getCountFromServer(
+        query(history, where("finishedAt", ">=", from), where("finishedAt", "<", to)),
+      );
+      return snapshot.data().count;
     },
   };
 }

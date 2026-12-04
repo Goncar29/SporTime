@@ -114,3 +114,37 @@ export function weeklyStreak(entries: readonly HistoryEntry[], now: number): num
   }
   return streak;
 }
+
+/**
+ * The local midnight that starts the Monday-to-Sunday week of `time`, the same weeks as
+ * `weeklyStreak`, moved by `weeks` (negative: earlier). Built from local date parts, so a week
+ * with a clock change still runs midnight to midnight, 167 or 169 hours long.
+ */
+export function weekStart(time: number, weeks = 0): number {
+  const date = new Date(time);
+  const daysSinceMonday = (date.getDay() + 6) % 7;
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() - daysSinceMonday + 7 * weeks,
+  ).getTime();
+}
+
+/**
+ * Where the loaded entries may cut the streak short (S15): the start of its first week when that
+ * is the week of the oldest entry and older ones were left out (`full`), so the weeks before it
+ * are unknown. Otherwise null.
+ */
+export function streakEdge(
+  entries: readonly HistoryEntry[],
+  now: number,
+  full: boolean,
+): number | null {
+  const streak = weeklyStreak(entries, now);
+  if (!full || streak === 0) return null;
+  const oldest = Math.min(...entries.map(({ finishedAt }) => finishedAt));
+  const thisWeek = weekStart(now);
+  const trainedThisWeek = entries.some(({ finishedAt }) => weekStart(finishedAt) === thisWeek);
+  const first = weekStart(now, (trainedThisWeek ? 1 : 0) - streak);
+  return first === weekStart(oldest) ? first : null;
+}

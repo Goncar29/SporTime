@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vite-plus/test";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import { defaultConfig } from "../../workouts/domain/workout";
 import type { HistoryLog } from "../application/ports";
 import type { HistoryEntry } from "../domain/historyEntry";
+import { weekStart } from "../domain/progress";
 import { HistoryScreen } from "./HistoryScreen";
 
 const entries: HistoryEntry[] = [
@@ -26,13 +27,17 @@ const entries: HistoryEntry[] = [
   },
 ];
 
-const logOf = (list: HistoryEntry[]): HistoryLog => ({
+const logOf = (
+  list: HistoryEntry[],
+  countFinishedBetween: HistoryLog["countFinishedBetween"] = () => Promise.resolve(0),
+): HistoryLog => ({
   subscribe(onData) {
     onData(list);
     return () => undefined;
   },
   add: () => Promise.resolve(),
   remove: () => Promise.resolve(),
+  countFinishedBetween,
 });
 
 /** Thursday 2026-12-10, local time: the week of Monday 7 December. */
@@ -207,6 +212,111 @@ describe("HistoryScreen", () => {
       expect(chart()).toHaveAccessibleName("\u2068Press banca\u2069: 70 kg in 1 session");
       expect(screen.getByText("Last: 70 kg")).toBeInTheDocument();
       expect(document.body.innerHTML).not.toMatch(/NaN|Infinity/);
+    });
+  });
+
+  describe("the streak beyond the 100 loaded sessions (T13, S15, JD-A-004/JD-B-002)", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    /** A routine session a week, newest first, from the week of NOW back `weeks` weeks. */
+    const weekly = (weeks: number, skip?: number): HistoryEntry[] =>
+      Array.from({ length: weeks }, (_, index) => index)
+        .filter((index) => index !== skip)
+        .map((index) => ({
+          id: `w${index}`,
+          routine: "Día A",
+          exercises: [{ name: "Press banca", sets: [{ reps: 8, weight: 60, weightUnit: "kg" }] }],
+          finishedAt: weekStart(NOW, -index) + 2 * 86_400_000,
+          activeMs: 1_800_000,
+        }));
+
+    function renderWith(
+      list: HistoryEntry[],
+      count: HistoryLog["countFinishedBetween"],
+      language: "en" | "es" = "en",
+    ) {
+      const store = { get: () => language, set: () => undefined };
+      render(
+        <I18nProvider store={store} browserLanguages={[language]}>
+          <HistoryScreen log={logOf(list, count)} now={() => NOW} />
+        </I18nProvider>,
+      );
+    }
+
+    it("counts earlier weeks one by one until one has nothing, showing the loaded streak meanwhile", async () => {
+      const count = vi.fn((from: number) => Promise.resolve(from >= weekStart(NOW, -102) ? 2 : 0));
+      renderWith(weekly(100), count);
+      expect(screen.getByText("100 weeks in a row")).toBeInTheDocument();
+      expect(await screen.findByText("103 weeks in a row")).toBeInTheDocument();
+      expect(count.mock.calls).toEqual([
+        [weekStart(NOW, -100), weekStart(NOW, -99)],
+        [weekStart(NOW, -101), weekStart(NOW, -100)],
+        [weekStart(NOW, -102), weekStart(NOW, -101)],
+        [weekStart(NOW, -103), weekStart(NOW, -102)],
+      ]);
+    });
+
+    it("says N+ when the count fails or the device is offline, keeping what it had", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const count = vi.fn(() => Promise.reject(new Error("offline")));
+      renderWith(weekly(100), count);
+      expect(await screen.findByText("100+ weeks in a row")).toBeInTheDocument();
+      expect(count).toHaveBeenCalledOnce();
+    });
+
+    it("does not ask while offline, where the count could only fail", async () => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      const count = vi.fn(() => Promise.resolve(1));
+      renderWith(weekly(100), count);
+      expect(await screen.findByText("100+ weeks in a row")).toBeInTheDocument();
+      expect(count).not.toHaveBeenCalled();
+    });
+
+    it("says it in Spanish, with what was counted before failing", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const count = vi
+        .fn<HistoryLog["countFinishedBetween"]>()
+        .mockResolvedValueOnce(1)
+        .mockRejectedValue(new Error("offline"));
+      renderWith(weekly(100), count, "es");
+      expect(await screen.findByText("101+ semanas seguidas")).toBeInTheDocument();
+    });
+
+    it("stops after five years of weeks, saying N+", async () => {
+      const count = vi.fn(() => Promise.resolve(1));
+      renderWith(weekly(100), count);
+      expect(await screen.findByText("360+ weeks in a row")).toBeInTheDocument();
+      expect(count).toHaveBeenCalledTimes(260);
+    });
+
+    it("counts nothing when the streak breaks inside the loaded sessions", async () => {
+      const count = vi.fn(() => Promise.resolve(1));
+      renderWith(weekly(101, 50), count);
+      await Promise.resolve();
+      expect(screen.getByText("50 weeks in a row")).toBeInTheDocument();
+      expect(count).not.toHaveBeenCalled();
+    });
+
+    it("counts nothing when every session was loaded", async () => {
+      const count = vi.fn(() => Promise.resolve(1));
+      renderWith(weekly(99), count);
+      await Promise.resolve();
+      expect(screen.getByText("99 weeks in a row")).toBeInTheDocument();
+      expect(count).not.toHaveBeenCalled();
+    });
+
+    it("notes that the progress comes from the last 100 sessions, only when 100 were loaded", () => {
+      renderWith(weekly(100), () => new Promise(() => undefined));
+      expect(screen.getByText("From your last 100 sessions")).toBeInTheDocument();
+      cleanup();
+      renderWith(weekly(100), () => new Promise(() => undefined), "es");
+      expect(screen.getByText("De tus últimas 100 sesiones")).toBeInTheDocument();
+      cleanup();
+      renderWith(weekly(99), () => new Promise(() => undefined));
+      expect(screen.getByRole("heading", { name: "Progress" })).toBeInTheDocument();
+      expect(screen.queryByText(/last 100 sessions/)).not.toBeInTheDocument();
     });
   });
 

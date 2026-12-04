@@ -149,6 +149,9 @@ export const es: Messages = {
   routineSessionSummary: (exercises, sets) =>
     `${exercises} ${exercises === 1 ? "ejercicio" : "ejercicios"} · ${sets} ${sets === 1 ? "serie" : "series"}`,
   weeklyStreak: (weeks) => `${weeks} ${weeks === 1 ? "semana seguida" : "semanas seguidas"}`,
+  weeklyStreakAtLeast: (weeks) =>
+    `${weeks}+ ${weeks === 1 ? "semana seguida" : "semanas seguidas"}`,
+  progressWindow: (sessions) => `De tus últimas ${sessions} sesiones`,
   progress: "Progreso",
   progressExercise: "Ejercicio",
   progressSummary: (name, from, to, sessions) =>

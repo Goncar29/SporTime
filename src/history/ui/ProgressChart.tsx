@@ -8,6 +8,11 @@ import styles from "./ProgressChart.module.css";
 interface ProgressChartProps {
   /** The loaded history, newest first. */
   entries: readonly HistoryEntry[];
+  /**
+   * How many sessions were loaded when the history holds more, which the chart says it comes
+   * from (T13, S15); none when every session was loaded.
+   */
+  fromLast?: number | undefined;
 }
 
 const WIDTH = 320;
@@ -18,7 +23,7 @@ const TOP = 16;
 const BOTTOM = 16;
 
 /** How the weight of an exercise evolved, from routine sessions only (T4, S4, S6). */
-export function ProgressChart({ entries }: ProgressChartProps) {
+export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
   const { t, language } = useI18n();
   const id = useId();
   const exercises = trainedExercises(entries);
@@ -116,6 +121,7 @@ export function ProgressChart({ entries }: ProgressChartProps) {
         </svg>
       )}
       {charted && <p className={styles.last}>{t.lastWeight(weight(last))}</p>}
+      {fromLast !== undefined && <p className={styles.window}>{t.progressWindow(fromLast)}</p>}
     </section>
   );
 }

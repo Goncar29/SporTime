@@ -196,6 +196,7 @@ async function createStoresFactory(
     { createLocalStorageOutboxStore },
     { createFirestoreWorkoutLibrary },
     { createFirestoreHistoryLog },
+    { createLocalStorageHistoryOutboxes },
     { createFirestoreRoutineLibrary },
     { createFirestoreDirectoryListing },
     { createFirestoreContactStore },
@@ -218,6 +219,7 @@ async function createStoresFactory(
     import("./shared/infrastructure/localStorageOutboxStore"),
     import("./workouts/infrastructure/firestoreWorkoutLibrary"),
     import("./history/infrastructure/firestoreHistoryLog"),
+    import("./history/infrastructure/historyOutboxStores"),
     import("./routines/infrastructure/firestoreRoutineLibrary"),
     import("./directory/infrastructure/firestoreDirectoryListing"),
     import("./contacts/infrastructure/firestoreContactStore"),
@@ -245,9 +247,9 @@ async function createStoresFactory(
     const workoutOutbox = createLocalStorageOutboxStore<SavedWorkoutDraft>(
       `sportime.outbox.workouts.${userId}`,
     );
-    const historyOutbox = createLocalStorageOutboxStore<HistoryDraft>(
-      `sportime.outbox.history.${userId}`,
-    );
+    // Timer sessions under the old key, routine sessions under their own, which a tab still on an
+    // older version never reads, so it cannot drop them (T12, S14).
+    const historyOutboxes = createLocalStorageHistoryOutboxes(userId);
     const routineOutbox = createLocalStorageOutboxStore<RoutineDraft>(
       `sportime.outbox.routines.${userId}`,
     );
@@ -257,7 +259,7 @@ async function createStoresFactory(
     const blockedOutbox = createLocalStorageOutboxStore<BlockedSender>(blockedOutboxKey(userId));
     const discardPendingWrites = () => {
       workoutOutbox.save([]);
-      historyOutbox.save([]);
+      historyOutboxes.discard();
       routineOutbox.save([]);
       contactOutbox.save([]);
       blockedOutbox.save([]);
@@ -291,8 +293,10 @@ async function createStoresFactory(
         otherTabs.confirming(workoutLibrary.update(workout)),
       remove: (id: string) => otherTabs.confirming(workoutLibrary.remove(id)),
     };
+    // One held-writes count for both outboxes, so a sign-out waits for either kind.
     const historyLog = createFirestoreHistoryLog(firestore(), userId, {
-      store: historyOutbox,
+      store: historyOutboxes.store,
+      routineStore: historyOutboxes.routineStore,
       whenReady,
       guard: otherTabs.guard,
     });

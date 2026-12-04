@@ -26,7 +26,11 @@ const ready = () => Promise.resolve(true);
 const libraryFor = (uid: string, owner = uid) =>
   createFirestoreWorkoutLibrary(dbFor(uid), owner, { store: memoryStore(), whenReady: ready });
 const logFor = (uid: string) =>
-  createFirestoreHistoryLog(dbFor(uid), uid, { store: memoryStore(), whenReady: ready });
+  createFirestoreHistoryLog(dbFor(uid), uid, {
+    store: memoryStore(),
+    routineStore: memoryStore(),
+    whenReady: ready,
+  });
 
 /** Resolves with the first server-backed value the subscription reports. */
 function nextValue<T>(
@@ -170,6 +174,35 @@ describe("Firestore history log", () => {
     const bob = logFor("bob");
     expect(await nextValue(bob.subscribe, () => true)).toEqual([]);
   });
+
+  it("counts the sessions finished in a range through the real rules, without an index (T13, S15)", async () => {
+    const log = logFor("alice");
+    for (const finishedAt of [10, 20, 29, 30]) {
+      await log.add({ config: defaultConfig("tabata"), finishedAt, activeMs: 1, marks: 0 });
+    }
+    await expect(log.countFinishedBetween(20, 30)).resolves.toBe(2);
+    await expect(log.countFinishedBetween(31, 40)).resolves.toBe(0);
+  });
+
+  it("sends a routine session held in its own outbox (T12, S14)", async () => {
+    const store = memoryStore<HistoryDraft>();
+    const routineStore = memoryStore<HistoryDraft>();
+    const log = createFirestoreHistoryLog(dbFor("alice"), "alice", {
+      store,
+      routineStore,
+      whenReady: ready,
+    });
+    await log.add({
+      routine: "Día A",
+      exercises: [{ name: "Press banca", sets: [{ reps: 10, weight: 60, weightUnit: "kg" }] }],
+      finishedAt: 8,
+      activeMs: 1_000,
+    });
+    const [entry] = await nextValue(log.subscribe, (items) => items.length === 1);
+    expect(entry).toMatchObject({ routine: "Día A", finishedAt: 8 });
+    expect(store.load()).toEqual([]);
+    expect(routineStore.load()).toEqual([]);
+  });
 });
 
 describe("a session finished while the account is not ready", () => {
@@ -184,6 +217,7 @@ describe("a session finished while the account is not ready", () => {
     const store = memoryStore<HistoryDraft>();
     const stalled = createFirestoreHistoryLog(dbFor("alice"), "alice", {
       store,
+      routineStore: memoryStore<HistoryDraft>(),
       whenReady: () => new Promise(() => undefined),
     });
     void stalled.add(draft);
@@ -191,6 +225,7 @@ describe("a session finished while the account is not ready", () => {
 
     const reloaded = createFirestoreHistoryLog(dbFor("alice"), "alice", {
       store,
+      routineStore: memoryStore<HistoryDraft>(),
       whenReady: ready,
     });
     const entries = await nextValue(reloaded.subscribe, (items) => items.length === 1);
@@ -203,12 +238,20 @@ describe("a session finished while the account is not ready", () => {
   it("is not written twice when a reload finds it already in the local cache", async () => {
     const store = memoryStore<HistoryDraft>();
     const db = dbFor("alice");
-    const log = createFirestoreHistoryLog(db, "alice", { store, whenReady: ready });
+    const log = createFirestoreHistoryLog(db, "alice", {
+      store,
+      routineStore: memoryStore<HistoryDraft>(),
+      whenReady: ready,
+    });
     await log.add(draft);
     const [entry] = await nextValue(log.subscribe, (items) => items.length === 1);
 
     store.save([{ id: entry?.id ?? "", draft }]);
-    const reloaded = createFirestoreHistoryLog(db, "alice", { store, whenReady: ready });
+    const reloaded = createFirestoreHistoryLog(db, "alice", {
+      store,
+      routineStore: memoryStore<HistoryDraft>(),
+      whenReady: ready,
+    });
     await vi.waitFor(() => {
       expect(store.load()).toEqual([]);
     });
