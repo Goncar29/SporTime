@@ -22,6 +22,10 @@ interface RoutineViewProps {
   onBack: () => void;
   onEdit: (routine: Routine) => void;
   onRemove: (routine: Routine) => void;
+  /** Starts training the routine (T2, S1); without it, no Train button is offered. */
+  onTrain?: (routine: Routine) => void;
+  /** Opens the editor on a copy, saved as a new routine (T6, S8); without it, no Duplicate button. */
+  onDuplicate?: (routine: Routine) => void;
   /** Opens sending a copy to contacts; without it, no Share button is offered. */
   onShare?: (routine: Routine) => void;
   /**
@@ -54,6 +58,8 @@ export function RoutineView({
   onEdit,
   onRemove,
   onShare,
+  onDuplicate,
+  onTrain,
   onBlock,
   senderBlocked = false,
 }: RoutineViewProps) {
@@ -110,6 +116,19 @@ export function RoutineView({
         </p>
       )}
 
+      {onTrain && (
+        <button
+          type="button"
+          className={styles.train}
+          aria-label={t.trainRoutine(isolate(routine.name))}
+          onClick={() => {
+            onTrain(routine);
+          }}
+        >
+          {t.train}
+        </button>
+      )}
+
       <div className={styles.actions}>
         <button
           type="button"
@@ -121,6 +140,18 @@ export function RoutineView({
         >
           {t.edit}
         </button>
+        {onDuplicate && (
+          <button
+            type="button"
+            className={styles.action}
+            aria-label={t.duplicateRoutine(isolate(routine.name))}
+            onClick={() => {
+              onDuplicate(routine);
+            }}
+          >
+            {t.duplicate}
+          </button>
+        )}
         <button
           type="button"
           className={styles.action}

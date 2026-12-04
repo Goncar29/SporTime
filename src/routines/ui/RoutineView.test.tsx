@@ -237,6 +237,32 @@ it("offers Compartir only when sharing is possible, and hands it the routine", (
   expect(onShare).toHaveBeenCalledWith(routine);
 });
 
+it("offers Duplicar only when it can be done, and hands it the routine (T6, S8)", () => {
+  const onDuplicate = vi.fn();
+  const routine = { id: "r1", name: "Piernas", createdAt: 1_000, stages: [] };
+  const view = (duplicate?: typeof onDuplicate) => (
+    <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+      <RoutineView
+        routine={routine}
+        errors={[]}
+        onBack={vi.fn()}
+        onEdit={vi.fn()}
+        onRemove={vi.fn()}
+        onDuplicate={duplicate}
+      />
+    </I18nProvider>
+  );
+  const { rerender } = render(view());
+  expect(
+    screen.queryByRole("button", { name: "Duplicar \u2068Piernas\u2069" }),
+  ).not.toBeInTheDocument();
+  rerender(view(onDuplicate));
+  const button = screen.getByRole("button", { name: "Duplicar \u2068Piernas\u2069" });
+  expect(button.textContent).toBe("Duplicar");
+  button.click();
+  expect(onDuplicate).toHaveBeenCalledWith(routine);
+});
+
 describe("a routine received from a contact (T26, S12)", () => {
   const receivedRoutine = (receivedFrom?: { uid: string; name: string; email: string }) => ({
     id: "r1",
@@ -405,5 +431,36 @@ describe("the sender's Google photo (T29 W3)", () => {
     renderWith({ uid: "bob", name: "", email: "bob@example.com" });
     const line = screen.getByText("Received from \u2068bob@example.com\u2069");
     expect(within(line.parentElement!).getByText("B")).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("Train (T2, S1)", () => {
+  const routine: Routine = { id: "r1", name: "Empuje", createdAt: 1_000, stages: [] };
+  const renderView = (onTrain?: (routine: Routine) => void) =>
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <RoutineView
+          routine={routine}
+          errors={[]}
+          onBack={vi.fn()}
+          onEdit={vi.fn()}
+          onRemove={vi.fn()}
+          onTrain={onTrain}
+        />
+      </I18nProvider>,
+    );
+
+  it("is offered in Spanish and starts training the routine", () => {
+    const onTrain = vi.fn();
+    renderView(onTrain);
+    const train = screen.getByRole("button", { name: "Entrenar \u2068Empuje\u2069" });
+    expect(train.textContent).toBe("Entrenar");
+    fireEvent.click(train);
+    expect(onTrain).toHaveBeenCalledWith(routine);
+  });
+
+  it("is not offered without onTrain", () => {
+    renderView();
+    expect(screen.queryByRole("button", { name: /^Entrenar/ })).not.toBeInTheDocument();
   });
 });

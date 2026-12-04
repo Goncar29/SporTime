@@ -324,6 +324,49 @@ describe("routine session in the history (S1, S4, S6)", () => {
     }
   });
 
+  it("agrees with the app on weight forms, names and line breaks", async () => {
+    for (const sets of ["x1000.0kg", "x0.0kg", "x0kg", "1x0.1lb", "- -", "999"]) {
+      await assertSucceeds(add({ ...session, exercises: `Remo\t${sets}` }));
+    }
+    for (const sets of [
+      "x060kg",
+      "010",
+      "x00kg",
+      "x-1kg",
+      "10x60KG",
+      "10X60kg",
+      "-x60kg",
+      "--",
+      "x.5kg",
+      "x5.kg",
+      "0x60kg",
+    ]) {
+      await assertFails(add({ ...session, exercises: `Remo\t${sets}` }));
+    }
+    for (const exercises of [
+      "Remo\t10\r",
+      "\nRemo\t10",
+      "Re\tmo\t10",
+      "Re\u0085mo\t10",
+      "Remo\t10\nRemo\t",
+    ]) {
+      await assertFails(add({ ...session, exercises }));
+    }
+    await assertSucceeds(add({ ...session, routine: "😀".repeat(20) }));
+    await assertFails(add({ ...session, activeMs: 1.5 }));
+  });
+
+  it("refuses a timer session mixed with a routine's fields, and keeps entries unchangeable", async () => {
+    const timer = { config, finishedAt: 5, activeMs: 10, marks: 2 };
+    await assertFails(add({ ...timer, routine: "x" }));
+    await assertFails(add({ ...timer, exercises: "Remo\t10" }));
+    await assertFails(add({ ...session, ...timer }));
+    const ref = freshDoc("history");
+    await assertSucceeds(setDoc(ref, session));
+    await assertSucceeds(setDoc(ref, session));
+    await assertFails(setDoc(ref, { ...session, activeMs: 6000 }));
+  });
+
   it("rejects extra or missing fields, including a timer session's", async () => {
     await assertFails(add({ ...session, marks: 0 }));
     await assertFails(add({ ...session, config }));

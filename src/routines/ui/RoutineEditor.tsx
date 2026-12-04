@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import {
@@ -18,6 +18,7 @@ import {
   type RoutineDraft,
   type WeightUnit,
 } from "../domain/routine";
+import type { RoutineTemplate } from "../domain/routineHelpers";
 import styles from "./RoutineEditor.module.css";
 
 /** What the user typed for one exercise; every field may stay empty. */
@@ -42,6 +43,15 @@ interface StageForm {
 interface RoutineEditorProps {
   /** The routine to edit, or null to create one. */
   routine: Routine | null;
+  /**
+   * What a new routine starts from, like a copy of another one (T6, S8); ignored when editing.
+   * It is saved as a new routine of one's own, created when saved.
+   */
+  template?: RoutineTemplate;
+  /**
+   * Exercise names already used, suggested on each exercise's name (T5, S7); without any, none is.
+   */
+  exerciseNames?: readonly string[];
   /** Called with the routine as stored: empty exercises and stages left out. */
   onSave: (draft: RoutineDraft) => void;
   onCancel: () => void;
@@ -80,19 +90,41 @@ function toExercise(form: ExerciseForm): Exercise {
 }
 
 /** Creates or edits a routine: its name, notes and stages, each with optional exercises. */
-export function RoutineEditor({ routine, onSave, onCancel }: RoutineEditorProps) {
+export function RoutineEditor({
+  routine,
+  template,
+  exerciseNames,
+  onSave,
+  onCancel,
+}: RoutineEditorProps) {
   const { t } = useI18n();
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
-  const [name, setName] = useState(routine?.name ?? "");
-  const [notes, setNotes] = useState(routine?.notes ?? "");
+  const start = routine ?? template;
+  const [name, setName] = useState(start?.name ?? "");
+  const [notes, setNotes] = useState(start?.notes ?? "");
   const [stages, setStages] = useState<StageForm[]>(() =>
-    (routine?.stages ?? []).map((stage) => ({
+    (start?.stages ?? []).map((stage) => ({
       key: newKey(),
       name: stage.name ?? "",
       notes: stage.notes ?? "",
       exercises: stage.exercises.map((exercise) => exerciseForm(newKey(), exercise)),
     })),
+  );
+
+  const suggestionsId = useId();
+  const hasSuggestions = exerciseNames !== undefined && exerciseNames.length > 0;
+  // Built once per list, not on every key typed.
+  const suggestions = useMemo(
+    () =>
+      exerciseNames !== undefined && exerciseNames.length > 0 ? (
+        <datalist id={suggestionsId}>
+          {exerciseNames.map((suggestion) => (
+            <option key={suggestion} value={suggestion} />
+          ))}
+        </datalist>
+      ) : null,
+    [exerciseNames, suggestionsId],
   );
 
   const validName = normalizeRoutineName(name);
@@ -224,6 +256,7 @@ export function RoutineEditor({ routine, onSave, onCancel }: RoutineEditorProps)
                   key={exercise.key}
                   position={exerciseIndex + 1}
                   exercise={exercise}
+                  suggestionsId={hasSuggestions ? suggestionsId : undefined}
                   onChange={(change) => {
                     changeExercise(stage.key, exercise.key, change);
                   }}
@@ -270,6 +303,8 @@ export function RoutineEditor({ routine, onSave, onCancel }: RoutineEditorProps)
           {t.addStage}
         </button>
 
+        {suggestions}
+
         <div className={styles.actions}>
           <button type="button" className={styles.cancel} onClick={onCancel}>
             {t.cancel}
@@ -286,11 +321,13 @@ export function RoutineEditor({ routine, onSave, onCancel }: RoutineEditorProps)
 interface ExerciseRowProps {
   position: number;
   exercise: ExerciseForm;
+  /** The list of names the exercise's name suggests, if any. */
+  suggestionsId?: string;
   onChange: (change: Partial<ExerciseForm>) => void;
   onRemove: () => void;
 }
 
-function ExerciseRow({ position, exercise, onChange, onRemove }: ExerciseRowProps) {
+function ExerciseRow({ position, exercise, suggestionsId, onChange, onRemove }: ExerciseRowProps) {
   const { t } = useI18n();
   const id = useId();
   const errors = fieldErrors(exercise);
@@ -304,6 +341,7 @@ function ExerciseRow({ position, exercise, onChange, onRemove }: ExerciseRowProp
           <input
             className={styles.input}
             maxLength={ROUTINE_LIMITS.exerciseNameLength}
+            list={suggestionsId}
             value={exercise.name}
             onChange={(event) => {
               onChange({ name: event.target.value });

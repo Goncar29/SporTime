@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { deleteAccount as deleteAccountOf } from "../account/application/deleteAccount";
 import type { OtherTabsStatus } from "../account/application/ports";
 import type { HistoryLog } from "../history/application/ports";
+import type { HistoryDraft } from "../history/domain/historyEntry";
 import { AuthFailure } from "../auth/domain/user";
 import type { AddedContact, ContactStore } from "../contacts/application/ports";
 import { CONTACT_LIMITS, type Contact } from "../contacts/domain/contact";
@@ -534,6 +535,15 @@ describe("tab navigation", () => {
 
     click("Timer");
     expect(screen.getByRole("button", { name: /^Start/ })).toBeInTheDocument();
+  });
+
+  it("counts the History streak by the app's clock (T4, S5)", () => {
+    // The test clock reads 0, so only a session from that week counts.
+    const session = { config: defaultConfig("tabata"), finishedAt: 0, activeMs: 1000, marks: 0 };
+    localStorage.setItem("sportime.fakeHistory.test", JSON.stringify([{ ...session, id: "t" }]));
+    setup();
+    click("History");
+    expect(screen.getByText("1 week in a row")).toBeInTheDocument();
   });
 
   it("keeps the account, language and account options on the Profile tab", () => {
@@ -2297,6 +2307,135 @@ describe("routines", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("We couldn't delete that routine.");
     expect(consoleError).toHaveBeenCalledWith("Deleting a routine failed:", "no code");
     consoleError.mockRestore();
+  });
+
+  describe("exercise name suggestions (T5, S7)", () => {
+    const suggestions = (input: HTMLElement) =>
+      [
+        ...(document.getElementById(input.getAttribute("list") ?? "")?.querySelectorAll("option") ??
+          []),
+      ].map((option) => option.getAttribute("value"));
+
+    it("suggests the exercise names of the user's routines, once each, in the editor", async () => {
+      const routines = await routineLibrary([
+        {
+          name: "Old",
+          createdAt: 1_000,
+          stages: [{ exercises: [{ name: "press  BANCA" }, { name: "Row" }] }],
+        },
+        { name: "New", createdAt: 2_000, stages: [{ exercises: [{ name: "Press banca" }] }] },
+      ]);
+      setup({ routines });
+      openRoutines();
+      click("New routine");
+      click("Add stage");
+      const name = within(exercise("Stage 1", 1)).getByRole("combobox", { name: "Exercise name" });
+      expect(suggestions(name)).toEqual(["Press banca", "Row"]);
+    });
+
+    it("suggests nothing while the user has no exercise names", async () => {
+      setup({ routines: await routineLibrary([{ name: "Old", createdAt: 1_000 }]) });
+      openRoutines();
+      click("New routine");
+      click("Add stage");
+      const name = within(exercise("Stage 1", 1)).getByRole("textbox", { name: "Exercise name" });
+      expect(name).not.toHaveAttribute("list");
+    });
+  });
+
+  describe("duplicating a routine (T6, S8)", () => {
+    const push = {
+      name: "Push",
+      notes: "Warm up",
+      createdAt: 1_000,
+      receivedFrom: { uid: "ana", name: "Ana", email: "ana@example.com" },
+      stages: [{ name: "Main", exercises: [{ name: "Bench press", repsMin: 8 }] }],
+    };
+    const openPush = async () => {
+      const routines = await routineLibrary([push]);
+      setup({ routines });
+      openRoutines();
+      click("Open \u2068Push\u2069");
+      click("Duplicate \u2068Push\u2069");
+      return routines;
+    };
+
+    it("opens the editor on a copy as a new routine", async () => {
+      await openPush();
+      expect(screen.getByRole("heading", { level: 1, name: "New routine" })).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Routine name" })).toHaveValue("Push (copy)");
+      expect(screen.getByRole("textbox", { name: "Notes" })).toHaveValue("Warm up");
+      expect(screen.getByRole("group", { name: "Main" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save routine" })).toBeEnabled();
+    });
+
+    it("saves the copy as a second routine of one's own, leaving the original unchanged", async () => {
+      const routines = await openPush();
+      click("Save routine");
+      expect(routines.update).not.toHaveBeenCalled();
+      expect(routines.save).toHaveBeenCalledTimes(1);
+      const copy = routines.save.mock.calls[0]![0];
+      expect(copy).toEqual({
+        name: "Push (copy)",
+        notes: "Warm up",
+        createdAt: expect.any(Number) as number,
+        stages: [{ name: "Main", exercises: [{ name: "Bench press", repsMin: 8 }] }],
+      });
+      await settle();
+      expect(screen.getByRole("heading", { level: 1, name: "Routines" })).toBeInTheDocument();
+      expect(items().map((item) => item.textContent)).toEqual(
+        expect.arrayContaining([expect.stringContaining("Push (copy)")]),
+      );
+      expect(items()).toHaveLength(2);
+      click("Open \u2068Push\u2069");
+      expect(screen.getByText(/Received from/)).toBeInTheDocument();
+      expect(screen.getByText("Warm up")).toBeInTheDocument();
+    });
+
+    it("creates nothing when cancelled, back on the original", async () => {
+      const routines = await openPush();
+      click("Cancel");
+      expect(routines.save).not.toHaveBeenCalled();
+      expect(routines.update).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { level: 1, name: "Push" })).toBeInTheDocument();
+      click("Back");
+      expect(items()).toHaveLength(1);
+    });
+  });
+});
+
+describe("duplicating a routine in Spanish (T6, S8)", () => {
+  it("names the copy '(copia)'", async () => {
+    localStorage.clear();
+    const routines = createFakeRoutineLibrary("test");
+    await routines.save({ name: "Piernas", createdAt: 1, stages: [] });
+    const timer = {
+      clock: { now: () => 0 },
+      cues: { unlock: vi.fn(), play: vi.fn(), vibrate: vi.fn() },
+      voice: { unlock: vi.fn(), canSpeak: () => false, say: vi.fn() },
+      soundStore: { get: () => null, set: vi.fn() },
+      screenAwake: { acquire: vi.fn(), release: vi.fn() },
+    };
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <App
+          timer={timer}
+          workouts={createFakeWorkoutLibrary("test")}
+          history={createFakeHistoryLog("test")}
+          routines={routines}
+          deleteAccount={() => Promise.resolve()}
+          deletionConfirmedByRedirect={() => Promise.resolve(false)}
+        />
+      </I18nProvider>,
+    );
+    click("Perfil");
+    click("Rutinas");
+    click("Ver \u2068Piernas\u2069");
+    click("Duplicar \u2068Piernas\u2069");
+    expect(screen.getByRole("heading", { level: 1, name: "Nueva rutina" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Nombre de la rutina" })).toHaveValue(
+      "Piernas (copia)",
+    );
   });
 });
 
@@ -4504,5 +4643,234 @@ describe("long lists show the 20 newest and Show more (T38)", () => {
       click("Back");
       expect(screen.getByRole("button", { name: /^Routines\b/ })).toHaveTextContent(/^Routines$/);
     });
+  });
+});
+
+describe("training a routine (T2, T3, S1-S4, S6)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const PUSH: RoutineDraft = {
+    name: "Push",
+    createdAt: 1,
+    stages: [
+      {
+        name: "Main",
+        exercises: [
+          {
+            name: "Bench press",
+            repsMin: 8,
+            repsMax: 10,
+            restSeconds: 90,
+            weight: 60,
+            weightUnit: "kg",
+            notes: "Slow down",
+          },
+          { repsMin: 12 },
+        ],
+      },
+    ],
+  };
+
+  /** Opens Push and starts training it, with the history log's writes spied on. */
+  const train = async (history: HistoryLog = createFakeHistoryLog("test")) => {
+    const routines = createFakeRoutineLibrary("test");
+    await routines.save(PUSH);
+    const log = { ...history, add: vi.fn((draft: HistoryDraft) => history.add(draft)) };
+    const app = setup({ routines, history: log });
+    click("Profile");
+    click("Routines");
+    click("Open \u2068Push\u2069");
+    click("Train \u2068Push\u2069");
+    return { ...app, log };
+  };
+  const field = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
+  const type = (name: string, value: string) => {
+    fireEvent.change(field(name), { target: { value } });
+  };
+  const setsDone = () =>
+    within(screen.getByRole("list", { name: "Sets done" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+
+  it("Train shows the routine's first exercise with its target, rest, weight and notes", async () => {
+    await train();
+    expect(screen.getByRole("heading", { level: 1, name: "Push" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Bench press" })).toBeInTheDocument();
+    expect(screen.getByText("Main")).toBeInTheDocument();
+    expect(screen.getByText("Exercise 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("8 - 10")).toBeInTheDocument();
+    expect(screen.getByText("90''")).toBeInTheDocument();
+    expect(screen.getByText("60 kg")).toBeInTheDocument();
+    expect(screen.getByText("Slow down")).toBeInTheDocument();
+    // Nothing done yet: the routine's own target fills the inputs.
+    expect(field("Reps").value).toBe("8");
+    expect(field("Weight").value).toBe("60");
+    expect(screen.getByRole("combobox", { name: "Weight unit" })).toHaveValue("kg");
+    expect(screen.queryByRole("list", { name: "Sets done" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  });
+
+  it("Set done logs the set and starts the rest, which ends by itself with the timer's cue", async () => {
+    const { advance, timer } = await train();
+    type("Reps", "10");
+    click("Set done");
+    expect(setsDone()).toEqual(["Set 1: 10 × 60 kg"]);
+    expect(clock()).toBe("01:30");
+    expect(timer.screenAwake.acquire).toHaveBeenCalled();
+    // The next set starts from the one just done.
+    expect(field("Reps").value).toBe("10");
+
+    advance(30_000);
+    expect(clock()).toBe("01:00");
+    advance(60_000);
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Rest over");
+    expect(timer.cues.play).toHaveBeenCalled();
+    expect(timer.screenAwake.release).toHaveBeenCalled();
+  });
+
+  it("Skip rest stops the countdown, and an exercise without rest starts none", async () => {
+    const { advance, timer } = await train();
+    click("Set done");
+    advance(10_000);
+    click("Skip rest");
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(timer.screenAwake.release).toHaveBeenCalled();
+
+    click("Next exercise");
+    expect(screen.getByRole("heading", { level: 2, name: "Exercise 2" })).toBeInTheDocument();
+    expect(screen.getByText("Exercise 2 of 2")).toBeInTheDocument();
+    expect(field("Reps").value).toBe("12");
+    expect(field("Weight").value).toBe("");
+    expect(screen.getByRole("button", { name: "Next exercise" })).toBeDisabled();
+    click("Set done");
+    expect(setsDone()).toEqual(["Set 1: 12"]);
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Skip rest" })).not.toBeInTheDocument();
+
+    click("Previous exercise");
+    expect(screen.getByRole("heading", { level: 2, name: "Bench press" })).toBeInTheDocument();
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg"]);
+    expect(screen.getByRole("button", { name: "Previous exercise" })).toBeDisabled();
+  });
+
+  it("Undo last set removes it, and invalid reps or weight cannot be logged", async () => {
+    await train();
+    click("Set done");
+    click("Skip rest");
+    type("Reps", "9");
+    click("Set done");
+    click("Skip rest");
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg", "Set 2: 9 × 60 kg"]);
+    click("Undo last set");
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg"]);
+
+    type("Reps", "0");
+    expect(screen.getByText("Use a whole number from 1 to 999.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set done" })).toBeDisabled();
+    type("Reps", "");
+    type("Weight", "abc");
+    expect(screen.getByText("Use a number like 62.5.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set done" })).toBeDisabled();
+    type("Weight", "");
+    click("Set done");
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg", "Set 2: —"]);
+  });
+
+  it("shows what was done last time and starts from its last set (T3, S4)", async () => {
+    const history = createFakeHistoryLog("test");
+    await history.add({
+      routine: "Push",
+      exercises: [
+        {
+          name: "bench  Press",
+          sets: [
+            { reps: 8, weight: 62.5, weightUnit: "kg" },
+            { reps: 6, weight: 65, weightUnit: "kg" },
+          ],
+        },
+      ],
+      finishedAt: -1_000,
+      activeMs: 600_000,
+    });
+    await train(history);
+    expect(screen.getByText("Last time: 8 × 62.5 kg, 6 × 65 kg")).toBeInTheDocument();
+    expect(field("Reps").value).toBe("6");
+    expect(field("Weight").value).toBe("65");
+
+    click("Next exercise");
+    expect(screen.queryByText(/^Last time/)).not.toBeInTheDocument();
+  });
+
+  it("Finish keeps the session with the sets done and opens History (S4, S6)", async () => {
+    const { advance, log } = await train();
+    type("Reps", "10");
+    type("Weight", "62,5");
+    click("Set done");
+    advance(45_000);
+    click("Finish");
+    expect(log.add).toHaveBeenCalledTimes(1);
+    expect(log.add).toHaveBeenCalledWith({
+      routine: "Push",
+      exercises: [{ name: "Bench press", sets: [{ reps: 10, weight: 62.5, weightUnit: "kg" }] }],
+      finishedAt: 45_000,
+      activeMs: 45_000,
+    });
+    expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("Push");
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  });
+
+  it("Finish with no set done keeps nothing and goes back to the routine", async () => {
+    const { log } = await train();
+    click("Finish");
+    expect(log.add).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 1, name: "Push" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Train \u2068Push\u2069" })).toBeInTheDocument();
+  });
+
+  it("says when the finished session could not be saved", async () => {
+    const history = createFakeHistoryLog("test");
+    const { log } = await train({
+      ...history,
+      add: () => Promise.reject(new Error("offline write failed")),
+    });
+    click("Set done");
+    click("Finish");
+    expect(log.add).toHaveBeenCalledTimes(1);
+    await act(() => Promise.resolve());
+    click("Timer");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't save your last session to your account.",
+    );
+  });
+
+  it("asks before discarding a training with sets done", async () => {
+    const { log } = await train();
+    click("Exit");
+    // Nothing done: it just leaves.
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Train \u2068Push\u2069" })).toBeInTheDocument();
+
+    click("Train \u2068Push\u2069");
+    click("Set done");
+    click("Exit");
+    const dialog = screen.getByRole("alertdialog", { name: "Discard this training?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg"]);
+
+    click("Exit");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }),
+    );
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Train \u2068Push\u2069" })).toBeInTheDocument();
+    expect(log.add).not.toHaveBeenCalled();
   });
 });

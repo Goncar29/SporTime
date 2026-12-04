@@ -148,6 +148,14 @@ export const es: Messages = {
   deleteSession: (when) => `Eliminar la sesión del ${when}`,
   routineSessionSummary: (exercises, sets) =>
     `${exercises} ${exercises === 1 ? "ejercicio" : "ejercicios"} · ${sets} ${sets === 1 ? "serie" : "series"}`,
+  weeklyStreak: (weeks) => `${weeks} ${weeks === 1 ? "semana seguida" : "semanas seguidas"}`,
+  progress: "Progreso",
+  progressExercise: "Ejercicio",
+  progressSummary: (name, from, to, sessions) =>
+    sessions === 1
+      ? `${name}: ${to} en 1 sesión`
+      : `${name}: de ${from} a ${to} en ${sessions} sesiones`,
+  lastWeight: (weight) => `Último: ${weight}`,
   confirmDeleteSession: "¿Eliminar esta sesión?",
   deleteSessionFailed: "No pudimos eliminar esa sesión.",
   saveFailed: "No pudimos guardarlo en tu cuenta. Inténtalo de nuevo.",
@@ -385,4 +393,25 @@ export const es: Messages = {
   deleteUnopenedRoutine: (name, email) =>
     `Eliminar la rutina de ${name === null ? email : `${name} (${email})`}`,
   blockSenderAction: "Bloquear remitente",
+  train: "Entrenar",
+  trainRoutine: (name) => `Entrenar ${name}`,
+  duplicate: "Duplicar",
+  duplicateRoutine: (name) => `Duplicar ${name}`,
+  copySuffix: "(copia)",
+  trainingExercise: (current, total) => `Ejercicio ${current} de ${total}`,
+  setDone: "Serie hecha",
+  setsDone: "Series hechas",
+  loggedSet: (position, set) => `Serie ${position}: ${set}`,
+  lastTime: (sets) => `La última vez: ${sets}`,
+  undoLastSet: "Deshacer la última serie",
+  previousExercise: "Ejercicio anterior",
+  nextExercise: "Siguiente ejercicio",
+  resting: "Descansando",
+  restOver: "Terminó el descanso",
+  skipRest: "Saltar descanso",
+  finishTraining: "Terminar",
+  discardTraining: "¿Descartar este entrenamiento?",
+  discardTrainingNote: "Las series que anotaste no se guardarán.",
+  discard: "Descartar",
+  invalidSetReps: "Escribe un número entero de 1 a 999.",
 };

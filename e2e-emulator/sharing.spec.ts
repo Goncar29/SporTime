@@ -173,7 +173,7 @@ async function createRoutine(page: Page, routine: RoutineInput) {
     for (const [index, exercise] of stage.exercises.entries()) {
       if (index > 0) await group.getByRole("button", { name: "Add exercise" }).click();
       const row = group.getByRole("group", { name: `Exercise ${index + 1}`, exact: true });
-      await row.getByRole("textbox", { name: "Exercise name" }).fill(exercise.name);
+      await row.getByLabel("Exercise name", { exact: true }).fill(exercise.name);
       if (exercise.reps) await row.getByRole("textbox", { name: "Reps" }).fill(exercise.reps);
       if (exercise.rest) await row.getByRole("textbox", { name: "Rest" }).fill(exercise.rest);
       if (exercise.weight) {

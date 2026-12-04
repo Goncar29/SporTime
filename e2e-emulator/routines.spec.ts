@@ -28,7 +28,7 @@ async function createRoutine(page: Page, name: string) {
   const exercise = page
     .getByRole("group", { name: "Stage 1" })
     .getByRole("group", { name: "Exercise 1" });
-  await exercise.getByRole("textbox", { name: "Exercise name" }).fill("Press banca");
+  await exercise.getByLabel("Exercise name", { exact: true }).fill("Press banca");
   await exercise.getByRole("textbox", { name: "Reps" }).fill("8 - 10");
   await exercise.getByRole("textbox", { name: "Rest" }).fill("90");
   await exercise.getByRole("textbox", { name: "Weight" }).fill("62,5");
