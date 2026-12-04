@@ -581,15 +581,18 @@ describe("tab navigation", () => {
     expect(heading("Profile")).toBeInTheDocument();
   });
 
-  it("shows SporTime's address as a QR code from Profile and returns there", () => {
+  it("shows SporTime's address as a QR code from Profile, once it loads, and returns there", async () => {
     setup();
     click("Profile");
     click("Share SporTime");
-    expect(heading("Share SporTime")).toBeInTheDocument();
+    // The QR screens load only when opened (S10).
+    expect(await screen.findByRole("heading", { name: "Share SporTime" })).toBeInTheDocument();
     expect(tab("Profile")).toHaveAttribute("aria-current", "page");
     const address = `${window.location.origin}/`;
     expect(screen.getByRole("img", { name: `QR code: ${address}` })).toBeInTheDocument();
-    expect(screen.getByText(address)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `Copy address \u2068${address}\u2069` }),
+    ).toHaveTextContent(address);
     click("Back");
     expect(heading("Profile")).toBeInTheDocument();
   });
@@ -2529,10 +2532,14 @@ describe("my contact QR", () => {
   };
   const contactLink = `${window.location.origin}/?add=Ana%40Example.com`;
   const settle = () => act(() => Promise.resolve());
-  const open = (stores: Stores) => {
+  /** Opens My contact QR and waits for its screen, which loads only when opened (S10). */
+  const open = async (stores: Stores) => {
     setup({ contacts: createFakeContactStore(me.id), ownEmail: me.email, ...stores });
     click("Profile");
     click("My contact QR");
+    await screen.findByRole("heading", { name: "My contact QR" });
+    // Its effects may not have run yet when it first shows.
+    await settle();
   };
 
   it("is offered only with contacts, the directory and my email", () => {
@@ -2552,11 +2559,13 @@ describe("my contact QR", () => {
 
   it("shows a QR code with a link that adds me, when people can find me by email", async () => {
     await createFakeDirectoryListing(me).list();
-    open({ directory: createFakeDirectoryListing(me) });
+    await open({ directory: createFakeDirectoryListing(me) });
     expect(screen.getByRole("heading", { name: "My contact QR" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("img", { name: `QR code: ${contactLink}` })).toBeInTheDocument();
-    expect(screen.getByText("Ana@Example.com")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Copy email \u2068Ana@Example.com\u2069" }),
+    ).toHaveTextContent("Ana@Example.com");
     click("Back");
     expect(screen.getByRole("heading", { name: "Profile" })).toBeInTheDocument();
   });
@@ -2564,7 +2573,7 @@ describe("my contact QR", () => {
   it("explains why it is needed and offers to let people find me, then shows the code", async () => {
     const fake = createFakeDirectoryListing(me);
     const directory = { ...fake, list: vi.fn(() => fake.list()) };
-    open({ directory });
+    await open({ directory });
     expect(
       screen.getByText("To add you from your code, people need to be able to find you by email."),
     ).toBeInTheDocument();
@@ -2580,7 +2589,7 @@ describe("my contact QR", () => {
 
   it("says so when letting people find me is refused, and shows no code", async () => {
     const fake = createFakeDirectoryListing(me);
-    open({ directory: { ...fake, list: () => Promise.reject(new Error("denied")) } });
+    await open({ directory: { ...fake, list: () => Promise.reject(new Error("denied")) } });
     click("Let people find me");
     await settle();
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -2589,9 +2598,9 @@ describe("my contact QR", () => {
     expect(screen.queryByRole("img", { name: /^QR code/ })).not.toBeInTheDocument();
   });
 
-  it("shows no code while it is unknown whether people can find me", () => {
+  it("shows no code while it is unknown whether people can find me", async () => {
     const fake = createFakeDirectoryListing(me);
-    open({ directory: { ...fake, subscribe: () => () => undefined } });
+    await open({ directory: { ...fake, subscribe: () => () => undefined } });
     expect(screen.queryByRole("img", { name: /^QR code/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Let people find me" })).not.toBeInTheDocument();
   });

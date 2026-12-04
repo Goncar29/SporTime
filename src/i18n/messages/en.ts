@@ -229,6 +229,12 @@ export const en: Messages = {
   shareContactNeedsListing:
     "To add you from your code, people need to be able to find you by email.",
   shareContactLetFind: "Let people find me",
+  copyAddress: (address) => `Copy address ${address}`,
+  copyEmail: (email) => `Copy email ${email}`,
+  copy: "Copy",
+  copied: "Copied",
+  copyFailed: "Couldn't copy. Select the text to copy it.",
+  screenLoadFailed: "Couldn't open this screen. Check your connection and try again.",
   addFromQr: "Add contact",
   addFromQrFinding: "Looking them up…",
   addFromQrConfirm: "Add contact",

@@ -1,16 +1,27 @@
+import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import styles from "../../account/ui/AccountScreens.module.css";
+import { CopyableText } from "../../shared/ui/CopyableText";
+import { copyToClipboard, type CopyText } from "../../shared/ui/copyText";
 import { QrCode } from "./QrCode";
-import share from "./ShareScreens.module.css";
 
 interface ShareAppScreenProps {
   /** SporTime's address, as this copy of the app is served. */
   address: string;
   onBack: () => void;
+  /** Copies the address; the browser's clipboard unless a test passes another. */
+  copyText?: CopyText;
 }
 
-/** A QR code someone can scan with their phone's camera to open SporTime. */
-export function ShareAppScreen({ address, onBack }: ShareAppScreenProps) {
+/**
+ * A QR code someone can scan with their phone's camera to open SporTime, and the address as a
+ * button that copies it, to send it in a message (S9).
+ */
+export function ShareAppScreen({
+  address,
+  onBack,
+  copyText = copyToClipboard,
+}: ShareAppScreenProps) {
   const { t } = useI18n();
   return (
     <main className={styles.page}>
@@ -22,7 +33,7 @@ export function ShareAppScreen({ address, onBack }: ShareAppScreenProps) {
       </header>
       <p className={styles.body}>{t.shareAppHint}</p>
       <QrCode value={address} />
-      <p className={share.address}>{address}</p>
+      <CopyableText text={address} label={t.copyAddress(isolate(address))} copyText={copyText} />
     </main>
   );
 }
