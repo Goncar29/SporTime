@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { SESSION_LIMITS, toStoredRoutineSession } from "../src/history/domain/routineSession";
 import {
   assertFails,
   assertSucceeds,
@@ -239,6 +240,138 @@ describe("history entry shape", () => {
     ]) {
       await assertFails(add({ ...entry, ...change }));
     }
+  });
+});
+
+describe("routine session in the history (S1, S4, S6)", () => {
+  const add = (data: object) => setDoc(freshDoc("history"), data);
+  const session = toStoredRoutineSession({
+    routine: "Día A",
+    exercises: [
+      { name: "Press banca", sets: [{ reps: 10, weight: 62.5, weightUnit: "kg" }, { reps: 8 }] },
+      { sets: [{ weight: 20, weightUnit: "lb" }, {}] },
+    ],
+    finishedAt: 1_000,
+    activeMs: 1_800_000,
+  });
+
+  it("accepts a session as the app stores it", async () => {
+    expect(session.exercises).toBe("Press banca\t10x62.5kg 8\n\tx20lb -");
+    await assertSucceeds(add(session));
+  });
+
+  it("accepts the upper limits", async () => {
+    const line = `${"n".repeat(40)}\t${Array(SESSION_LIMITS.setsPerExercise).fill("999x1000.0lb").join(" ")}`;
+    const exercises = Array(SESSION_LIMITS.exercises).fill(line).join("\n");
+    await assertSucceeds(
+      add({ ...session, routine: "r".repeat(40), exercises, activeMs: 604_800_000 }),
+    );
+  });
+
+  it("rejects more exercises, sets or characters than the app keeps", async () => {
+    const line = "Remo\t10";
+    await assertFails(
+      add({
+        ...session,
+        exercises: Array(SESSION_LIMITS.exercises + 1)
+          .fill(line)
+          .join("\n"),
+      }),
+    );
+    await assertFails(
+      add({
+        ...session,
+        exercises: `Remo\t${Array(SESSION_LIMITS.setsPerExercise + 1)
+          .fill("5")
+          .join(" ")}`,
+      }),
+    );
+    await assertFails(add({ ...session, exercises: `${"n".repeat(41)}\t10` }));
+    await assertFails(add({ ...session, routine: "r".repeat(41) }));
+  });
+
+  it("rejects sets the app cannot read", async () => {
+    for (const sets of [
+      "",
+      "0",
+      "1000",
+      "10x",
+      "10x60",
+      "x1001kg",
+      "x60.25kg",
+      "10 ",
+      "10  8",
+      "10x60g",
+    ]) {
+      await assertFails(add({ ...session, exercises: `Remo\t${sets}` }));
+    }
+  });
+
+  it("rejects a blank name, control characters, lines without sets and other shapes", async () => {
+    for (const change of [
+      { routine: "  " },
+      { routine: 3 },
+      { exercises: "" },
+      { exercises: "Remo" },
+      { exercises: "Re\u0007mo\t10" },
+      { exercises: "Remo\t10\n" },
+      { exercises: ["Remo\t10"] },
+      { activeMs: -1 },
+      { activeMs: 604_800_001 },
+      { finishedAt: "now" },
+    ]) {
+      await assertFails(add({ ...session, ...change }));
+    }
+  });
+
+  it("agrees with the app on weight forms, names and line breaks", async () => {
+    for (const sets of ["x1000.0kg", "x0.0kg", "x0kg", "1x0.1lb", "- -", "999"]) {
+      await assertSucceeds(add({ ...session, exercises: `Remo\t${sets}` }));
+    }
+    for (const sets of [
+      "x060kg",
+      "010",
+      "x00kg",
+      "x-1kg",
+      "10x60KG",
+      "10X60kg",
+      "-x60kg",
+      "--",
+      "x.5kg",
+      "x5.kg",
+      "0x60kg",
+    ]) {
+      await assertFails(add({ ...session, exercises: `Remo\t${sets}` }));
+    }
+    for (const exercises of [
+      "Remo\t10\r",
+      "\nRemo\t10",
+      "Re\tmo\t10",
+      "Re\u0085mo\t10",
+      "Remo\t10\nRemo\t",
+    ]) {
+      await assertFails(add({ ...session, exercises }));
+    }
+    await assertSucceeds(add({ ...session, routine: "😀".repeat(20) }));
+    await assertFails(add({ ...session, activeMs: 1.5 }));
+  });
+
+  it("refuses a timer session mixed with a routine's fields, and keeps entries unchangeable", async () => {
+    const timer = { config, finishedAt: 5, activeMs: 10, marks: 2 };
+    await assertFails(add({ ...timer, routine: "x" }));
+    await assertFails(add({ ...timer, exercises: "Remo\t10" }));
+    await assertFails(add({ ...session, ...timer }));
+    const ref = freshDoc("history");
+    await assertSucceeds(setDoc(ref, session));
+    await assertSucceeds(setDoc(ref, session));
+    await assertFails(setDoc(ref, { ...session, activeMs: 6000 }));
+  });
+
+  it("rejects extra or missing fields, including a timer session's", async () => {
+    await assertFails(add({ ...session, marks: 0 }));
+    await assertFails(add({ ...session, config }));
+    const { exercises: _, ...withoutExercises } = session;
+    await assertFails(add(withoutExercises));
   });
 });
 

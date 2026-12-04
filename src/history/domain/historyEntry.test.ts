@@ -35,7 +35,7 @@ describe("parseHistoryEntry", () => {
 
   it("keeps the round names of the workout", () => {
     const named = { ...defaultConfig("tabata"), roundNames: ["Burpees", "Squats"] };
-    expect(parseHistoryEntry("h1", { ...raw, config: named })?.config).toEqual(named);
+    expect(parseHistoryEntry("h1", { ...raw, config: named })).toMatchObject({ config: named });
   });
 
   it("ignores documents it cannot read", () => {

@@ -142,6 +142,7 @@ async function createStoresFactory(
       { createFakeBlockedSenders },
       { createLocalStorageSeenRoutines: seenRoutinesFor },
       { createFakeLocalAccountData },
+      { createLocalStorageTrainingInProgress: trainingInProgressFor },
     ] = await Promise.all([
       import("./workouts/infrastructure/fakeWorkoutLibrary"),
       import("./history/infrastructure/fakeHistoryLog"),
@@ -154,6 +155,7 @@ async function createStoresFactory(
       import("./sharing/infrastructure/fakeBlockedSenders"),
       import("./routines/infrastructure/localStorageSeenRoutines"),
       import("./account/infrastructure/fakeLocalAccountData"),
+      import("./training/infrastructure/localStorageTrainingInProgress"),
     ]);
     return (userId) => {
       // No Firestore here, yet sign-out erases the seen marks and held blocks like production.
@@ -173,6 +175,7 @@ async function createStoresFactory(
           blocked,
         }),
         seenRoutines: seenRoutinesFor(userId),
+        trainingInProgress: trainingInProgressFor(userId),
         blocked,
         deleteAccount: () => authGateway.signOut(),
         deletionConfirmedByRedirect: () => Promise.resolve(false),
@@ -193,6 +196,7 @@ async function createStoresFactory(
     { createLocalStorageOutboxStore },
     { createFirestoreWorkoutLibrary },
     { createFirestoreHistoryLog },
+    { createLocalStorageHistoryOutboxes },
     { createFirestoreRoutineLibrary },
     { createFirestoreDirectoryListing },
     { createFirestoreContactStore },
@@ -203,6 +207,7 @@ async function createStoresFactory(
     { createFirebaseSenderIdentity },
     { createFirestoreBlockedSenders },
     { createLocalStorageSeenRoutines },
+    { createLocalStorageTrainingInProgress },
     { deleteAccount },
     { createFirebaseAccountIdentity },
     { createFirestoreAccountData },
@@ -214,6 +219,7 @@ async function createStoresFactory(
     import("./shared/infrastructure/localStorageOutboxStore"),
     import("./workouts/infrastructure/firestoreWorkoutLibrary"),
     import("./history/infrastructure/firestoreHistoryLog"),
+    import("./history/infrastructure/historyOutboxStores"),
     import("./routines/infrastructure/firestoreRoutineLibrary"),
     import("./directory/infrastructure/firestoreDirectoryListing"),
     import("./contacts/infrastructure/firestoreContactStore"),
@@ -224,6 +230,7 @@ async function createStoresFactory(
     import("./sharing/infrastructure/firebaseSenderIdentity"),
     import("./sharing/infrastructure/firestoreBlockedSenders"),
     import("./routines/infrastructure/localStorageSeenRoutines"),
+    import("./training/infrastructure/localStorageTrainingInProgress"),
     import("./account/application/deleteAccount"),
     import("./account/infrastructure/firebaseAccountIdentity"),
     import("./account/infrastructure/firestoreAccountData"),
@@ -240,9 +247,9 @@ async function createStoresFactory(
     const workoutOutbox = createLocalStorageOutboxStore<SavedWorkoutDraft>(
       `sportime.outbox.workouts.${userId}`,
     );
-    const historyOutbox = createLocalStorageOutboxStore<HistoryDraft>(
-      `sportime.outbox.history.${userId}`,
-    );
+    // Timer sessions under the old key, routine sessions under their own, which a tab still on an
+    // older version never reads, so it cannot drop them (T12, S14).
+    const historyOutboxes = createLocalStorageHistoryOutboxes(userId);
     const routineOutbox = createLocalStorageOutboxStore<RoutineDraft>(
       `sportime.outbox.routines.${userId}`,
     );
@@ -252,13 +259,15 @@ async function createStoresFactory(
     const blockedOutbox = createLocalStorageOutboxStore<BlockedSender>(blockedOutboxKey(userId));
     const discardPendingWrites = () => {
       workoutOutbox.save([]);
-      historyOutbox.save([]);
+      historyOutboxes.discard();
       routineOutbox.save([]);
       contactOutbox.save([]);
       blockedOutbox.save([]);
     };
     // Which received routines were seen: on this device only, erased with its other data.
     const seenRoutines = createLocalStorageSeenRoutines(userId);
+    // The training in progress (T11, S13): on this device only, erased with its other data.
+    const trainingInProgress = createLocalStorageTrainingInProgress(userId);
     const identity = createFirebaseAccountIdentity(userId);
     // Changes wait while another tab signs out, and are refused once it did (or none without Web Locks).
     const otherTabs = createOtherTabs({
@@ -284,8 +293,10 @@ async function createStoresFactory(
         otherTabs.confirming(workoutLibrary.update(workout)),
       remove: (id: string) => otherTabs.confirming(workoutLibrary.remove(id)),
     };
+    // One held-writes count for both outboxes, so a sign-out waits for either kind.
     const historyLog = createFirestoreHistoryLog(firestore(), userId, {
-      store: historyOutbox,
+      store: historyOutboxes.store,
+      routineStore: historyOutboxes.routineStore,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -369,6 +380,7 @@ async function createStoresFactory(
       discardPendingWrites,
       eraseOnDevice: () => {
         seenRoutines.erase();
+        trainingInProgress.erase();
       },
       serverHasWrites,
       clearCache: clearLocalCache,
@@ -407,6 +419,7 @@ async function createStoresFactory(
       sharingFor,
       receiving,
       seenRoutines,
+      trainingInProgress,
       blocked,
       // Holds every change, here and in the other tabs, from erasing until the account is gone.
       deleteAccount: () =>
@@ -419,6 +432,7 @@ async function createStoresFactory(
             discardPendingWrites,
             eraseOnDevice: () => {
               seenRoutines.erase();
+              trainingInProgress.erase();
             },
           }),
           otherTabs,

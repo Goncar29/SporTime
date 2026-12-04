@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { deleteAccount as deleteAccountOf } from "../account/application/deleteAccount";
 import type { OtherTabsStatus } from "../account/application/ports";
 import type { HistoryLog } from "../history/application/ports";
+import type { HistoryDraft } from "../history/domain/historyEntry";
 import { AuthFailure } from "../auth/domain/user";
 import type { AddedContact, ContactStore } from "../contacts/application/ports";
 import { CONTACT_LIMITS, type Contact } from "../contacts/domain/contact";
@@ -40,6 +41,9 @@ import type { SavedWorkout } from "../workouts/domain/savedWorkout";
 import { defaultConfig } from "../workouts/domain/workout";
 import { createFakeWorkoutLibrary } from "../workouts/infrastructure/fakeWorkoutLibrary";
 import type { PendingAdd } from "../share/application/ports";
+import type { TrainingInProgressStore } from "../training/application/ports";
+import { logSet, startTraining } from "../training/domain/training";
+import { createLocalStorageTrainingInProgress } from "../training/infrastructure/localStorageTrainingInProgress";
 import { App } from "./App";
 
 interface Stores {
@@ -68,6 +72,8 @@ interface Stores {
   ownEmail?: string;
   /** The email of someone to add, from a contact QR; without it, nothing is offered. */
   pendingAdd?: PendingAdd;
+  /** Without it, no training is kept on the device. */
+  trainingInProgress?: TrainingInProgressStore;
 }
 
 function setup({
@@ -86,6 +92,7 @@ function setup({
   signingOut = false,
   ownEmail,
   pendingAdd,
+  trainingInProgress,
 }: Stores = {}) {
   let now = 0;
   const timer = {
@@ -116,6 +123,7 @@ function setup({
           signingOut={signingOut}
           ownEmail={ownEmail}
           pendingAdd={pendingAdd}
+          trainingInProgress={trainingInProgress}
         />
       </UpdateProvider>
     </I18nProvider>
@@ -534,6 +542,15 @@ describe("tab navigation", () => {
 
     click("Timer");
     expect(screen.getByRole("button", { name: /^Start/ })).toBeInTheDocument();
+  });
+
+  it("counts the History streak by the app's clock (T4, S5)", () => {
+    // The test clock reads 0, so only a session from that week counts.
+    const session = { config: defaultConfig("tabata"), finishedAt: 0, activeMs: 1000, marks: 0 };
+    localStorage.setItem("sportime.fakeHistory.test", JSON.stringify([{ ...session, id: "t" }]));
+    setup();
+    click("History");
+    expect(screen.getByText("1 week in a row")).toBeInTheDocument();
   });
 
   it("keeps the account, language and account options on the Profile tab", () => {
@@ -2300,6 +2317,135 @@ describe("routines", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("We couldn't delete that routine.");
     expect(consoleError).toHaveBeenCalledWith("Deleting a routine failed:", "no code");
     consoleError.mockRestore();
+  });
+
+  describe("exercise name suggestions (T5, S7)", () => {
+    const suggestions = (input: HTMLElement) =>
+      [
+        ...(document.getElementById(input.getAttribute("list") ?? "")?.querySelectorAll("option") ??
+          []),
+      ].map((option) => option.getAttribute("value"));
+
+    it("suggests the exercise names of the user's routines, once each, in the editor", async () => {
+      const routines = await routineLibrary([
+        {
+          name: "Old",
+          createdAt: 1_000,
+          stages: [{ exercises: [{ name: "press  BANCA" }, { name: "Row" }] }],
+        },
+        { name: "New", createdAt: 2_000, stages: [{ exercises: [{ name: "Press banca" }] }] },
+      ]);
+      setup({ routines });
+      openRoutines();
+      click("New routine");
+      click("Add stage");
+      const name = within(exercise("Stage 1", 1)).getByRole("combobox", { name: "Exercise name" });
+      expect(suggestions(name)).toEqual(["Press banca", "Row"]);
+    });
+
+    it("suggests nothing while the user has no exercise names", async () => {
+      setup({ routines: await routineLibrary([{ name: "Old", createdAt: 1_000 }]) });
+      openRoutines();
+      click("New routine");
+      click("Add stage");
+      const name = within(exercise("Stage 1", 1)).getByRole("textbox", { name: "Exercise name" });
+      expect(name).not.toHaveAttribute("list");
+    });
+  });
+
+  describe("duplicating a routine (T6, S8)", () => {
+    const push = {
+      name: "Push",
+      notes: "Warm up",
+      createdAt: 1_000,
+      receivedFrom: { uid: "ana", name: "Ana", email: "ana@example.com" },
+      stages: [{ name: "Main", exercises: [{ name: "Bench press", repsMin: 8 }] }],
+    };
+    const openPush = async () => {
+      const routines = await routineLibrary([push]);
+      setup({ routines });
+      openRoutines();
+      click("Open \u2068Push\u2069");
+      click("Duplicate \u2068Push\u2069");
+      return routines;
+    };
+
+    it("opens the editor on a copy as a new routine", async () => {
+      await openPush();
+      expect(screen.getByRole("heading", { level: 1, name: "New routine" })).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Routine name" })).toHaveValue("Push (copy)");
+      expect(screen.getByRole("textbox", { name: "Notes" })).toHaveValue("Warm up");
+      expect(screen.getByRole("group", { name: "Main" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save routine" })).toBeEnabled();
+    });
+
+    it("saves the copy as a second routine of one's own, leaving the original unchanged", async () => {
+      const routines = await openPush();
+      click("Save routine");
+      expect(routines.update).not.toHaveBeenCalled();
+      expect(routines.save).toHaveBeenCalledTimes(1);
+      const copy = routines.save.mock.calls[0]![0];
+      expect(copy).toEqual({
+        name: "Push (copy)",
+        notes: "Warm up",
+        createdAt: expect.any(Number) as number,
+        stages: [{ name: "Main", exercises: [{ name: "Bench press", repsMin: 8 }] }],
+      });
+      await settle();
+      expect(screen.getByRole("heading", { level: 1, name: "Routines" })).toBeInTheDocument();
+      expect(items().map((item) => item.textContent)).toEqual(
+        expect.arrayContaining([expect.stringContaining("Push (copy)")]),
+      );
+      expect(items()).toHaveLength(2);
+      click("Open \u2068Push\u2069");
+      expect(screen.getByText(/Received from/)).toBeInTheDocument();
+      expect(screen.getByText("Warm up")).toBeInTheDocument();
+    });
+
+    it("creates nothing when cancelled, back on the original", async () => {
+      const routines = await openPush();
+      click("Cancel");
+      expect(routines.save).not.toHaveBeenCalled();
+      expect(routines.update).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { level: 1, name: "Push" })).toBeInTheDocument();
+      click("Back");
+      expect(items()).toHaveLength(1);
+    });
+  });
+});
+
+describe("duplicating a routine in Spanish (T6, S8)", () => {
+  it("names the copy '(copia)'", async () => {
+    localStorage.clear();
+    const routines = createFakeRoutineLibrary("test");
+    await routines.save({ name: "Piernas", createdAt: 1, stages: [] });
+    const timer = {
+      clock: { now: () => 0 },
+      cues: { unlock: vi.fn(), play: vi.fn(), vibrate: vi.fn() },
+      voice: { unlock: vi.fn(), canSpeak: () => false, say: vi.fn() },
+      soundStore: { get: () => null, set: vi.fn() },
+      screenAwake: { acquire: vi.fn(), release: vi.fn() },
+    };
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <App
+          timer={timer}
+          workouts={createFakeWorkoutLibrary("test")}
+          history={createFakeHistoryLog("test")}
+          routines={routines}
+          deleteAccount={() => Promise.resolve()}
+          deletionConfirmedByRedirect={() => Promise.resolve(false)}
+        />
+      </I18nProvider>,
+    );
+    click("Perfil");
+    click("Rutinas");
+    click("Ver \u2068Piernas\u2069");
+    click("Duplicar \u2068Piernas\u2069");
+    expect(screen.getByRole("heading", { level: 1, name: "Nueva rutina" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Nombre de la rutina" })).toHaveValue(
+      "Piernas (copia)",
+    );
   });
 });
 
@@ -4512,6 +4658,495 @@ describe("long lists show the 20 newest and Show more (T38)", () => {
       expect(screen.getByRole("button", { name: `Open ${isolated("R23")}` })).toBeInTheDocument();
       click("Back");
       expect(screen.getByRole("button", { name: /^Routines\b/ })).toHaveTextContent(/^Routines$/);
+    });
+  });
+});
+
+describe("training a routine (T2, T3, S1-S4, S6)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const PUSH: RoutineDraft = {
+    name: "Push",
+    createdAt: 1,
+    stages: [
+      {
+        name: "Main",
+        exercises: [
+          {
+            name: "Bench press",
+            repsMin: 8,
+            repsMax: 10,
+            restSeconds: 90,
+            weight: 60,
+            weightUnit: "kg",
+            notes: "Slow down",
+          },
+          { repsMin: 12 },
+        ],
+      },
+    ],
+  };
+
+  /** Opens Push and starts training it, with the history log's writes spied on. */
+  const train = async (
+    history: HistoryLog = createFakeHistoryLog("test"),
+    trainingInProgress?: TrainingInProgressStore,
+  ) => {
+    const routines = createFakeRoutineLibrary("test");
+    await routines.save(PUSH);
+    const log = { ...history, add: vi.fn((draft: HistoryDraft) => history.add(draft)) };
+    const app = setup({ routines, history: log, trainingInProgress });
+    click("Profile");
+    click("Routines");
+    click("Open \u2068Push\u2069");
+    click("Train \u2068Push\u2069");
+    return { ...app, log };
+  };
+  const field = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
+  const type = (name: string, value: string) => {
+    fireEvent.change(field(name), { target: { value } });
+  };
+  const setsDone = () =>
+    within(screen.getByRole("list", { name: "Sets done" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+
+  it("Train shows the routine's first exercise with its target, rest, weight and notes", async () => {
+    await train();
+    expect(screen.getByRole("heading", { level: 1, name: "Push" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Bench press" })).toBeInTheDocument();
+    expect(screen.getByText("Main")).toBeInTheDocument();
+    expect(screen.getByText("Exercise 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("8 - 10")).toBeInTheDocument();
+    expect(screen.getByText("90''")).toBeInTheDocument();
+    expect(screen.getByText("60 kg")).toBeInTheDocument();
+    expect(screen.getByText("Slow down")).toBeInTheDocument();
+    // Nothing done yet: the routine's own target fills the inputs.
+    expect(field("Reps").value).toBe("8");
+    expect(field("Weight").value).toBe("60");
+    expect(screen.getByRole("combobox", { name: "Weight unit" })).toHaveValue("kg");
+    expect(screen.queryByRole("list", { name: "Sets done" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  });
+
+  it("Set done logs the set and starts the rest, which ends by itself with the timer's cue", async () => {
+    const { advance, timer } = await train();
+    type("Reps", "10");
+    click("Set done");
+    expect(setsDone()).toEqual(["Set 1: 10 × 60 kg"]);
+    expect(clock()).toBe("01:30");
+    expect(timer.screenAwake.acquire).toHaveBeenCalled();
+    // The next set starts from the one just done.
+    expect(field("Reps").value).toBe("10");
+
+    advance(30_000);
+    expect(clock()).toBe("01:00");
+    advance(60_000);
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Rest over");
+    expect(timer.cues.play).toHaveBeenCalled();
+    expect(timer.screenAwake.release).toHaveBeenCalled();
+    // Back to work: the rest never ends like a whole workout (T10, JD-A-003).
+    expect(timer.cues.play).toHaveBeenLastCalledWith("work");
+    expect(timer.cues.play).not.toHaveBeenCalledWith("finish");
+    expect(timer.cues.vibrate).not.toHaveBeenCalledWith("finish");
+  });
+
+  it("Skip rest stops the countdown, and an exercise without rest starts none", async () => {
+    const { advance, timer } = await train();
+    click("Set done");
+    advance(10_000);
+    click("Skip rest");
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(timer.screenAwake.release).toHaveBeenCalled();
+
+    click("Next exercise");
+    expect(screen.getByRole("heading", { level: 2, name: "Exercise 2" })).toBeInTheDocument();
+    expect(screen.getByText("Exercise 2 of 2")).toBeInTheDocument();
+    expect(field("Reps").value).toBe("12");
+    expect(field("Weight").value).toBe("");
+    expect(screen.getByRole("button", { name: "Next exercise" })).toBeDisabled();
+    click("Set done");
+    expect(setsDone()).toEqual(["Set 1: 12"]);
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Skip rest" })).not.toBeInTheDocument();
+
+    click("Previous exercise");
+    expect(screen.getByRole("heading", { level: 2, name: "Bench press" })).toBeInTheDocument();
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg"]);
+    expect(screen.getByRole("button", { name: "Previous exercise" })).toBeDisabled();
+  });
+
+  it("Undo last set removes it, and invalid reps or weight cannot be logged", async () => {
+    await train();
+    click("Set done");
+    click("Skip rest");
+    type("Reps", "9");
+    click("Set done");
+    click("Skip rest");
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg", "Set 2: 9 × 60 kg"]);
+    click("Undo last set");
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg"]);
+
+    type("Reps", "0");
+    expect(screen.getByText("Use a whole number from 1 to 999.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set done" })).toBeDisabled();
+    type("Reps", "");
+    type("Weight", "abc");
+    expect(screen.getByText("Use a number like 62.5.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set done" })).toBeDisabled();
+    type("Weight", "");
+    click("Set done");
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg", "Set 2: —"]);
+  });
+
+  it("shows what was done last time and starts from its last set (T3, S4)", async () => {
+    const history = createFakeHistoryLog("test");
+    await history.add({
+      routine: "Push",
+      exercises: [
+        {
+          name: "bench  Press",
+          sets: [
+            { reps: 8, weight: 62.5, weightUnit: "kg" },
+            { reps: 6, weight: 65, weightUnit: "kg" },
+          ],
+        },
+      ],
+      finishedAt: -1_000,
+      activeMs: 600_000,
+    });
+    await train(history);
+    expect(screen.getByText("Last time: 8 × 62.5 kg, 6 × 65 kg")).toBeInTheDocument();
+    expect(field("Reps").value).toBe("6");
+    expect(field("Weight").value).toBe("65");
+
+    click("Next exercise");
+    expect(screen.queryByText(/^Last time/)).not.toBeInTheDocument();
+  });
+
+  it("Finish keeps the session with the sets done and opens History (S4, S6)", async () => {
+    const { advance, log } = await train();
+    type("Reps", "10");
+    type("Weight", "62,5");
+    click("Set done");
+    advance(45_000);
+    click("Finish");
+    const dialog = screen.getByRole("alertdialog", { name: "Finish this training?" });
+    expect(dialog).toHaveAccessibleDescription("The sets you logged will be saved in History.");
+    expect(log.add).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Finish" }));
+    expect(log.add).toHaveBeenCalledTimes(1);
+    expect(log.add).toHaveBeenCalledWith({
+      routine: "Push",
+      exercises: [{ name: "Bench press", sets: [{ reps: 10, weight: 62.5, weightUnit: "kg" }] }],
+      finishedAt: 45_000,
+      activeMs: 45_000,
+    });
+    expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("Push");
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  });
+
+  it("Finish with no set done says nothing will be saved, then goes back to the routine", async () => {
+    const { log } = await train();
+    click("Finish");
+    const dialog = screen.getByRole("alertdialog", { name: "Finish this training?" });
+    expect(dialog).toHaveAccessibleDescription(
+      "You haven't logged any set, so nothing will be saved.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Bench press" })).toBeInTheDocument();
+
+    click("Finish");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }),
+    );
+    expect(log.add).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 1, name: "Push" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Train \u2068Push\u2069" })).toBeInTheDocument();
+  });
+
+  it("says when the finished session could not be saved", async () => {
+    const history = createFakeHistoryLog("test");
+    const { log } = await train({
+      ...history,
+      add: () => Promise.reject(new Error("offline write failed")),
+    });
+    click("Set done");
+    click("Finish");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }),
+    );
+    expect(log.add).toHaveBeenCalledTimes(1);
+    await act(() => Promise.resolve());
+    // Where finishing lands (T10, JD-A-002), and still on the Timer.
+    expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't save your last session to your account.",
+    );
+    click("Timer");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't save your last session to your account.",
+    );
+  });
+
+  it("asks before discarding a training with sets done", async () => {
+    const { log } = await train();
+    click("Exit");
+    // Nothing done: it just leaves.
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Train \u2068Push\u2069" })).toBeInTheDocument();
+
+    click("Train \u2068Push\u2069");
+    click("Set done");
+    click("Exit");
+    const dialog = screen.getByRole("alertdialog", { name: "Discard this training?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(setsDone()).toEqual(["Set 1: 8 × 60 kg"]);
+
+    click("Exit");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }),
+    );
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Train \u2068Push\u2069" })).toBeInTheDocument();
+    expect(log.add).not.toHaveBeenCalled();
+  });
+
+  describe("Judgment Day fixes (T10, S12)", () => {
+    it("stops at 20 sets on an exercise, saying why, and starts no rest (JD-A-007)", async () => {
+      await train();
+      for (let index = 0; index < 20; index++) {
+        click("Set done");
+        click("Skip rest");
+      }
+      expect(setsDone()).toHaveLength(20);
+      const setDone = screen.getByRole("button", { name: "Set done" });
+      expect(setDone).toBeDisabled();
+      expect(setDone).toHaveAccessibleDescription("20 sets is the most per exercise.");
+      expect(screen.getByText("20 sets is the most per exercise.")).toBeVisible();
+      fireEvent.click(setDone);
+      expect(setsDone()).toHaveLength(20);
+      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+
+      click("Undo last set");
+      expect(screen.getByRole("button", { name: "Set done" })).toBeEnabled();
+      expect(screen.queryByText("20 sets is the most per exercise.")).not.toBeInTheDocument();
+    });
+
+    it("moves focus off a button that turns off, and says which exercise is shown (JD-A-008)", async () => {
+      await train();
+      const live = () => document.querySelector('[aria-live="polite"]:not([role])');
+      expect(live()).toHaveTextContent(/^$/);
+
+      const next = screen.getByRole("button", { name: "Next exercise" });
+      next.focus();
+      fireEvent.click(next);
+      expect(screen.getByRole("button", { name: "Next exercise" })).toBeDisabled();
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 2, name: "Exercise 2" }),
+      );
+      expect(live()).toHaveTextContent("Exercise 2 of 2: Exercise 2");
+
+      const previous = screen.getByRole("button", { name: "Previous exercise" });
+      previous.focus();
+      fireEvent.click(previous);
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 2, name: "Bench press" }),
+      );
+      expect(live()?.textContent).toBe("Exercise 1 of 2: \u2068Bench press\u2069");
+
+      click("Set done");
+      click("Skip rest");
+      const undo = screen.getByRole("button", { name: "Undo last set" });
+      undo.focus();
+      fireEvent.click(undo);
+      expect(undo).toBeDisabled();
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { level: 2, name: "Bench press" }),
+      );
+    });
+
+    it("offers to log a set typed but not logged before finishing (JD-B-006)", async () => {
+      const { log } = await train();
+      click("Set done");
+      click("Skip rest");
+      type("Reps", "9");
+      click("Finish");
+      const dialog = screen.getByRole("alertdialog", { name: "Finish this training?" });
+      expect(dialog).toHaveAccessibleDescription("You typed a set you haven't logged: 9 × 60 kg.");
+      expect(
+        within(dialog)
+          .getAllByRole("button")
+          .map((button) => button.textContent),
+      ).toEqual(["Cancel", "Finish without it", "Log it and finish"]);
+      expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(field("Reps").value).toBe("9");
+
+      click("Finish");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Log it and finish" }),
+      );
+      expect(log.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exercises: [
+            {
+              name: "Bench press",
+              sets: [
+                { reps: 8, weight: 60, weightUnit: "kg" },
+                { reps: 9, weight: 60, weightUnit: "kg" },
+              ],
+            },
+          ],
+        }),
+      );
+      expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    });
+
+    it("can finish without the set typed, which is then not kept", async () => {
+      const { log } = await train();
+      click("Set done");
+      click("Skip rest");
+      type("Weight", "65");
+      click("Finish");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish without it" }),
+      );
+      expect(log.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exercises: [{ name: "Bench press", sets: [{ reps: 8, weight: 60, weightUnit: "kg" }] }],
+        }),
+      );
+    });
+
+    it("keeps a set typed as the only one when logged on finishing", async () => {
+      const { log } = await train();
+      type("Reps", "5");
+      click("Finish");
+      const dialog = screen.getByRole("alertdialog", { name: "Finish this training?" });
+      expect(dialog).toHaveAccessibleDescription("You typed a set you haven't logged: 5 × 60 kg.");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Log it and finish" }));
+      expect(log.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          exercises: [{ name: "Bench press", sets: [{ reps: 5, weight: 60, weightUnit: "kg" }] }],
+        }),
+      );
+    });
+  });
+
+  describe("the training kept on the device (T11, S13)", () => {
+    const ROUTINE = { ...PUSH, id: "push" };
+    const kept = () => createLocalStorageTrainingInProgress("test");
+    /** The app started again, as after a reload, with Push in the routines. */
+    const restart = async (history: HistoryLog = createFakeHistoryLog("test")) => {
+      cleanup();
+      const routines = createFakeRoutineLibrary("test");
+      const log = { ...history, add: vi.fn((draft: HistoryDraft) => history.add(draft)) };
+      const app = setup({ routines, history: log, trainingInProgress: kept() });
+      await act(() => Promise.resolve());
+      return { ...app, log };
+    };
+    const offer = () => screen.queryByText("Resume your training of \u2068Push\u2069?");
+
+    it("keeps each change, and offers it back after a reload exactly where it was", async () => {
+      await train(undefined, kept());
+      expect(kept().load()).toMatchObject({ routine: "Push", current: 0, sets: [[], []] });
+      type("Reps", "10");
+      click("Set done");
+      click("Next exercise");
+      expect(kept().load()).toMatchObject({
+        routine: "Push",
+        current: 1,
+        sets: [[{ reps: 10, weight: 60, weightUnit: "kg" }], []],
+      });
+
+      const { log } = await restart();
+      // Offered, not opened.
+      expect(offer()).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { level: 1, name: "Push" })).not.toBeInTheDocument();
+      click("Resume");
+      expect(offer()).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 2, name: "Exercise 2" })).toBeInTheDocument();
+      expect(screen.getByText("Exercise 2 of 2")).toBeInTheDocument();
+      // Its rest is not resumed.
+      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+      click("Previous exercise");
+      expect(setsDone()).toEqual(["Set 1: 10 × 60 kg"]);
+
+      click("Finish");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }),
+      );
+      expect(log.add).toHaveBeenCalledTimes(1);
+      expect(kept().load()).toBeNull();
+      expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+    });
+
+    it("finishes an old training with its own start", async () => {
+      kept().save(logSet(startTraining(ROUTINE, -90_000_000), { reps: 8 }));
+      const { log } = await restart();
+      click("Resume");
+      click("Finish");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }),
+      );
+      expect(log.add).toHaveBeenCalledWith({
+        routine: "Push",
+        exercises: [{ name: "Bench press", sets: [{ reps: 8 }] }],
+        finishedAt: 0,
+        activeMs: 90_000_000,
+      });
+    });
+
+    it("Discard asks, then forgets it", async () => {
+      kept().save(logSet(startTraining(ROUTINE, 0), { reps: 8 }));
+      await restart();
+      click("Discard");
+      const dialog = screen.getByRole("alertdialog", { name: "Discard this training?" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(offer()).toBeInTheDocument();
+      expect(kept().load()).not.toBeNull();
+
+      click("Discard");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }),
+      );
+      expect(offer()).not.toBeInTheDocument();
+      expect(kept().load()).toBeNull();
+      await restart();
+      expect(offer()).not.toBeInTheDocument();
+    });
+
+    it("forgets it when the training is left, with or without sets", async () => {
+      await train(undefined, kept());
+      click("Exit");
+      expect(kept().load()).toBeNull();
+
+      click("Train \u2068Push\u2069");
+      click("Set done");
+      click("Exit");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }),
+      );
+      expect(kept().load()).toBeNull();
+    });
+
+    it("does not offer what it cannot read, and drops it", async () => {
+      localStorage.setItem("sportime.training.test", '{"routine":"Push"}');
+      await restart();
+      expect(screen.queryByText(/^Resume your training/)).not.toBeInTheDocument();
+      expect(localStorage.getItem("sportime.training.test")).toBeNull();
     });
   });
 });

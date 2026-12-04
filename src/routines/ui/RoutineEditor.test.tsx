@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import type { Routine } from "../domain/routine";
 import { RoutineEditor } from "./RoutineEditor";
@@ -117,4 +117,114 @@ it("isolates a stage's own name in its title and its remove button (L62)", () =>
   // A stage without a name is called by its number, which is the app's own text.
   expect(screen.getByRole("group", { name: "Etapa 2" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Quitar Etapa 2" })).toBeInTheDocument();
+});
+
+describe("exercise name suggestions (T5, S7)", () => {
+  const suggestionsOf = (input: HTMLElement) => {
+    const id = input.getAttribute("list");
+    const list = id === null ? null : document.getElementById(id);
+    return list === null
+      ? null
+      : [...list.querySelectorAll("option")].map((option) => option.getAttribute("value"));
+  };
+  const renderWith = (exerciseNames?: readonly string[]) => {
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <RoutineEditor
+          routine={{
+            id: "r1",
+            name: "Empuje",
+            createdAt: 1,
+            stages: [{ exercises: [{ name: "Remo" }, { repsMin: 8 }] }],
+          }}
+          exerciseNames={exerciseNames}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    // An input with suggestions is a combobox.
+    return screen.getAllByRole("combobox", { name: "Nombre del ejercicio" });
+  };
+
+  it("suggests the names already used on every exercise's name", () => {
+    const inputs = renderWith(["Press banca", "Remo"]);
+    expect(inputs).toHaveLength(2);
+    for (const input of inputs) {
+      expect(suggestionsOf(input)).toEqual(["Press banca", "Remo"]);
+    }
+  });
+
+  it("suggests nothing without names, as before", () => {
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <RoutineEditor
+          routine={{
+            id: "r1",
+            name: "Empuje",
+            createdAt: 1,
+            stages: [{ exercises: [{ name: "Remo" }] }],
+          }}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    const input = screen.getByRole("textbox", { name: "Nombre del ejercicio" });
+    expect(input).not.toHaveAttribute("list");
+    expect(document.querySelector("datalist")).toBeNull();
+  });
+
+  it("suggests nothing with an empty list either", () => {
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <RoutineEditor
+          routine={{
+            id: "r1",
+            name: "Empuje",
+            createdAt: 1,
+            stages: [{ exercises: [{ name: "Remo" }] }],
+          }}
+          exerciseNames={[]}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("textbox", { name: "Nombre del ejercicio" })).not.toHaveAttribute(
+      "list",
+    );
+    expect(document.querySelector("datalist")).toBeNull();
+  });
+});
+
+describe("a copy of a routine (T6, S8)", () => {
+  it("starts from the copy as a new routine, saved with a new creation time and no sender", async () => {
+    const onSave = vi.fn();
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <RoutineEditor
+          routine={null}
+          template={{
+            name: "Empuje (copia)",
+            stages: [{ exercises: [{ name: "Remo", repsMin: 8 }] }],
+          }}
+          onSave={onSave}
+          onCancel={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Nueva rutina" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Nombre de la rutina" })).toHaveValue(
+      "Empuje (copia)",
+    );
+    const before = Date.now();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Guardar rutina" }));
+    expect(onSave).toHaveBeenCalledWith({
+      name: "Empuje (copia)",
+      createdAt: expect.any(Number) as number,
+      stages: [{ exercises: [{ name: "Remo", repsMin: 8 }] }],
+    });
+    expect(onSave.mock.calls[0]![0].createdAt).toBeGreaterThanOrEqual(before);
+  });
 });

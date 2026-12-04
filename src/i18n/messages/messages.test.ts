@@ -419,3 +419,55 @@ it("says a screen whose code did not load could not open, in the same voice (S10
     "No se pudo abrir esta pantalla. Revisa tu conexión e inténtalo de nuevo.",
   );
 });
+
+it("says the weekly streak and the weight progress in both languages (T4, S4, S5)", () => {
+  expect(MESSAGES.en.weeklyStreak(1)).toBe("1 week in a row");
+  expect(MESSAGES.en.weeklyStreak(3)).toBe("3 weeks in a row");
+  expect(MESSAGES.es.weeklyStreak(1)).toBe("1 semana seguida");
+  expect(MESSAGES.es.weeklyStreak(3)).toBe("3 semanas seguidas");
+  expect(MESSAGES.es.progress).toBe("Progreso");
+  expect(MESSAGES.es.progressExercise).toBe("Ejercicio");
+  expect(MESSAGES.es.progressSummary("Remo", "50 kg", "65 kg", 4)).toBe(
+    "Remo: de 50 kg a 65 kg en 4 sesiones",
+  );
+  expect(MESSAGES.es.progressSummary("Remo", "65 kg", "65 kg", 1)).toBe("Remo: 65 kg en 1 sesión");
+  expect(MESSAGES.en.progressSummary("Row", "65 kg", "65 kg", 1)).toBe("Row: 65 kg in 1 session");
+  expect(MESSAGES.es.lastWeight("65 kg")).toBe("Último: 65 kg");
+  expect(MESSAGES.en.lastWeight("65 kg")).toBe("Last: 65 kg");
+});
+
+it("names a streak longer than what could be counted, and the progress window (T13, S15)", () => {
+  expect(MESSAGES.en.weeklyStreakAtLeast(1)).toBe("1+ week in a row");
+  expect(MESSAGES.en.weeklyStreakAtLeast(100)).toBe("100+ weeks in a row");
+  expect(MESSAGES.es.weeklyStreakAtLeast(1)).toBe("1+ semana seguida");
+  expect(MESSAGES.es.weeklyStreakAtLeast(100)).toBe("100+ semanas seguidas");
+  expect(MESSAGES.en.progressWindow(100)).toBe("From your last 100 sessions");
+  expect(MESSAGES.es.progressWindow(100)).toBe("De tus últimas 100 sesiones");
+});
+
+it("names duplicating a routine and its copy (T6, S8)", () => {
+  expect(MESSAGES.en.duplicate).toBe("Duplicate");
+  expect(MESSAGES.en.duplicateRoutine("Push")).toBe("Duplicate Push");
+  expect(MESSAGES.en.copySuffix).toBe("(copy)");
+  expect(MESSAGES.es.duplicate).toBe("Duplicar");
+  expect(MESSAGES.es.duplicateRoutine("Piernas")).toBe("Duplicar Piernas");
+  expect(MESSAGES.es.copySuffix).toBe("(copia)");
+});
+
+describe("training fixes and the training kept on the device (T10, T11, S12, S13)", () => {
+  it("says them in Spanish too", () => {
+    expect(MESSAGES.es.setLimitReached(20)).toBe("20 series es lo máximo por ejercicio.");
+    expect(MESSAGES.en.setLimitReached(20)).toBe("20 sets is the most per exercise.");
+    expect(MESSAGES.es.exerciseShown(2, 5, "Remo")).toBe("Ejercicio 2 de 5: Remo");
+    expect(MESSAGES.es.finishTrainingQuestion).toBe("¿Terminar este entrenamiento?");
+    expect(MESSAGES.es.logAndFinish).toBe("Anotarla y terminar");
+    expect(MESSAGES.es.finishWithoutIt).toBe("Terminar sin ella");
+    expect(MESSAGES.es.resumeTrainingOffer("Push")).toBe("¿Retomar tu entrenamiento de Push?");
+  });
+
+  it("names the training in progress among what this device keeps", () => {
+    const device = (language: "en" | "es") => MESSAGES[language].privacySections[2]!.body;
+    expect(device("en")).toMatch(/the training in progress/);
+    expect(device("es")).toMatch(/el entrenamiento en curso/);
+  });
+});

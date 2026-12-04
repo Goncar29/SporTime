@@ -35,7 +35,7 @@ Pacific time). The app keeps showing what each device has cached but stops synci
   remain), all contacts (at most 50), blocked senders and received copies. Since T38 this is
   capped at about **100 reads per open**, however much the person has saved.
 - **Reopen within 30 minutes:** billed only for what changed.
-- **History screen:** up to 100 reads.
+- **History screen:** up to 100 reads. Routine sessions share these 100 entries with timer sessions, so the streak, "Last time" and the progress chart add no reads. Only when all 100 entries are loaded and the weekly streak reaches back to the oldest of them does History count earlier weeks with count queries: about 1 read per week counted plus 1 for the week that ends it, at most 261 per opening.
 - **Show more:** re-reads what is shown plus the next 20 (41 reads the first time, 61 the second).
 - **Actions** (save, edit, share, receive): about 10 reads a day.
 

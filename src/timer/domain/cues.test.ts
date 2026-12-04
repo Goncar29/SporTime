@@ -208,3 +208,68 @@ describe("latestEvent with round names", () => {
     });
   });
 });
+
+describe("a rest that ends with work, not with the workout (routine training, T10, S3)", () => {
+  // One rest of 90 seconds, as a set done in a routine starts.
+  const rest: Timeline = {
+    phases: [
+      {
+        kind: "rest",
+        startMs: 0,
+        durationMs: 90_000,
+        display: "countdown",
+        round: 1,
+        totalRounds: 1,
+        set: 1,
+        totalSets: 1,
+      },
+    ],
+    totalMs: 90_000,
+  };
+  const voiceOn: SoundSettings = { ...DEFAULT_SOUND_SETTINGS, voice: true };
+
+  it("ends with the work cue and says the rest is over, instead of the workout's finish", () => {
+    expect(latestEvent(rest, 89_900, 90_000, voiceOn, "restOver")).toEqual({
+      cue: "work",
+      tone: true,
+      announcement: { kind: "restOver" },
+    });
+    expect(latestEvent(rest, 89_900, 90_000, DEFAULT_SOUND_SETTINGS, "restOver")).toEqual({
+      cue: "work",
+      tone: true,
+      announcement: null,
+    });
+    // The same settings switch it off as every other cue.
+    expect(
+      latestEvent(
+        rest,
+        89_900,
+        90_000,
+        { ...voiceOn, intervalSound: false, intervalName: false },
+        "restOver",
+      ),
+    ).toEqual({ cue: "work", tone: false, announcement: null });
+  });
+
+  it("keeps the rest's own start and its 3-2-1 countdown", () => {
+    expect(latestEvent(rest, BEFORE_START, 0, DEFAULT_SOUND_SETTINGS, "restOver")?.cue).toBe(
+      "rest",
+    );
+    expect(latestEvent(rest, 86_900, 87_000, voiceOn, "restOver")?.announcement).toEqual({
+      kind: "count",
+      seconds: 3,
+    });
+    expect(latestEvent(rest, 88_900, 89_000, DEFAULT_SOUND_SETTINGS, "restOver")?.cue).toBe("tick");
+  });
+
+  it("says no Halfway in a rest after a set", () => {
+    expect(latestEvent(rest, 44_900, 45_000, voiceOn, "restOver")).toBeNull();
+    // A workout's own rests keep it.
+    expect(latestEvent(rest, 44_900, 45_000, voiceOn)?.announcement).toEqual({ kind: "halfway" });
+  });
+
+  it("a workout still ends with its finish", () => {
+    expect(latestEvent(rest, 89_900, 90_000, voiceOn)?.cue).toBe("finish");
+    expect(finishEvent(voiceOn).announcement).toEqual({ kind: "finish" });
+  });
+});

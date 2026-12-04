@@ -1,5 +1,5 @@
 import { locate, type Phase, type Timeline } from "../../workouts/domain/timeline";
-import { BEFORE_START, finishEvent, latestEvent, type CueEvent } from "../domain/cues";
+import { BEFORE_START, endEvent, latestEvent, type CueEvent, type Ending } from "../domain/cues";
 import * as session from "../domain/session";
 import type { Mark, Session, SessionStatus } from "../domain/session";
 import { effectiveSound, type SoundSettings } from "../domain/soundSettings";
@@ -36,6 +36,8 @@ interface Dependencies {
   voice: Announcer;
   sound: SoundSettings;
   screenAwake: ScreenAwake;
+  /** A workout ends with its finish (the default); a rest after a set with "Rest over" (S3). */
+  ending?: Ending;
 }
 
 export function createTimerController({
@@ -45,6 +47,7 @@ export function createTimerController({
   voice,
   sound,
   screenAwake,
+  ending = "finish",
 }: Dependencies): TimerController {
   let current: Session = session.createSession();
   let lastPositionMs = BEFORE_START;
@@ -94,9 +97,9 @@ export function createTimerController({
 
     const positionMs = session.positionAt(current, clock.now());
     const active = effectiveSound(sound, () => voice.canSpeak());
-    const event = latestEvent(timeline, lastPositionMs, positionMs, active);
+    const event = latestEvent(timeline, lastPositionMs, positionMs, active, ending);
     if (event) perform(event);
-    else if (current.status === "finished" && !wasFinished) perform(finishEvent(active));
+    else if (current.status === "finished" && !wasFinished) perform(endEvent(ending, active));
     lastPositionMs = positionMs;
 
     setAwake(current.status === "running");

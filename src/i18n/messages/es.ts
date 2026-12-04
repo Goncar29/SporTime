@@ -146,6 +146,19 @@ export const es: Messages = {
   cancel: "Cancelar",
   cannotBeUndone: "No se puede deshacer.",
   deleteSession: (when) => `Eliminar la sesión del ${when}`,
+  routineSessionSummary: (exercises, sets) =>
+    `${exercises} ${exercises === 1 ? "ejercicio" : "ejercicios"} · ${sets} ${sets === 1 ? "serie" : "series"}`,
+  weeklyStreak: (weeks) => `${weeks} ${weeks === 1 ? "semana seguida" : "semanas seguidas"}`,
+  weeklyStreakAtLeast: (weeks) =>
+    `${weeks}+ ${weeks === 1 ? "semana seguida" : "semanas seguidas"}`,
+  progressWindow: (sessions) => `De tus últimas ${sessions} sesiones`,
+  progress: "Progreso",
+  progressExercise: "Ejercicio",
+  progressSummary: (name, from, to, sessions) =>
+    sessions === 1
+      ? `${name}: ${to} en 1 sesión`
+      : `${name}: de ${from} a ${to} en ${sessions} sesiones`,
+  lastWeight: (weight) => `Último: ${weight}`,
   confirmDeleteSession: "¿Eliminar esta sesión?",
   deleteSessionFailed: "No pudimos eliminar esa sesión.",
   saveFailed: "No pudimos guardarlo en tu cuenta. Inténtalo de nuevo.",
@@ -200,7 +213,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma y tus ajustes de sonido se quedan aquí.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma y tus ajustes de sonido se quedan aquí.",
     },
     {
       heading: "Lo que no hacemos",
@@ -389,4 +402,34 @@ export const es: Messages = {
   deleteUnopenedRoutine: (name, email) =>
     `Eliminar la rutina de ${name === null ? email : `${name} (${email})`}`,
   blockSenderAction: "Bloquear remitente",
+  train: "Entrenar",
+  trainRoutine: (name) => `Entrenar ${name}`,
+  duplicate: "Duplicar",
+  duplicateRoutine: (name) => `Duplicar ${name}`,
+  copySuffix: "(copia)",
+  trainingExercise: (current, total) => `Ejercicio ${current} de ${total}`,
+  setDone: "Serie hecha",
+  setsDone: "Series hechas",
+  loggedSet: (position, set) => `Serie ${position}: ${set}`,
+  lastTime: (sets) => `La última vez: ${sets}`,
+  undoLastSet: "Deshacer la última serie",
+  previousExercise: "Ejercicio anterior",
+  nextExercise: "Siguiente ejercicio",
+  resting: "Descansando",
+  restOver: "Terminó el descanso",
+  skipRest: "Saltar descanso",
+  finishTraining: "Terminar",
+  discardTraining: "¿Descartar este entrenamiento?",
+  discardTrainingNote: "Las series que anotaste no se guardarán.",
+  discard: "Descartar",
+  invalidSetReps: "Escribe un número entero de 1 a 999.",
+  setLimitReached: (max) => `${max} series es lo máximo por ejercicio.`,
+  exerciseShown: (current, total, name) => `Ejercicio ${current} de ${total}: ${name}`,
+  finishTrainingQuestion: "¿Terminar este entrenamiento?",
+  finishTrainingNote: "Las series que anotaste se guardarán en el Historial.",
+  finishNothingSaved: "No anotaste ninguna serie, así que no se guardará nada.",
+  finishUnloggedSet: (set) => `Escribiste una serie que no anotaste: ${set}.`,
+  logAndFinish: "Anotarla y terminar",
+  finishWithoutIt: "Terminar sin ella",
+  resumeTrainingOffer: (name) => `¿Retomar tu entrenamiento de ${name}?`,
 };

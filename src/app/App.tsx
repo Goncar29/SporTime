@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { OtherTabsStatus } from "../account/application/ports";
 import { ProfileScreen } from "../account/ui/ProfileScreen";
 import { useAccountDeletion } from "../account/ui/useAccountDeletion";
@@ -17,6 +17,11 @@ import { FindByEmailSwitch } from "../directory/ui/FindByEmailSwitch";
 import { useI18n } from "../i18n/ui/I18nProvider";
 import type { RoutineLibrary, SeenRoutines } from "../routines/application/ports";
 import type { Routine } from "../routines/domain/routine";
+import {
+  duplicateRoutine,
+  exerciseNameSuggestions,
+  type RoutineTemplate,
+} from "../routines/domain/routineHelpers";
 import { RoutineEditor } from "../routines/ui/RoutineEditor";
 import { RoutineView } from "../routines/ui/RoutineView";
 import { RoutinesScreen } from "../routines/ui/RoutinesScreen";
@@ -51,6 +56,11 @@ import { createTimerController, type TimerController } from "../timer/applicatio
 import { parseSoundSettings } from "../timer/domain/soundSettings";
 import { TimerScreen } from "../timer/ui/TimerScreen";
 import { spokenPhrase } from "../timer/ui/spokenPhrase";
+import type { RoutineSessionDraft } from "../history/domain/routineSession";
+import type { TrainingInProgressStore } from "../training/application/ports";
+import { restTimeline, startTraining, type Training } from "../training/domain/training";
+import { ResumeTrainingOffer } from "../training/ui/ResumeTrainingOffer";
+import { TrainingScreen } from "../training/ui/TrainingScreen";
 import type { WorkoutLibrary } from "../workouts/application/ports";
 import type { SavedWorkout } from "../workouts/domain/savedWorkout";
 import { buildTimeline, type Timeline } from "../workouts/domain/timeline";
@@ -117,6 +127,11 @@ interface AppProps {
    * Which received routines were seen on this device (T27); without it, none is marked new.
    */
   seenRoutines?: SeenRoutines;
+  /**
+   * The training in progress, kept on this device so a reload can offer it back (T11, S13);
+   * without it, nothing is kept.
+   */
+  trainingInProgress?: TrainingInProgressStore;
   /**
    * Who the user blocked from sending them routines (T27); without it, nobody can be blocked and
    * Contacts offers no blocked list.
@@ -209,6 +224,7 @@ export function App({
   sharing,
   receiving,
   seenRoutines,
+  trainingInProgress,
   blocked: blockedSenders,
   deleteAccount,
   deletionConfirmedByRedirect,
@@ -221,6 +237,13 @@ export function App({
   const [configs, setConfigs] = useState(initialConfigs);
   const [selectedMode, setSelectedMode] = useState<WorkoutMode>("tabata");
   const [active, setActive] = useState<ActiveWorkout | null>(null);
+  /** The routine being trained (T2), shown full screen like a running workout. */
+  const [training, setTraining] = useState<Training | null>(null);
+  /**
+   * A training kept on the device from before the app started (T11, S13), offered back until it
+   * is resumed, discarded or replaced by a new one.
+   */
+  const [resumable, setResumable] = useState(() => trainingInProgress?.load() ?? null);
   // Read without forgetting it, so a second render (StrictMode) still finds it; forgotten below.
   const [addEmail, setAddEmail] = useState(() => pendingAdd?.read() ?? null);
   const [screen, setScreen] = useState<Screen>(() =>
@@ -266,6 +289,13 @@ export function App({
   }, [screen, clearContactSaveFailures]);
   /** The routine open in the editor, or null for a new one. */
   const [editedRoutine, setEditedRoutine] = useState<Routine | null>(null);
+  /** What a new routine starts from: a copy of another one (T6, S8), or nothing. */
+  const [routineTemplate, setRoutineTemplate] = useState<RoutineTemplate | null>(null);
+  // The names of the exercises in the routines already listed (T5, S7), suggested in the editor.
+  const exerciseNames = useMemo(
+    () => exerciseNameSuggestions(routineList.items ?? [], language),
+    [routineList.items, language],
+  );
   /**
    * The routine being sent to contacts, as it was when Share was pressed: its copy is built from
    * this, and the screen stays to show the results even if the routine changes meanwhile.
@@ -340,7 +370,7 @@ export function App({
   const blocked = signingOut || deletion.deleting || otherTabs !== "idle";
   // A new version of the app reloads the page, which would stop a running workout, or cut a
   // sign-out or a deletion short between its steps.
-  useHoldUpdates(active !== null || blocked);
+  useHoldUpdates(active !== null || training !== null || blocked);
   // Received routines are saved by themselves (S7), but not while the account's session is ending:
   // a routine written then could be erased with it or outlive a deleted account. A copy not yet
   // received stays in the inbox until the next start. One that cannot be opened is shown in
@@ -387,24 +417,26 @@ export function App({
   /** The selected settings with the round names trimmed, as they are run and stored. */
   const currentConfig = () => sanitizeConfig(selectedMode, configs[selectedMode]);
 
+  /** The voice of a timer, in the app's language. */
+  const announcer = (): Announcer => ({
+    unlock: () => {
+      timer.voice.unlock();
+    },
+    canSpeak: () => timer.voice.canSpeak(language),
+    say: (announcement) => {
+      timer.voice.say(spokenPhrase(t, announcement), language);
+    },
+  });
+
   const handleStart = () => {
     const config = currentConfig();
     const timeline = buildTimeline(config);
-    const voice: Announcer = {
-      unlock: () => {
-        timer.voice.unlock();
-      },
-      canSpeak: () => timer.voice.canSpeak(language),
-      say: (announcement) => {
-        timer.voice.say(spokenPhrase(t, announcement), language);
-      },
-    };
     const controller = createTimerController({
       timeline,
       clock: timer.clock,
       cues: timer.cues,
       screenAwake: timer.screenAwake,
-      voice,
+      voice: announcer(),
       sound,
     });
     recordFinishedSessions({
@@ -427,6 +459,53 @@ export function App({
   const handleExit = () => {
     active?.controller.dispose();
     setActive(null);
+  };
+
+  /** The rest after a set (S3): the timer's own countdown, sounds and vibration, started now. */
+  const startRest = (seconds: number) => {
+    const controller = createTimerController({
+      timeline: restTimeline(seconds),
+      clock: timer.clock,
+      cues: timer.cues,
+      screenAwake: timer.screenAwake,
+      voice: announcer(),
+      sound,
+      // Back to work when it ends, never "Workout complete" (T10, JD-A-003).
+      ending: "restOver",
+    });
+    // Started inside the click handler because browsers only unlock audio during a user gesture.
+    controller.start();
+    return controller;
+  };
+
+  /** Starts training a routine (T2), kept on the device as it goes (T11, S13). */
+  const startTrainingOf = (routine: Routine) => {
+    const started = startTraining(routine, timer.clock.now());
+    // A new training replaces one kept from before; one without exercises has nothing to keep.
+    setResumable(null);
+    if (started.exercises.length > 0) trainingInProgress?.save(started);
+    else trainingInProgress?.erase();
+    setTraining(started);
+  };
+
+  /** Leaves the training, which is then no longer kept. */
+  const leaveTraining = () => {
+    trainingInProgress?.erase();
+    setTraining(null);
+  };
+
+  /** Keeps a trained session (S4) and shows it in History; one with no set done keeps nothing. */
+  const finishTrainingSession = (draft: RoutineSessionDraft | null) => {
+    leaveTraining();
+    if (draft === null) return;
+    // Not awaited: the server never answers offline, and the write is already queued.
+    history.add(draft).catch((error: unknown) => {
+      setSaveFailure({
+        what: "session",
+        kind: reportStoreFailure("Saving a finished routine session", error),
+      });
+    });
+    setScreen("history");
   };
 
   // Outside the blocked part, so it stays visible and announced.
@@ -464,6 +543,27 @@ export function App({
             timeline={active.timeline}
             controller={active.controller}
             onExit={handleExit}
+          />
+        </div>
+        {overlay}
+      </>
+    );
+  }
+
+  if (training) {
+    return (
+      <>
+        <div className={styles.timer} inert={blocked}>
+          <TrainingScreen
+            training={training}
+            onChange={(next) => {
+              trainingInProgress?.save(next);
+            }}
+            now={() => timer.clock.now()}
+            history={history.subscribe}
+            startRest={startRest}
+            onFinish={finishTrainingSession}
+            onExit={leaveTraining}
           />
         </div>
         {overlay}
@@ -513,8 +613,9 @@ export function App({
     setRoutineFailure({ what, kind: reportStoreFailure(operation, error) });
   };
 
-  const openRoutineEditor = (routine: Routine | null) => {
+  const openRoutineEditor = (routine: Routine | null, template: RoutineTemplate | null = null) => {
     setEditedRoutine(routine);
+    setRoutineTemplate(routine === null ? template : null);
     setScreen("routineEditor");
   };
 
@@ -526,6 +627,7 @@ export function App({
   /** Where the editor goes back to: the routine it was opened from, or the list. */
   const closeRoutineEditor = () => {
     setEditedRoutine(null);
+    setRoutineTemplate(null);
     setScreen(viewedRoutineId === null ? "routines" : "routineView");
   };
 
@@ -594,7 +696,13 @@ export function App({
           />
         );
       case "history":
-        return <HistoryScreen log={history} />;
+        return (
+          <HistoryScreen
+            log={history}
+            now={() => timer.clock.now()}
+            saveFailure={saveFailure?.what === "session" ? saveFailure.kind : null}
+          />
+        );
       case "profile":
         return (
           <ProfileScreen
@@ -769,7 +877,13 @@ export function App({
                 if (viewedRoutine.receivedFrom?.uid === blockFailedFor) setBlockFailedFor(null);
                 openRoutineList();
               }}
-              onEdit={openRoutineEditor}
+              onEdit={(routine) => {
+                openRoutineEditor(routine);
+              }}
+              onDuplicate={(routine) => {
+                openRoutineEditor(null, duplicateRoutine(routine, t.copySuffix));
+              }}
+              onTrain={startTrainingOf}
               onRemove={(routine) => {
                 removeRoutine(routine);
                 openRoutineList();
@@ -816,8 +930,10 @@ export function App({
         return (
           routines && (
             <RoutineEditor
-              key={editedRoutine?.id ?? "new"}
+              key={editedRoutine?.id ?? (routineTemplate === null ? "new" : "copy")}
               routine={editedRoutine}
+              template={routineTemplate ?? undefined}
+              exerciseNames={exerciseNames}
               onSave={(draft) => {
                 setRoutineFailure(null);
                 // Not awaited: the server never answers offline, and the write is already queued.
@@ -827,6 +943,13 @@ export function App({
                     .catch(reportRoutineFailure("save", "Updating a routine"));
                 } else {
                   routines.save(draft).catch(reportRoutineFailure("save", "Saving a routine"));
+                }
+                // A saved copy shows in the list next to the routine it was copied from.
+                if (routineTemplate !== null) {
+                  setEditedRoutine(null);
+                  setRoutineTemplate(null);
+                  openRoutineList();
+                  return;
                 }
                 closeRoutineEditor();
               }}
@@ -905,6 +1028,19 @@ export function App({
   return (
     <>
       <div className={styles.withTabs} inert={blocked}>
+        {resumable && (
+          <ResumeTrainingOffer
+            training={resumable}
+            onResume={() => {
+              setResumable(null);
+              setTraining(resumable);
+            }}
+            onDiscard={() => {
+              trainingInProgress?.erase();
+              setResumable(null);
+            }}
+          />
+        )}
         {content}
         <TabBar
           current={tabOf(screen)}

@@ -1,0 +1,40 @@
+import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { defaultConfig } from "../../workouts/domain/workout";
+import type { HistoryEntry } from "../domain/historyEntry";
+import { createFakeHistoryLog } from "./fakeHistoryLog";
+
+const at = (finishedAt: number) => ({
+  config: defaultConfig("stopwatch"),
+  finishedAt,
+  activeMs: 1,
+  marks: 0,
+});
+
+describe("createFakeHistoryLog", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("counts the sessions finished from `from` up to, not including, `to` (T13, S15)", async () => {
+    const log = createFakeHistoryLog("u1");
+    await Promise.all([10, 20, 29, 30].map((time) => log.add(at(time))));
+    await expect(log.countFinishedBetween(20, 30)).resolves.toBe(2);
+    await expect(log.countFinishedBetween(31, 40)).resolves.toBe(0);
+  });
+
+  it("lists only the newest 100, as Firestore does", async () => {
+    const log = createFakeHistoryLog("u1");
+    for (let time = 1; time <= 101; time++) await log.add(at(time));
+    let listed: HistoryEntry[] = [];
+    log.subscribe(
+      (items) => {
+        listed = items;
+      },
+      () => undefined,
+    );
+    expect(listed).toHaveLength(100);
+    expect(listed[0]?.finishedAt).toBe(101);
+    expect(listed.at(-1)?.finishedAt).toBe(2);
+    await expect(log.countFinishedBetween(0, 1_000)).resolves.toBe(101);
+  });
+});
