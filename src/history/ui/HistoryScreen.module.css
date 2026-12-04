@@ -24,6 +24,13 @@
   text-transform: uppercase;
 }
 
+.streak {
+  margin: 0;
+  color: var(--accent);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
 .error {
   margin: 0;
   padding: 10px 14px;

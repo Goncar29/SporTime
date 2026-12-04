@@ -51,6 +51,9 @@ import { createTimerController, type TimerController } from "../timer/applicatio
 import { parseSoundSettings } from "../timer/domain/soundSettings";
 import { TimerScreen } from "../timer/ui/TimerScreen";
 import { spokenPhrase } from "../timer/ui/spokenPhrase";
+import type { RoutineSessionDraft } from "../history/domain/routineSession";
+import { restTimeline } from "../training/domain/training";
+import { TrainingScreen } from "../training/ui/TrainingScreen";
 import type { WorkoutLibrary } from "../workouts/application/ports";
 import type { SavedWorkout } from "../workouts/domain/savedWorkout";
 import { buildTimeline, type Timeline } from "../workouts/domain/timeline";
@@ -210,6 +213,8 @@ export function App({
   const [configs, setConfigs] = useState(initialConfigs);
   const [selectedMode, setSelectedMode] = useState<WorkoutMode>("tabata");
   const [active, setActive] = useState<ActiveWorkout | null>(null);
+  /** The routine being trained (T2), shown full screen like a running workout. */
+  const [training, setTraining] = useState<Routine | null>(null);
   // Read without forgetting it, so a second render (StrictMode) still finds it; forgotten below.
   const [addEmail, setAddEmail] = useState(() => pendingAdd?.read() ?? null);
   const [screen, setScreen] = useState<Screen>(() =>
@@ -329,7 +334,7 @@ export function App({
   const blocked = signingOut || deletion.deleting || otherTabs !== "idle";
   // A new version of the app reloads the page, which would stop a running workout, or cut a
   // sign-out or a deletion short between its steps.
-  useHoldUpdates(active !== null || blocked);
+  useHoldUpdates(active !== null || training !== null || blocked);
   // Received routines are saved by themselves (S7), but not while the account's session is ending:
   // a routine written then could be erased with it or outlive a deleted account. A copy not yet
   // received stays in the inbox until the next start. One that cannot be opened is shown in
@@ -376,24 +381,26 @@ export function App({
   /** The selected settings with the round names trimmed, as they are run and stored. */
   const currentConfig = () => sanitizeConfig(selectedMode, configs[selectedMode]);
 
+  /** The voice of a timer, in the app's language. */
+  const announcer = (): Announcer => ({
+    unlock: () => {
+      timer.voice.unlock();
+    },
+    canSpeak: () => timer.voice.canSpeak(language),
+    say: (announcement) => {
+      timer.voice.say(spokenPhrase(t, announcement), language);
+    },
+  });
+
   const handleStart = () => {
     const config = currentConfig();
     const timeline = buildTimeline(config);
-    const voice: Announcer = {
-      unlock: () => {
-        timer.voice.unlock();
-      },
-      canSpeak: () => timer.voice.canSpeak(language),
-      say: (announcement) => {
-        timer.voice.say(spokenPhrase(t, announcement), language);
-      },
-    };
     const controller = createTimerController({
       timeline,
       clock: timer.clock,
       cues: timer.cues,
       screenAwake: timer.screenAwake,
-      voice,
+      voice: announcer(),
       sound,
     });
     recordFinishedSessions({
@@ -416,6 +423,35 @@ export function App({
   const handleExit = () => {
     active?.controller.dispose();
     setActive(null);
+  };
+
+  /** The rest after a set (S3): the timer's own countdown, sounds and vibration, started now. */
+  const startRest = (seconds: number) => {
+    const controller = createTimerController({
+      timeline: restTimeline(seconds),
+      clock: timer.clock,
+      cues: timer.cues,
+      screenAwake: timer.screenAwake,
+      voice: announcer(),
+      sound,
+    });
+    // Started inside the click handler because browsers only unlock audio during a user gesture.
+    controller.start();
+    return controller;
+  };
+
+  /** Keeps a trained session (S4) and shows it in History; one with no set done keeps nothing. */
+  const finishTrainingSession = (draft: RoutineSessionDraft | null) => {
+    setTraining(null);
+    if (draft === null) return;
+    // Not awaited: the server never answers offline, and the write is already queued.
+    history.add(draft).catch((error: unknown) => {
+      setSaveFailure({
+        what: "session",
+        kind: reportStoreFailure("Saving a finished routine session", error),
+      });
+    });
+    setScreen("history");
   };
 
   // Outside the blocked part, so it stays visible and announced.
@@ -453,6 +489,26 @@ export function App({
             timeline={active.timeline}
             controller={active.controller}
             onExit={handleExit}
+          />
+        </div>
+        {overlay}
+      </>
+    );
+  }
+
+  if (training) {
+    return (
+      <>
+        <div className={styles.timer} inert={blocked}>
+          <TrainingScreen
+            routine={training}
+            now={() => timer.clock.now()}
+            history={history.subscribe}
+            startRest={startRest}
+            onFinish={finishTrainingSession}
+            onExit={() => {
+              setTraining(null);
+            }}
           />
         </div>
         {overlay}
@@ -563,7 +619,7 @@ export function App({
           />
         );
       case "history":
-        return <HistoryScreen log={history} />;
+        return <HistoryScreen log={history} now={() => timer.clock.now()} />;
       case "profile":
         return (
           <ProfileScreen
@@ -734,6 +790,7 @@ export function App({
                 openRoutineList();
               }}
               onEdit={openRoutineEditor}
+              onTrain={setTraining}
               onRemove={(routine) => {
                 removeRoutine(routine);
                 openRoutineList();

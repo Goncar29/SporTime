@@ -407,3 +407,34 @@ describe("the sender's Google photo (T29 W3)", () => {
     expect(within(line.parentElement!).getByText("B")).toHaveAttribute("aria-hidden", "true");
   });
 });
+
+describe("Train (T2, S1)", () => {
+  const routine: Routine = { id: "r1", name: "Empuje", createdAt: 1_000, stages: [] };
+  const renderView = (onTrain?: (routine: Routine) => void) =>
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+        <RoutineView
+          routine={routine}
+          errors={[]}
+          onBack={vi.fn()}
+          onEdit={vi.fn()}
+          onRemove={vi.fn()}
+          onTrain={onTrain}
+        />
+      </I18nProvider>,
+    );
+
+  it("is offered in Spanish and starts training the routine", () => {
+    const onTrain = vi.fn();
+    renderView(onTrain);
+    const train = screen.getByRole("button", { name: "Entrenar \u2068Empuje\u2069" });
+    expect(train.textContent).toBe("Entrenar");
+    fireEvent.click(train);
+    expect(onTrain).toHaveBeenCalledWith(routine);
+  });
+
+  it("is not offered without onTrain", () => {
+    renderView();
+    expect(screen.queryByRole("button", { name: /^Entrenar/ })).not.toBeInTheDocument();
+  });
+});

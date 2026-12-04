@@ -22,6 +22,8 @@ interface RoutineViewProps {
   onBack: () => void;
   onEdit: (routine: Routine) => void;
   onRemove: (routine: Routine) => void;
+  /** Starts training the routine (T2, S1); without it, no Train button is offered. */
+  onTrain?: (routine: Routine) => void;
   /** Opens sending a copy to contacts; without it, no Share button is offered. */
   onShare?: (routine: Routine) => void;
   /**
@@ -54,6 +56,7 @@ export function RoutineView({
   onEdit,
   onRemove,
   onShare,
+  onTrain,
   onBlock,
   senderBlocked = false,
 }: RoutineViewProps) {
@@ -108,6 +111,19 @@ export function RoutineView({
         <p className={styles.notes}>
           <bdi>{routine.notes}</bdi>
         </p>
+      )}
+
+      {onTrain && (
+        <button
+          type="button"
+          className={styles.train}
+          aria-label={t.trainRoutine(isolate(routine.name))}
+          onClick={() => {
+            onTrain(routine);
+          }}
+        >
+          {t.train}
+        </button>
       )}
 
       <div className={styles.actions}>
