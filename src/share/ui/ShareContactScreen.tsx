@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import styles from "../../account/ui/AccountScreens.module.css";
 import type { DirectoryListing } from "../../directory/application/ports";
-import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { CopyableText } from "../../shared/ui/CopyableText";
 import { copyToClipboard, type CopyText } from "../../shared/ui/copyText";
@@ -71,7 +70,7 @@ export function ShareContactScreen({
         <>
           <p className={styles.body}>{t.shareContactHint}</p>
           <QrCode value={new URL(contactLink(email), appAddress()).href} />
-          <CopyableText text={email} label={t.copyEmail(isolate(email))} copyText={copyText} />
+          <CopyableText text={email} copyText={copyText} />
         </>
       )}
       {listed === false && (

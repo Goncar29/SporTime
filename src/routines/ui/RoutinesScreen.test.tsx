@@ -47,10 +47,12 @@ it("marks a received routine in the list with who sent it, isolated (T26, S12)",
   expect(
     within(items[2]!).getByText("Recibida de \u2068bob@example.com\u2069"),
   ).toBeInTheDocument();
-  // Read out with the routine's name when it is focused.
-  expect(
-    screen.getByRole("button", { name: "Ver \u2068Piernas\u2069" }),
-  ).toHaveAccessibleDescription("Recibida de \u2068Ana\u2069 (\u2068ana@example.com\u2069)");
+  // Read out with the routine's name, in the order shown, and not a second time as a description.
+  const button = screen.getByRole("button", {
+    name: "\u2068Piernas\u2069 Sin etapas Recibida de \u2068Ana\u2069 (\u2068ana@example.com\u2069)",
+  });
+  expect(button).not.toHaveAccessibleDescription();
+  expect(button).not.toHaveAttribute("aria-label");
 });
 
 it("marks it in English too", () => {
@@ -59,7 +61,7 @@ it("marks it in English too", () => {
     screen.getByText("Received from \u2068Ana\u2069 (\u2068ana@example.com\u2069)"),
   ).toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "Open \u2068Empuje\u2069" }),
+    screen.getByRole("button", { name: "\u2068Empuje\u2069 No stages" }),
   ).not.toHaveAccessibleDescription();
 });
 
@@ -67,9 +69,13 @@ it("isolates every routine's name, own or received, so none can reorder what is 
   renderIn("es-AR");
   const items = within(screen.getByRole("list", { name: "Rutinas" })).getAllByRole("listitem");
   for (const [index, name] of ["Empuje", "Piernas", "Brazos"].entries()) {
-    const shown = within(items[index]!).getByText(name);
+    const shown = within(items[index]!).getByText(`\u2068${name}\u2069`);
     expect(shown.tagName, name).toBe("BDI");
-    for (const action of ["Ver", "Editar", "Eliminar"]) {
+    // Its summary is named by what it shows, which starts with the name, isolated (T9 B3).
+    expect(
+      within(items[index]!).getByRole("button", { name: new RegExp(`^\u2068${name}\u2069 `) }),
+    ).toBeInTheDocument();
+    for (const action of ["Editar", "Eliminar"]) {
       expect(
         within(items[index]!).getByRole("button", { name: `${action} \u2068${name}\u2069` }),
       ).toBeInTheDocument();
@@ -116,8 +122,13 @@ it("keeps a name with a stray isolate end from reordering the dialog and labels 
   const item = within(screen.getByRole("list", { name: "Rutinas" })).getByRole("listitem");
   const buttons = within(item).getAllByRole("button");
   for (const button of buttons) expectSealed(button.getAttribute("aria-label"));
+  // The summary is named by what it shows.
+  expectSealed(buttons[0]!.textContent);
+  expect(buttons[0]).toHaveAccessibleName(
+    "\u2068Piernas\u2069 Sin etapas Recibida de \u2068Ana\u2069 (\u2068ana@example.com\u2069)",
+  );
   expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Ver \u2068Piernas\u2069",
+    null,
     "Editar \u2068Piernas\u2069",
     "Eliminar \u2068Piernas\u2069",
   ]);
@@ -152,11 +163,39 @@ it("shows the sender's Google photo, or an initial, next to who sent it (T29 W3)
   expect(container.querySelectorAll("img")).toHaveLength(1);
   expect(items[0]!.querySelector("img")).toHaveAttribute("src", photo);
   expect(within(items[1]!).getByText("B")).toHaveAttribute("aria-hidden", "true");
-  // Only the routine's own buttons: the photo is not one, and the line still describes it.
+  // Only the routine's own buttons: the photo is not one, and adds nothing to the name.
   expect(within(items[0]!).getAllByRole("button")).toHaveLength(3);
   expect(
-    screen.getByRole("button", { name: "Open \u2068Piernas\u2069" }),
-  ).toHaveAccessibleDescription("Received from \u2068Ana\u2069 (\u2068ana@example.com\u2069)");
+    screen.getByRole("button", {
+      name: "\u2068Piernas\u2069 No stages Received from \u2068Ana\u2069 (\u2068ana@example.com\u2069)",
+    }),
+  ).toBeInTheDocument();
+});
+
+it("names a routine marked New by what it shows, New first (T9 B3)", () => {
+  render(
+    <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["en-US"]}>
+      <RoutinesScreen
+        routines={[own, received]}
+        newIds={new Set(["c1"])}
+        errors={[]}
+        onBack={vi.fn()}
+        onNew={vi.fn()}
+        onOpen={vi.fn()}
+        onEdit={vi.fn()}
+        onRemove={vi.fn()}
+      />
+    </I18nProvider>,
+  );
+  const items = within(screen.getByRole("list", { name: "Routines" })).getAllByRole("listitem");
+  expect(within(items[0]!).getAllByRole("button")[0]).toHaveAccessibleName(
+    "\u2068Empuje\u2069 No stages",
+  );
+  const summary = within(items[1]!).getAllByRole("button")[0]!;
+  expect(summary).toHaveAccessibleName(
+    "New \u2068Piernas\u2069 No stages Received from \u2068Ana\u2069 (\u2068ana@example.com\u2069)",
+  );
+  expect(summary).not.toHaveAttribute("aria-label");
 });
 
 describe("copies that could not be opened (T29 W5)", () => {

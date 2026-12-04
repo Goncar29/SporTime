@@ -126,18 +126,13 @@ function ActiveTimer({
       </div>
 
       <footer className={styles.controls}>
-        {paused ? (
-          <>
-            <button className={styles.primary} onClick={onResume}>
-              {t.resume}
-            </button>
-            <button className={styles.secondary} onClick={onExit}>
-              {t.exit}
-            </button>
-          </>
-        ) : (
-          <button className={styles.primary} onClick={onPause}>
-            {t.pause}
+        {/* One button that turns from Pause to Resume and back, so the focus stays on it (T9 B4). */}
+        <button className={styles.primary} onClick={paused ? onResume : onPause}>
+          {paused ? t.resume : t.pause}
+        </button>
+        {paused && (
+          <button className={styles.secondary} onClick={onExit}>
+            {t.exit}
           </button>
         )}
         {mark && phase.kind === "work" && !paused && (

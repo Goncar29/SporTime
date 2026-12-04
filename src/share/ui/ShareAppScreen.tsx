@@ -1,4 +1,3 @@
-import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import styles from "../../account/ui/AccountScreens.module.css";
 import { CopyableText } from "../../shared/ui/CopyableText";
@@ -33,7 +32,7 @@ export function ShareAppScreen({
       </header>
       <p className={styles.body}>{t.shareAppHint}</p>
       <QrCode value={address} />
-      <CopyableText text={address} label={t.copyAddress(isolate(address))} copyText={copyText} />
+      <CopyableText text={address} copyText={copyText} />
     </main>
   );
 }

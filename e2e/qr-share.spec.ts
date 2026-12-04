@@ -18,7 +18,7 @@ test("Share SporTime shows a QR code of the app's address, with a button that co
   await openTab(page, "Profile");
   await page.getByRole("button", { name: "Share SporTime" }).click();
   await expect(page.getByRole("img", { name: `QR code: ${address}`, exact: true })).toBeVisible();
-  const copy = page.getByRole("button", { name: `Copy address \u2068${address}\u2069` });
+  const copy = page.getByRole("button", { name: `${address} Copy`, exact: true });
   await expect(copy).toContainText(address);
   await expect(page.getByText(address, { exact: true })).toBeVisible();
 
@@ -46,7 +46,7 @@ test("My contact QR offers to be findable first, then shows a QR code of my add 
   await expect(page.getByRole("img", { name: `QR code: ${link}`, exact: true })).toBeVisible();
   await expect(letFind).toBeHidden();
 
-  await page.getByRole("button", { name: `Copy email \u2068${ME}\u2069` }).click();
+  await page.getByRole("button", { name: `${ME} Copy`, exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(ME);
 });

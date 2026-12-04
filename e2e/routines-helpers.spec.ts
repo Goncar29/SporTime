@@ -27,7 +27,7 @@ test("duplicates a routine as a new one, and suggests the exercise names already
 
   await openTab(page, "Profile");
   await page.getByRole("button", { name: "Routines", exact: true }).click();
-  await page.getByRole("button", { name: "Open \u2068Push\u2069" }).click();
+  await page.getByRole("button", { name: /^\u2068Push\u2069 / }).click();
   await page.getByRole("button", { name: "Duplicate \u2068Push\u2069" }).click();
 
   await expect(page.getByRole("heading", { level: 1, name: "New routine" })).toBeVisible();
@@ -46,6 +46,6 @@ test("duplicates a routine as a new one, and suggests the exercise names already
 
   await page.getByRole("button", { name: "Save routine" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Routines" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open \u2068Push (copy)\u2069" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open \u2068Push\u2069" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^\u2068Push \(copy\)\u2069 / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^\u2068Push\u2069 / })).toBeVisible();
 });

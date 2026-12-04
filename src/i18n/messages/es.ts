@@ -236,8 +236,6 @@ export const es: Messages = {
   shareContactNeedsListing:
     "Para que te agreguen desde tu código, tienen que poder encontrarte por email.",
   shareContactLetFind: "Permitir que me encuentren",
-  copyAddress: (address) => `Copiar la dirección ${address}`,
-  copyEmail: (email) => `Copiar el email ${email}`,
   copy: "Copiar",
   copied: "Copiado",
   copyFailed: "No se pudo copiar. Selecciona el texto para copiarlo.",
@@ -277,7 +275,6 @@ export const es: Messages = {
   stageCount: (total) => (total === 0 ? "Sin etapas" : total === 1 ? "1 etapa" : `${total} etapas`),
   editRoutine: (name) => `Editar ${name}`,
   deleteRoutine: (name) => `Eliminar ${name}`,
-  openRoutine: (name) => `Ver ${name}`,
   receivedFrom: (name, email) =>
     name === null ? `Recibida de ${email}` : `Recibida de ${name} (${email})`,
   edit: "Editar",
@@ -375,7 +372,6 @@ export const es: Messages = {
   },
   shareDone: "Listo",
   newRoutineMark: "Nueva",
-  openNewRoutine: (name) => `Ver ${name}, nueva`,
   routinesMenuItem: (newCount) => `Rutinas · ${newCount} ${newCount === 1 ? "nueva" : "nuevas"}`,
   routinesMenuLabel: (newCount) =>
     `Rutinas, ${newCount} ${newCount === 1 ? "rutina nueva" : "rutinas nuevas"}`,
