@@ -140,10 +140,10 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const routinesItem = (page: Page) => page.getByRole("button", { name: /^Routines/ });
 const routineList = (page: Page) => page.getByRole("list", { name: "Routines" });
-/** A routine's button in the list, marked New or not. */
+/** A routine's button in the list, marked New or not; its name is what it shows (T9, S11). */
 const listedRoutine = (page: Page, name: string) =>
   routineList(page).getByRole("button", {
-    name: new RegExp(`^Open ${escaped(iso(name))}(, new)?$`),
+    name: new RegExp(`^(?:New )?${escaped(iso(name))} `, "i"),
   });
 const back = (page: Page) => page.getByRole("button", { name: "Back", exact: true });
 
@@ -313,11 +313,10 @@ test("a routine shared with a contact arrives by itself, marked received and new
 
   await routinesItem(betoPage).click();
   const listed = routineList(betoPage).getByRole("button", {
-    name: `Open ${iso(routine.name)}, new`,
-    exact: true,
+    name: new RegExp(`^New ${escaped(iso(routine.name))} `, "i"),
   });
   await expect(listed).toBeVisible();
-  await expect(listed).toHaveAccessibleDescription(receivedLine(ana));
+  await expect(listed).toHaveAccessibleName(new RegExp(`${escaped(receivedLine(ana))}$`));
   await expect(listed.getByText("New", { exact: true })).toBeVisible();
   // No Google photo on the emulator: the initial of Ana's name sits next to who sent it.
   const listedLine = listed.getByText(receivedLine(ana));
@@ -352,7 +351,10 @@ test("a routine shared with a contact arrives by itself, marked received and new
   await expect(routinesItem(betoPage)).toHaveText("Routines");
   await routinesItem(betoPage).click();
   await expect(
-    routineList(betoPage).getByRole("button", { name: `Open ${iso(routine.name)}`, exact: true }),
+    // Seen now, so its name no longer starts with New.
+    routineList(betoPage).getByRole("button", {
+      name: new RegExp(`^${escaped(iso(routine.name))} `),
+    }),
   ).toBeVisible();
   await expect(routineList(betoPage).getByText("New", { exact: true })).toHaveCount(0);
 
@@ -610,13 +612,18 @@ test("bidi controls in a received routine's name never reorder the recipient's l
   expect(await routineNames(beto.uid)).toEqual([name]);
 
   await openRoutines(betoPage);
-  const [opener, editor, deleter] = await Promise.all(
-    ["Open", "Edit", "Delete"].map(async (verb) => {
+  // The summary is named by what it shows, the name isolated like the other buttons' labels.
+  await expect(
+    routineList(betoPage).getByRole("button", {
+      name: new RegExp(`^New ${escaped(iso("Piernas"))} `, "i"),
+    }),
+  ).toBeVisible();
+  const [editor, deleter] = await Promise.all(
+    ["Edit", "Delete"].map(async (verb) => {
       const button = routineList(betoPage).getByRole("button", { name: new RegExp(`^${verb} `) });
       return button.getAttribute("aria-label");
     }),
   );
-  expect(opener).toBe(`Open ${iso("Piernas")}, new`);
   expect(editor).toBe(`Edit ${iso("Piernas")}`);
   expect(deleter).toBe(`Delete ${iso("Piernas")}`);
 

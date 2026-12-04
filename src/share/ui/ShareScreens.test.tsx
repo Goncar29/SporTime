@@ -38,7 +38,7 @@ describe("Share SporTime's copy button (S9)", () => {
     const copyText = vi.fn(() => Promise.resolve());
     renderIn("en-US", <ShareAppScreen address={ADDRESS} onBack={vi.fn()} copyText={copyText} />);
     expect(screen.getByRole("img", { name: `QR code: ${ADDRESS}` })).toBeInTheDocument();
-    const button = screen.getByRole("button", { name: `Copy address \u2068${ADDRESS}\u2069` });
+    const button = screen.getByRole("button", { name: `${ADDRESS} Copy` });
     expect(button).toHaveTextContent(ADDRESS);
     expect(screen.getByRole("status")).toHaveTextContent("");
 
@@ -64,7 +64,7 @@ describe("Share SporTime's copy button (S9)", () => {
         copyText={() => Promise.reject(new Error("denied"))}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: `Copy address \u2068${ADDRESS}\u2069` }));
+    fireEvent.click(screen.getByRole("button", { name: `${ADDRESS} Copy` }));
     await settle();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Couldn't copy. Select the text to copy it.",
@@ -76,9 +76,7 @@ describe("Share SporTime's copy button (S9)", () => {
   it("speaks Spanish", async () => {
     const copyText = vi.fn(() => Promise.resolve());
     renderIn("es-AR", <ShareAppScreen address={ADDRESS} onBack={vi.fn()} copyText={copyText} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: `Copiar la dirección \u2068${ADDRESS}\u2069` }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: `${ADDRESS} Copiar` }));
     await settle();
     expect(copyText).toHaveBeenCalledWith(ADDRESS);
     expect(screen.getByRole("status")).toHaveTextContent("Copiado");
@@ -93,9 +91,7 @@ describe("Share SporTime's copy button (S9)", () => {
         copyText={() => Promise.reject(new Error("denied"))}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: `Copiar la dirección \u2068${ADDRESS}\u2069` }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: `${ADDRESS} Copiar` }));
     await settle();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "No se pudo copiar. Selecciona el texto para copiarlo.",
@@ -116,7 +112,7 @@ describe("my contact QR's copy button (S9)", () => {
       />,
     );
     expect(screen.getByRole("img", { name: /^QR code: / })).toBeInTheDocument();
-    const button = screen.getByRole("button", { name: `Copy email \u2068${EMAIL}\u2069` });
+    const button = screen.getByRole("button", { name: `${EMAIL} Copy` });
     expect(button).toHaveTextContent(EMAIL);
     fireEvent.click(button);
     await settle();
@@ -135,7 +131,7 @@ describe("my contact QR's copy button (S9)", () => {
         copyText={() => Promise.reject(new Error("denied"))}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: `Copy email \u2068${EMAIL}\u2069` }));
+    fireEvent.click(screen.getByRole("button", { name: `${EMAIL} Copy` }));
     await settle();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Couldn't copy. Select the text to copy it.",
@@ -153,7 +149,7 @@ describe("my contact QR's copy button (S9)", () => {
         copyText={copyText}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: `Copiar el email \u2068${EMAIL}\u2069` }));
+    fireEvent.click(screen.getByRole("button", { name: `${EMAIL} Copiar` }));
     await settle();
     expect(copyText).toHaveBeenCalledWith(EMAIL);
     expect(screen.getByRole("status")).toHaveTextContent("Copiado");
@@ -171,7 +167,7 @@ describe("my contact QR's copy button (S9)", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Let people find me" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Copy/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copy$/ })).not.toBeInTheDocument();
     expect(screen.queryByText(EMAIL)).not.toBeInTheDocument();
   });
 });

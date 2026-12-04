@@ -618,7 +618,7 @@ describe("sharing a routine", () => {
     const { switchTo } = setup({ sharingFor });
     await click("Profile");
     await click("Routines");
-    await click("Open \u2068Legs\u2069");
+    await click(/^\u2068Legs\u2069 /);
     expect(sharingFor).toHaveBeenLastCalledWith(person("alice"));
     await click("Share \u2068Legs\u2069");
     fireEvent.click(screen.getByRole("checkbox", { name: "\u2068Bob\u2069" }));

@@ -78,6 +78,7 @@ import { WorkoutSetup } from "../workouts/ui/WorkoutSetup";
 import { useHoldUpdates } from "../update/ui/UpdateProvider";
 import styles from "./App.module.css";
 import { TabBar, type Tab } from "./TabBar";
+import { useHeadingFocus } from "./useHeadingFocus";
 
 export interface TimerDependencies {
   clock: Clock;
@@ -371,6 +372,8 @@ export function App({
   // A new version of the app reloads the page, which would stop a running workout, or cut a
   // sign-out or a deletion short between its steps.
   useHoldUpdates(active !== null || training !== null || blocked);
+  // A running workout and a training take the whole display, as screens of their own.
+  useHeadingFocus(active ? "workout" : training ? "training" : screen);
   // Received routines are saved by themselves (S7), but not while the account's session is ending:
   // a routine written then could be erased with it or outlive a deleted account. A copy not yet
   // received stays in the inbox until the next start. One that cannot be opened is shown in

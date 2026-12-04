@@ -120,7 +120,7 @@
   cursor: pointer;
 }
 
-/* Its New mark, name and sender line are placed on the card's grid. */
+/* Its New mark, name, stage count and sender line are placed on the card's grid. */
 .text {
   display: contents;
 }

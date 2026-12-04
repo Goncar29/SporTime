@@ -145,6 +145,14 @@ function setup({
 }
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+/**
+ * A routine's summary in the Routines list, named by what it shows (T9 B3): New (when marked),
+ * the name isolated, then the stage count and who sent it.
+ */
+const routineSummary = (name: string, { isNew = false }: { isNew?: boolean } = {}) =>
+  new RegExp(
+    `^${isNew ? "(New|Nueva) " : ""}\u2068${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\u2069 `,
+  );
 /** A refusal as Firestore reports it, with its code. */
 const refusal = (code: string) => Object.assign(new Error(`Firestore refused: ${code}`), { code });
 const clock = () => screen.getByRole("timer").textContent;
@@ -321,6 +329,48 @@ describe("App", () => {
     click("Pause");
     click("Exit");
     expect(screen.getByRole("button", { name: /^Start/ })).toBeInTheDocument();
+  });
+
+  it("pauses and resumes with one button that keeps the focus (T9 B4)", () => {
+    setup();
+    click(/^Tabata/);
+    click(/^Start/);
+    const toggle = screen.getByRole("button", { name: "Pause" });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Resume" })).toBe(toggle);
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Pause" })).toBe(toggle);
+    expect(toggle).toHaveFocus();
+  });
+
+  it("moves focus to the new screen's heading when the user changes screens, not on first load (T9 B4)", () => {
+    setup();
+    const heading = (name: string) => screen.getByRole("heading", { level: 1, name });
+    /** Presses a button with the keyboard focus on it, as Enter or Space would. */
+    const press = (name: string | RegExp) => {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+    };
+    expect(document.body).toHaveFocus();
+
+    click(/^Tabata/);
+    press(/^Start/);
+    expect(heading("Get ready")).toHaveFocus();
+    expect(heading("Get ready")).toHaveAttribute("tabindex", "-1");
+    press("Pause");
+    press("Exit");
+    expect(heading("Sportime")).toHaveFocus();
+
+    // A tab keeps the focus: it is still there.
+    press("Profile");
+    expect(screen.getByRole("button", { name: "Profile" })).toHaveFocus();
+    press("Settings");
+    expect(heading("Settings")).toHaveFocus();
+    press("Back");
+    expect(heading("Profile")).toHaveFocus();
   });
 
   it("AMRAP counts the rounds completed", () => {
@@ -590,9 +640,7 @@ describe("tab navigation", () => {
     expect(tab("Profile")).toHaveAttribute("aria-current", "page");
     const address = `${window.location.origin}/`;
     expect(screen.getByRole("img", { name: `QR code: ${address}` })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: `Copy address \u2068${address}\u2069` }),
-    ).toHaveTextContent(address);
+    expect(screen.getByRole("button", { name: `${address} Copy` })).toHaveTextContent(address);
     click("Back");
     expect(heading("Profile")).toBeInTheDocument();
   });
@@ -1975,7 +2023,7 @@ describe("routines", () => {
       }),
     );
 
-    click("Open \u2068Push\u2069");
+    click(routineSummary("Push"));
     const link = screen.getByRole("link", { name: "View youtube.com (\u2068Bench press\u2069)" });
     expect(link.textContent).toBe("View");
     expect(link).toHaveAttribute("title", "youtube.com");
@@ -2065,7 +2113,7 @@ describe("routines", () => {
     ]);
     setup({ routines });
     openRoutines();
-    click("Open \u2068Old\u2069");
+    click(routineSummary("Old"));
     expect(screen.getByRole("table", { name: "Stage 1" })).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
@@ -2205,7 +2253,7 @@ describe("routines", () => {
     it("opens from the list with the routine's notes and a table per stage", async () => {
       setup({ routines: await routineLibrary([push]) });
       openRoutines();
-      click("Open \u2068Push\u2069");
+      click(routineSummary("Push"));
 
       expect(screen.getByRole("heading", { level: 1, name: "Push" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute(
@@ -2243,7 +2291,7 @@ describe("routines", () => {
     it("says when a routine has no stages", async () => {
       setup({ routines: await routineLibrary([{ name: "Old", createdAt: 1_000 }]) });
       openRoutines();
-      click("Open \u2068Old\u2069");
+      click(routineSummary("Old"));
       expect(screen.getByRole("heading", { level: 1, name: "Old" })).toBeInTheDocument();
       expect(screen.getByText("No stages yet")).toBeInTheDocument();
       expect(screen.queryByRole("table")).not.toBeInTheDocument();
@@ -2253,7 +2301,7 @@ describe("routines", () => {
       const routines = await routineLibrary([push]);
       setup({ routines });
       openRoutines();
-      click("Open \u2068Push\u2069");
+      click(routineSummary("Push"));
       click("Edit \u2068Push\u2069");
       expect(screen.getByRole("heading", { level: 1, name: "Edit routine" })).toBeInTheDocument();
       type("Routine name", "Something else");
@@ -2275,7 +2323,7 @@ describe("routines", () => {
       const id = idOf(routines);
       setup({ routines });
       openRoutines();
-      click("Open \u2068Push\u2069");
+      click(routineSummary("Push"));
       click("Delete \u2068Push\u2069");
       const dialog = screen.getByRole("alertdialog", { name: 'Delete "\u2068Push\u2069"?' });
       fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -2296,7 +2344,7 @@ describe("routines", () => {
       const id = idOf(routines);
       setup({ routines });
       openRoutines();
-      click("Open \u2068Push\u2069");
+      click(routineSummary("Push"));
       await act(() => routines.remove(id));
       expect(screen.getByRole("heading", { level: 1, name: "Routines" })).toBeInTheDocument();
       expect(screen.getByText(/No routines yet/)).toBeInTheDocument();
@@ -2365,7 +2413,7 @@ describe("routines", () => {
       const routines = await routineLibrary([push]);
       setup({ routines });
       openRoutines();
-      click("Open \u2068Push\u2069");
+      click(routineSummary("Push"));
       click("Duplicate \u2068Push\u2069");
       return routines;
     };
@@ -2397,7 +2445,7 @@ describe("routines", () => {
         expect.arrayContaining([expect.stringContaining("Push (copy)")]),
       );
       expect(items()).toHaveLength(2);
-      click("Open \u2068Push\u2069");
+      click(routineSummary("Push"));
       expect(screen.getByText(/Received from/)).toBeInTheDocument();
       expect(screen.getByText("Warm up")).toBeInTheDocument();
     });
@@ -2440,7 +2488,7 @@ describe("duplicating a routine in Spanish (T6, S8)", () => {
     );
     click("Perfil");
     click("Rutinas");
-    click("Ver \u2068Piernas\u2069");
+    click(routineSummary("Piernas"));
     click("Duplicar \u2068Piernas\u2069");
     expect(screen.getByRole("heading", { level: 1, name: "Nueva rutina" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Nombre de la rutina" })).toHaveValue(
@@ -2563,9 +2611,9 @@ describe("my contact QR", () => {
     expect(screen.getByRole("heading", { name: "My contact QR" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("img", { name: `QR code: ${contactLink}` })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Copy email \u2068Ana@Example.com\u2069" }),
-    ).toHaveTextContent("Ana@Example.com");
+    expect(screen.getByRole("button", { name: "Ana@Example.com Copy" })).toHaveTextContent(
+      "Ana@Example.com",
+    );
     click("Back");
     expect(screen.getByRole("heading", { name: "Profile" })).toBeInTheDocument();
   });
@@ -3549,7 +3597,7 @@ describe("sharing a routine (T25, S12, S7)", () => {
   const openLegs = async (name = "Legs") => {
     click("Profile");
     click("Routines");
-    click(`Open \u2068${name}\u2069`);
+    click(routineSummary(name));
     await settle();
   };
   const recipients = () => screen.getByRole("group", { name: "Choose who gets a copy" });
@@ -3566,7 +3614,9 @@ describe("sharing a routine (T25, S12, S7)", () => {
     });
     click("Profile");
     click("Routines");
-    fireEvent.click(screen.getAllByRole("button", { name: /^Open / })[0]!);
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Routines" })).getAllByRole("button")[0]!,
+    );
     await settle();
     fireEvent.click(screen.getByRole("button", { name: /^Share / }));
     await settle();
@@ -3846,7 +3896,7 @@ describe("sharing a routine in Spanish", () => {
     );
     click("Perfil");
     click("Rutinas");
-    click("Ver \u2068Piernas\u2069");
+    click(routineSummary("Piernas"));
     click("Compartir \u2068Piernas\u2069");
     await act(() => Promise.resolve());
     const group = screen.getByRole("group", { name: "Elige quién recibe una copia" });
@@ -3893,9 +3943,9 @@ describe("receiving routines from contacts (T26, S12)", () => {
     click("Routines");
     const list = screen.getByRole("list", { name: "Routines" });
     expect(
-      within(list).getByRole("button", { name: "Open \u2068Piernas\u2069" }),
-    ).toHaveAccessibleDescription(label);
-    click("Open \u2068Piernas\u2069");
+      within(list).getByRole("button", { name: routineSummary("Piernas") }),
+    ).toHaveAccessibleName(expect.stringContaining(label));
+    click(routineSummary("Piernas"));
     expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "A" })).toHaveTextContent("Sentadilla");
   });
@@ -3963,12 +4013,14 @@ describe("new received routines (T27, S7)", () => {
     click("Profile");
     click(/^Routines\b/);
     await settle();
-    const piernas = within(list()).getByRole("button", { name: "Open \u2068Piernas\u2069, new" });
+    const piernas = within(list()).getByRole("button", {
+      name: routineSummary("Piernas", { isNew: true }),
+    });
     expect(piernas).toHaveTextContent("New");
     expect(
-      within(list()).getByRole("button", { name: "Open \u2068Brazos\u2069, new" }),
+      within(list()).getByRole("button", { name: routineSummary("Brazos", { isNew: true }) }),
     ).toHaveTextContent("New");
-    const mine = within(list()).getByRole("button", { name: "Open \u2068Mine\u2069" });
+    const mine = within(list()).getByRole("button", { name: routineSummary("Mine") });
     expect(mine).not.toHaveTextContent("New");
   });
 
@@ -3981,12 +4033,12 @@ describe("new received routines (T27, S7)", () => {
     // Seen now, on this device.
     expect([...seenRoutines.load()].sort()).toEqual(["r1", "r2"]);
 
-    click("Open \u2068Piernas\u2069, new");
+    click(routineSummary("Piernas", { isNew: true }));
     await settle();
     click("Back");
     await settle();
     expect(
-      within(list()).getByRole("button", { name: "Open \u2068Brazos\u2069, new" }),
+      within(list()).getByRole("button", { name: routineSummary("Brazos", { isNew: true }) }),
     ).toBeInTheDocument();
 
     click("Back");
@@ -3995,7 +4047,7 @@ describe("new received routines (T27, S7)", () => {
     click("Routines");
     await settle();
     expect(
-      within(list()).getByRole("button", { name: "Open \u2068Brazos\u2069" }),
+      within(list()).getByRole("button", { name: routineSummary("Brazos") }),
     ).not.toHaveTextContent("New");
   });
 
@@ -4028,7 +4080,7 @@ describe("new received routines (T27, S7)", () => {
     await act(() => routines.receive(received("r3", "Core")));
     await settle();
     expect(
-      within(list()).getByRole("button", { name: "Open \u2068Core\u2069, new" }),
+      within(list()).getByRole("button", { name: routineSummary("Core", { isNew: true }) }),
     ).toBeInTheDocument();
     click("Back");
     expect(routinesMenu()).toHaveTextContent(/^Routines$/);
@@ -4044,7 +4096,7 @@ describe("new received routines (T27, S7)", () => {
     click("Routines");
     await settle();
     expect(
-      within(list()).getByRole("button", { name: "Open \u2068Piernas\u2069" }),
+      within(list()).getByRole("button", { name: routineSummary("Piernas") }),
     ).not.toHaveTextContent("New");
   });
 
@@ -4079,7 +4131,7 @@ describe("new received routines (T27, S7)", () => {
     fireEvent.click(menu);
     await settle();
     expect(
-      screen.getByRole("button", { name: "Ver \u2068Piernas\u2069, nueva" }),
+      screen.getByRole("button", { name: routineSummary("Piernas", { isNew: true }) }),
     ).toHaveTextContent("Nueva");
   });
 });
@@ -4116,7 +4168,7 @@ describe("blocking a sender (T27, S7)", () => {
     setup({ routines, blocked: spied, contacts: createFakeContactStore("me") });
     click("Profile");
     click("Routines");
-    click("Open \u2068Piernas\u2069");
+    click(routineSummary("Piernas"));
     await settle();
     return { routines, blocked: spied };
   };
@@ -4125,7 +4177,7 @@ describe("blocking a sender (T27, S7)", () => {
     await openReceived();
     expect(screen.getByRole("button", { name: blockLabel })).toHaveTextContent(blockLabel);
     click("Back");
-    click("Open \u2068Mine\u2069");
+    click(routineSummary("Mine"));
     expect(screen.queryByRole("button", { name: /^Block/ })).not.toBeInTheDocument();
   });
 
@@ -4165,7 +4217,7 @@ describe("blocking a sender (T27, S7)", () => {
     // The routine stays.
     expect(screen.getByRole("heading", { level: 1, name: "Piernas" })).toBeInTheDocument();
     click("Back");
-    expect(screen.getByRole("button", { name: "Open \u2068Piernas\u2069" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: routineSummary("Piernas") })).toBeInTheDocument();
   });
 
   it("says so when the block is refused", async () => {
@@ -4200,7 +4252,7 @@ describe("blocking a sender (T27, S7)", () => {
     click(blockLabel);
     click("Block");
     click("Back");
-    click("Open \u2068Brazos\u2069");
+    click(routineSummary("Brazos"));
     await act(async () => {
       refuse();
       await Promise.resolve();
@@ -4210,7 +4262,7 @@ describe("blocking a sender (T27, S7)", () => {
     expect(screen.queryByText("We couldn't block that person. Try again.")).not.toBeInTheDocument();
 
     click("Back");
-    click("Open \u2068Piernas\u2069");
+    click(routineSummary("Piernas"));
     expect(screen.getByRole("alert")).toHaveTextContent(
       "We couldn't block that person. Try again.",
     );
@@ -4320,9 +4372,9 @@ describe("blocking a sender (T27, S7)", () => {
     expect(fakeInboxOf("me")).toEqual({});
     click("Profile");
     click("Routines");
-    expect(screen.getByRole("button", { name: "Open \u2068From carol\u2069" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: routineSummary("From carol") })).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Open \u2068From alice\u2069" }),
+      screen.queryByRole("button", { name: routineSummary("From alice") }),
     ).not.toBeInTheDocument();
   });
 
@@ -4353,7 +4405,7 @@ describe("blocking a sender (T27, S7)", () => {
     );
     click("Perfil");
     click("Rutinas");
-    click("Ver \u2068Piernas\u2069");
+    click(routineSummary("Piernas"));
     await settle();
     const label = "Bloquear a \u2068Alice\u2069 (\u2068alice@example.com\u2069)";
     click(label);
@@ -4487,8 +4539,9 @@ describe("long lists show the 20 newest and Show more (T38)", () => {
       .map((button) => button.getAttribute("aria-label")?.replace(/^Edit /, ""));
   const routineNames = () =>
     within(screen.getByRole("list", { name: "Routines" }))
-      .getAllByRole("button", { name: /^Open / })
-      .map((button) => button.getAttribute("aria-label")?.replace(/^Open /, ""));
+      .getAllByRole("button", { name: /^(New )?\u2068/ })
+      // The summary is named by what it shows, starting with the name (T9 B3).
+      .map((button) => button.querySelector("bdi")?.textContent);
   const showMore = () => screen.queryByRole("button", { name: "Show more" });
   const range = (from: number, to: number, prefix: string) =>
     Array.from({ length: to - from + 1 }, (_, index) => `${prefix}${from + index}`);
@@ -4610,7 +4663,7 @@ describe("long lists show the 20 newest and Show more (T38)", () => {
       setup({ routines: createFakeRoutineLibrary("test") });
       openRoutines();
       fireEvent.click(showMore() as HTMLElement);
-      click(`Open ${isolated("R25")}`);
+      click(routineSummary("R25"));
       expect(screen.getByRole("heading", { level: 1, name: "R25" })).toBeInTheDocument();
       click("Back");
       click(`Edit ${isolated("R25")}`);
@@ -4627,7 +4680,7 @@ describe("long lists show the 20 newest and Show more (T38)", () => {
       const routines = createFakeRoutineLibrary("test");
       setup({ routines });
       openRoutines();
-      click(`Open ${isolated("R20")}`);
+      click(routineSummary("R20"));
       // Received meanwhile, say: R20 is now the 21st.
       await act(() => routines.save({ name: "Elsewhere", createdAt: 5, stages: [] }));
       expect(screen.getByRole("heading", { level: 1, name: "R20" })).toBeInTheDocument();
@@ -4638,7 +4691,7 @@ describe("long lists show the 20 newest and Show more (T38)", () => {
       const routines = createFakeRoutineLibrary("test");
       setup({ routines });
       openRoutines();
-      click(`Open ${isolated("R20")}`);
+      click(routineSummary("R20"));
       await act(() => routines.remove("r20"));
       expect(screen.getByRole("heading", { level: 1, name: "Routines" })).toBeInTheDocument();
     });
@@ -4652,10 +4705,10 @@ describe("long lists show the 20 newest and Show more (T38)", () => {
       });
       openRoutines();
       expect(
-        screen.getByRole("button", { name: `Open ${isolated("R2")}, new` }),
+        screen.getByRole("button", { name: routineSummary("R2", { isNew: true }) }),
       ).toBeInTheDocument();
       fireEvent.click(showMore() as HTMLElement);
-      expect(screen.getByRole("button", { name: `Open ${isolated("R23")}` })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: routineSummary("R23") })).toBeInTheDocument();
       click("Back");
       expect(screen.getByRole("button", { name: /^Routines\b/ })).toHaveTextContent(/^Routines$/);
     });
@@ -4704,7 +4757,7 @@ describe("training a routine (T2, T3, S1-S4, S6)", () => {
     const app = setup({ routines, history: log, trainingInProgress });
     click("Profile");
     click("Routines");
-    click("Open \u2068Push\u2069");
+    click(routineSummary("Push"));
     click("Train \u2068Push\u2069");
     return { ...app, log };
   };

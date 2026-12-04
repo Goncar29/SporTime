@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
@@ -34,7 +34,9 @@ interface RoutinesScreenProps {
  * the end while older ones are left, and a way to add one.
  * A routine's name may have been written by a contact who sent it, so it is always isolated:
  * `<bdi>` where it is shown, U+2068/U+2069 in accessible names and the dialog title. A received
- * routine not seen before is marked New, which its accessible name says too.
+ * routine not seen before is marked New. Its summary is named by what it shows, in the order read
+ * (New, the name, the stage count, who sent it), so saying what is seen finds it (T9 B3); the
+ * name is shown isolated, so that name stays sealed too.
  */
 export function RoutinesScreen({
   routines,
@@ -53,7 +55,6 @@ export function RoutinesScreen({
   const { t } = useI18n();
   const [pending, setPending] = useState<Routine | null>(null);
   const [blocking, setBlocking] = useState<Sender | null>(null);
-  const senderIds = useId();
   /** A sender's own name (null when it shows nothing) and verified email, isolated: they wrote it. */
   const wordsFor = (sender: Sender) => {
     const name = senderName(sender);
@@ -126,32 +127,26 @@ export function RoutinesScreen({
               <button
                 type="button"
                 className={styles.summary}
-                aria-label={
-                  newIds?.has(routine.id)
-                    ? t.openNewRoutine(isolate(routine.name))
-                    : t.openRoutine(isolate(routine.name))
-                }
-                aria-describedby={routine.receivedFrom ? `${senderIds}-${routine.id}` : undefined}
                 onClick={() => {
                   onOpen(routine);
                 }}
               >
+                {/* Spaced, so the parts read apart in the name; the card's grid places them. */}
                 <span className={styles.text}>
                   {newIds?.has(routine.id) && (
-                    <span className={styles.new} aria-hidden="true">
-                      {t.newRoutineMark}
-                    </span>
+                    <>
+                      <span className={styles.new}>{t.newRoutineMark}</span>{" "}
+                    </>
                   )}
-                  <bdi className={styles.name}>{routine.name}</bdi>
+                  <bdi className={styles.name}>{isolate(routine.name)}</bdi>{" "}
+                  <span className={styles.detail}>{t.stageCount(routine.stages.length)}</span>
                   {routine.receivedFrom && (
-                    <ReceivedFrom
-                      id={`${senderIds}-${routine.id}`}
-                      className={styles.sender}
-                      sender={routine.receivedFrom}
-                    />
+                    <>
+                      {" "}
+                      <ReceivedFrom className={styles.sender} sender={routine.receivedFrom} />
+                    </>
                   )}
                 </span>
-                <span className={styles.detail}>{t.stageCount(routine.stages.length)}</span>
               </button>
               <button
                 type="button"

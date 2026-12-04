@@ -33,7 +33,7 @@ describe("I18nProvider", () => {
 
   it("switching changes the text, the document language and what is stored", () => {
     const store = setup(null, ["en"]);
-    fireEvent.click(screen.getByRole("button", { name: "Español" }));
+    fireEvent.click(screen.getByRole("button", { name: "ES, Español" }));
     expect(screen.getByText("Iniciar")).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("es");
     expect(store.set).toHaveBeenCalledWith("es");
@@ -41,11 +41,26 @@ describe("I18nProvider", () => {
 
   it("shows which language is active, each named in its own language", () => {
     setup(null, ["en"]);
-    expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Español" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "EN, English" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "ES, Español" })).toHaveAttribute(
       "aria-pressed",
       "false",
     );
+  });
+
+  it("names each language button starting with what it shows, so it can be said aloud (T9 B2)", () => {
+    setup(null, ["en"]);
+    for (const [shown, name, lang] of [
+      ["EN", "EN, English", "en"],
+      ["ES", "ES, Español", "es"],
+    ] as const) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveTextContent(new RegExp(`^${shown}$`));
+      expect(button).toHaveAttribute("lang", lang);
+    }
   });
 
   it("does not store a language until the user chooses one", () => {

@@ -3,6 +3,14 @@
   padding-bottom: var(--tabbar-height);
 }
 
+/*
+ * The page scrolls, under the fixed tab bar: what gets the focus is scrolled clear above the bar,
+ * not under it (T9 B1, WCAG 2.4.11). Only while the bar is shown, so a running workout is as is.
+ */
+:global(html):has(.withTabs) {
+  scroll-padding-bottom: var(--tabbar-height);
+}
+
 /* Lets a running workout be blocked without changing its layout. */
 .timer {
   display: contents;

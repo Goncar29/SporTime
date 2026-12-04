@@ -147,10 +147,7 @@ export interface Messages {
   /** Shown instead of the contact QR while people cannot find the account by email. */
   shareContactNeedsListing: string;
   shareContactLetFind: string;
-  /** The copy buttons under the QR codes, with the text they copy, isolated (S9). */
-  copyAddress: (address: string) => string;
-  copyEmail: (email: string) => string;
-  /** Shown on those buttons, next to the text they copy. */
+  /** Shown on the copy buttons under the QR codes, after the text they copy (S9). */
   copy: string;
   copied: string;
   /** When the browser refuses to copy: no clipboard, permission refused or an insecure page. */
@@ -187,8 +184,6 @@ export interface Messages {
   stageCount(total: number): string;
   editRoutine(name: string): string;
   deleteRoutine(name: string): string;
-  /** The read-only view of a routine, a table per stage. */
-  openRoutine(name: string): string;
   /**
    * Marks a routine received from a contact (S12). `name` and `email` arrive isolated; `name` is
    * null when the sender has none, and then only the email is said.
@@ -301,8 +296,6 @@ export interface Messages {
   shareDone: string;
   /** The mark on a received routine not seen before in the list (T27, S7). */
   newRoutineMark: string;
-  /** The accessible name of a new routine in the list; `name` arrives isolated. */
-  openNewRoutine(name: string): string;
   /** The Profile menu item with how many received routines are new, such as "Routines · 2 new". */
   routinesMenuItem(newCount: number): string;
   /** Its accessible name, starting with `routines`, with the count in words. */

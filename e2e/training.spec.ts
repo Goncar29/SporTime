@@ -34,7 +34,7 @@ async function trainPush(page: Page) {
   await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
   await openTab(page, "Profile");
   await page.getByRole("button", { name: "Routines", exact: true }).click();
-  await page.getByRole("button", { name: "Open \u2068Push\u2069" }).click();
+  await page.getByRole("button", { name: /^\u2068Push\u2069 / }).click();
   await page.getByRole("button", { name: "Train \u2068Push\u2069" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Bench press" })).toBeVisible();
 }

@@ -40,7 +40,6 @@ it("Spanish names routines and their stages", () => {
 });
 
 it("Spanish names the routine view and its table columns", () => {
-  expect(MESSAGES.es.openRoutine("Push")).toBe("Ver Push");
   expect(MESSAGES.es.noStagesYet).toBe("Sin etapas");
   expect(MESSAGES.es.exerciseColumn).toBe("Ejercicio");
   expect(MESSAGES.es.reps).toBe("Repeticiones");
@@ -250,8 +249,6 @@ it("names the button that shows more of a long list (T38)", () => {
 it("names new received routines on the list and the Profile menu (T27, S7)", () => {
   expect(MESSAGES.en.newRoutineMark).toBe("New");
   expect(MESSAGES.es.newRoutineMark).toBe("Nueva");
-  expect(MESSAGES.en.openNewRoutine("Push")).toBe("Open Push, new");
-  expect(MESSAGES.es.openNewRoutine("Push")).toBe("Ver Push, nueva");
   expect(MESSAGES.en.routinesMenuItem(2)).toBe("Routines · 2 new");
   expect(MESSAGES.en.routinesMenuItem(1)).toBe("Routines · 1 new");
   expect(MESSAGES.es.routinesMenuItem(2)).toBe("Rutinas · 2 nuevas");
@@ -397,12 +394,6 @@ describe("post-review fixes (T29)", () => {
 });
 
 it("names the copy buttons under the QR codes and what copying did (S9)", () => {
-  expect(MESSAGES.en.copyAddress("https://x.example/")).toBe("Copy address https://x.example/");
-  expect(MESSAGES.es.copyAddress("https://x.example/")).toBe(
-    "Copiar la dirección https://x.example/",
-  );
-  expect(MESSAGES.en.copyEmail("a@b.c")).toBe("Copy email a@b.c");
-  expect(MESSAGES.es.copyEmail("a@b.c")).toBe("Copiar el email a@b.c");
   expect(MESSAGES.en.copy).toBe("Copy");
   expect(MESSAGES.es.copy).toBe("Copiar");
   expect(MESSAGES.en.copied).toBe("Copied");
