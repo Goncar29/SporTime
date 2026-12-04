@@ -420,3 +420,21 @@ it("names duplicating a routine and its copy (T6, S8)", () => {
   expect(MESSAGES.es.duplicateRoutine("Piernas")).toBe("Duplicar Piernas");
   expect(MESSAGES.es.copySuffix).toBe("(copia)");
 });
+
+describe("training fixes and the training kept on the device (T10, T11, S12, S13)", () => {
+  it("says them in Spanish too", () => {
+    expect(MESSAGES.es.setLimitReached(20)).toBe("20 series es lo máximo por ejercicio.");
+    expect(MESSAGES.en.setLimitReached(20)).toBe("20 sets is the most per exercise.");
+    expect(MESSAGES.es.exerciseShown(2, 5, "Remo")).toBe("Ejercicio 2 de 5: Remo");
+    expect(MESSAGES.es.finishTrainingQuestion).toBe("¿Terminar este entrenamiento?");
+    expect(MESSAGES.es.logAndFinish).toBe("Anotarla y terminar");
+    expect(MESSAGES.es.finishWithoutIt).toBe("Terminar sin ella");
+    expect(MESSAGES.es.resumeTrainingOffer("Push")).toBe("¿Retomar tu entrenamiento de Push?");
+  });
+
+  it("names the training in progress among what this device keeps", () => {
+    const device = (language: "en" | "es") => MESSAGES[language].privacySections[2]!.body;
+    expect(device("en")).toMatch(/the training in progress/);
+    expect(device("es")).toMatch(/el entrenamiento en curso/);
+  });
+});

@@ -190,5 +190,42 @@ describe("HistoryScreen", () => {
       expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
     });
+
+    it("charts an exercise whose weight was logged only the second time in a session (JD-A-005)", () => {
+      renderIn("en", [
+        {
+          id: "r",
+          routine: "Día A",
+          exercises: [
+            { name: "Press banca", sets: [{ reps: 15 }] },
+            { name: "Press banca", sets: [{ reps: 8, weight: 70, weightUnit: "kg" }] },
+          ],
+          finishedAt: day(8),
+          activeMs: 1000,
+        },
+      ]);
+      expect(chart()).toHaveAccessibleName("\u2068Press banca\u2069: 70 kg in 1 session");
+      expect(screen.getByText("Last: 70 kg")).toBeInTheDocument();
+      expect(document.body.innerHTML).not.toMatch(/NaN|Infinity/);
+    });
+  });
+
+  describe("a finished session that could not be saved (T10, JD-A-002)", () => {
+    it("says so where the user lands", () => {
+      const store = { get: () => "en", set: () => undefined };
+      render(
+        <I18nProvider store={store} browserLanguages={["en"]}>
+          <HistoryScreen log={logOf(entries)} now={() => NOW} saveFailure="unknown" />
+        </I18nProvider>,
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "We couldn't save your last session to your account.",
+      );
+    });
+
+    it("shows no alert without a failure", () => {
+      renderIn("en");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 });

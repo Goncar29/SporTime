@@ -9,7 +9,15 @@ export type Announcement =
   | { kind: "count"; seconds: number }
   | { kind: "tenSecondsLeft" }
   | { kind: "halfway" }
-  | { kind: "finish" };
+  | { kind: "finish" }
+  /** A rest after a set is over (routine training, S3): back to work, not the end of a workout. */
+  | { kind: "restOver" };
+
+/**
+ * How a timeline ends: a workout with its finish, or a rest after a set (S3) with the work cue
+ * and "Rest over", which also leaves out Halfway, since nothing is half done in a rest.
+ */
+export type Ending = "finish" | "restOver";
 
 export interface CueEvent {
   /** Decides the vibration, and the tone when `tone` is true. */
@@ -51,6 +59,16 @@ export const finishEvent = (sound: SoundSettings): CueEvent => ({
   announcement: sound.voice && sound.intervalName ? { kind: "finish" } : null,
 });
 
+const restOverEvent = (sound: SoundSettings): CueEvent => ({
+  cue: "work",
+  tone: sound.intervalSound,
+  announcement: sound.voice && sound.intervalName ? { kind: "restOver" } : null,
+});
+
+/** The event at the end of a timeline that ends the way `ending` says. */
+export const endEvent = (ending: Ending, sound: SoundSettings): CueEvent =>
+  ending === "restOver" ? restOverEvent(sound) : finishEvent(sound);
+
 /**
  * Returns the most recent enabled event in `(fromMs, toMs]`. Comparing positions
  * means cues survive throttled timers, and only the latest one plays after a
@@ -62,6 +80,7 @@ export function latestEvent(
   fromMs: number,
   toMs: number,
   sound: SoundSettings,
+  ending: Ending = "finish",
 ): CueEvent | null {
   let latest: { at: number; event: CueEvent } | null = null;
 
@@ -88,10 +107,11 @@ export function latestEvent(
     if (sound.tenSecondsLeft && endMs - TEN_SECONDS_MS > phase.startMs) {
       consider(endMs - TEN_SECONDS_MS, spoken({ kind: "tenSecondsLeft" }));
     }
-    if (sound.halfway) consider(phase.startMs + phase.durationMs / 2, spoken({ kind: "halfway" }));
+    if (sound.halfway && ending === "finish")
+      consider(phase.startMs + phase.durationMs / 2, spoken({ kind: "halfway" }));
   }
 
-  if (timeline.totalMs !== null) consider(timeline.totalMs, finishEvent(sound));
+  if (timeline.totalMs !== null) consider(timeline.totalMs, endEvent(ending, sound));
 
   return (latest as { at: number; event: CueEvent } | null)?.event ?? null;
 }

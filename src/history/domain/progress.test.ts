@@ -101,3 +101,61 @@ describe("weeklyStreak (S5, S6)", () => {
     expect(weeklyStreak([], day(11, 3))).toBe(0);
   });
 });
+
+describe("an exercise done more than once in a session (T10, JD-A-005)", () => {
+  // Bench press twice: first without a weight (a warm-up), then with one.
+  const repeated: HistoryEntry[] = [
+    {
+      id: "r2",
+      routine: "Día B",
+      exercises: [
+        { name: "Press banca", sets: [{ reps: 15 }] },
+        { name: "Remo", sets: [{ reps: 12, weight: 40, weightUnit: "kg" }] },
+        {
+          name: "press banca",
+          sets: [
+            { reps: 8, weight: 70, weightUnit: "kg" },
+            { reps: 6, weight: 75, weightUnit: "kg" },
+          ],
+        },
+      ],
+      finishedAt: day(11, 3),
+      activeMs: 1,
+    },
+    {
+      id: "r1",
+      routine: "Día B",
+      exercises: [
+        { name: "Press banca", sets: [{ reps: 8, weight: 80, weightUnit: "kg" }] },
+        { name: "Press banca", sets: [{ reps: 12, weight: 60, weightUnit: "kg" }] },
+      ],
+      finishedAt: day(10, 26),
+      activeMs: 1,
+    },
+  ];
+
+  it("charts the heaviest set across every time it was done in a session", () => {
+    expect(weightProgress(repeated, "Press banca")).toEqual({
+      unit: "kg",
+      points: [
+        { finishedAt: day(10, 26), weight: 80 },
+        { finishedAt: day(11, 3), weight: 75 },
+      ],
+    });
+  });
+
+  it("gives last time's sets of every time it was done, in the order they were done", () => {
+    expect(lastSets(repeated, "Press banca")).toEqual([
+      { reps: 15 },
+      { reps: 8, weight: 70, weightUnit: "kg" },
+      { reps: 6, weight: 75, weightUnit: "kg" },
+    ]);
+  });
+
+  it("lists only exercises that have a point to chart", () => {
+    const names = trainedExercises(repeated);
+    expect(names).toEqual(["Remo", "press banca"]);
+    for (const name of names)
+      expect(weightProgress(repeated, name).points.length).toBeGreaterThan(0);
+  });
+});

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { buildTimeline } from "../../workouts/domain/timeline";
+import { buildTimeline, type Timeline } from "../../workouts/domain/timeline";
 import { defaultConfig } from "../../workouts/domain/workout";
 import { DEFAULT_SOUND_SETTINGS, type SoundSettings } from "../domain/soundSettings";
 import { createTimerController } from "./timerController";
@@ -216,5 +216,78 @@ describe("timerController", () => {
     expect(quiet.cues.play).not.toHaveBeenCalled();
     expect(quiet.cues.vibrate).toHaveBeenLastCalledWith("finish");
     expect(quiet.voice.say).toHaveBeenLastCalledWith({ kind: "finish" });
+  });
+});
+
+describe("a rest after a set (routine training, T10, S3)", () => {
+  const restOf90: Timeline = {
+    phases: [
+      {
+        kind: "rest",
+        startMs: 0,
+        durationMs: 90_000,
+        display: "countdown",
+        round: 1,
+        totalRounds: 1,
+        set: 1,
+        totalSets: 1,
+      },
+    ],
+    totalMs: 90_000,
+  };
+
+  function setupRest(sound: SoundSettings) {
+    let now = 1_000;
+    const cues = { unlock: vi.fn(), play: vi.fn(), vibrate: vi.fn() };
+    const voice = { unlock: vi.fn(), canSpeak: vi.fn(() => true), say: vi.fn() };
+    const screenAwake = { acquire: vi.fn(), release: vi.fn() };
+    const controller = createTimerController({
+      timeline: restOf90,
+      clock: { now: () => now },
+      cues,
+      voice,
+      sound,
+      screenAwake,
+      ending: "restOver",
+    });
+    return {
+      controller,
+      cues,
+      voice,
+      advanceTo(ms: number) {
+        now = 1_000 + ms;
+        controller.tick();
+      },
+    };
+  }
+
+  it("ends with the work cue and Rest over, never the workout's finish or Halfway", () => {
+    const on = setupRest({ ...DEFAULT_SOUND_SETTINGS, voice: true });
+    on.controller.start();
+    expect(on.voice.say.mock.calls).toEqual([[{ kind: "phase", phase: "rest" }]]);
+    on.advanceTo(45_000);
+    on.advanceTo(87_000);
+    on.advanceTo(88_000);
+    on.advanceTo(89_000);
+    on.advanceTo(90_000);
+    expect(on.controller.getView().status).toBe("finished");
+    expect(on.voice.say.mock.calls.slice(1)).toEqual([
+      [{ kind: "count", seconds: 3 }],
+      [{ kind: "count", seconds: 2 }],
+      [{ kind: "count", seconds: 1 }],
+      [{ kind: "restOver" }],
+    ]);
+    expect(on.cues.play).toHaveBeenLastCalledWith("work");
+    expect(on.cues.play).not.toHaveBeenCalledWith("finish");
+    expect(on.cues.vibrate).not.toHaveBeenCalledWith("finish");
+  });
+
+  it("ends with the work tone after a long gap too, with the voice off", () => {
+    const off = setupRest(DEFAULT_SOUND_SETTINGS);
+    off.controller.start();
+    off.advanceTo(120_000);
+    expect(off.controller.getView().status).toBe("finished");
+    expect(off.cues.play).toHaveBeenLastCalledWith("work");
+    expect(off.cues.play).not.toHaveBeenCalledWith("finish");
   });
 });

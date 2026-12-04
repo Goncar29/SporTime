@@ -353,4 +353,22 @@ export interface Messages {
   discard: string;
   /** The reps of a set done are one whole number, not a range. */
   invalidSetReps: string;
+  /** Why Set done is off once an exercise has the most sets kept (T10, S12). */
+  setLimitReached(max: number): string;
+  /**
+   * Said when the exercise being trained changes (T10, S12), like "Exercise 2 of 5: Row"; `name`
+   * arrives isolated, or as "Exercise 2" when it has none.
+   */
+  exerciseShown(current: number, total: number, name: string): string;
+  /** Asked before finishing a training (T10, S12). */
+  finishTrainingQuestion: string;
+  finishTrainingNote: string;
+  /** Said instead when no set was logged. */
+  finishNothingSaved: string;
+  /** Said instead when a set was typed but not logged; `set` already written like "10 × 60 kg". */
+  finishUnloggedSet(set: string): string;
+  logAndFinish: string;
+  finishWithoutIt: string;
+  /** Offered when the app starts with a training kept on the device (T11, S13); `name` isolated. */
+  resumeTrainingOffer(name: string): string;
 }

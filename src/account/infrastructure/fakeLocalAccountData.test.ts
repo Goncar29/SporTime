@@ -5,6 +5,7 @@ const kept = {
   "sportime.language": "es",
   "sportime.seenRoutines.other": '["c9"]',
   "sportime.outbox.blocked.other": '[{"id":"x","draft":{}}]',
+  "sportime.training.other": '{"routine":"Push"}',
 };
 
 beforeEach(() => {
@@ -26,6 +27,18 @@ it("erases on sign-out what the production sign-out erases: seen marks and held 
   expect(localStorage.getItem("sportime.seenRoutines.me")).toBeNull();
   expect(localStorage.getItem("sportime.outbox.blocked.me")).toBeNull();
   // Other accounts and the device's own settings stay.
+  expect(Object.fromEntries(Object.entries(localStorage))).toEqual(kept);
+});
+
+it("erases the training in progress kept on the device (T11, S13)", async () => {
+  localStorage.setItem("sportime.training.me", '{"routine":"Push"}');
+  Object.entries(kept).forEach(([key, value]) => {
+    localStorage.setItem(key, value);
+  });
+
+  await createFakeLocalAccountData("me").erase();
+
+  expect(localStorage.getItem("sportime.training.me")).toBeNull();
   expect(Object.fromEntries(Object.entries(localStorage))).toEqual(kept);
 });
 

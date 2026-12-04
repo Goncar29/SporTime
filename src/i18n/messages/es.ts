@@ -210,7 +210,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma y tus ajustes de sonido se quedan aquí.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma y tus ajustes de sonido se quedan aquí.",
     },
     {
       heading: "Lo que no hacemos",
@@ -414,4 +414,13 @@ export const es: Messages = {
   discardTrainingNote: "Las series que anotaste no se guardarán.",
   discard: "Descartar",
   invalidSetReps: "Escribe un número entero de 1 a 999.",
+  setLimitReached: (max) => `${max} series es lo máximo por ejercicio.`,
+  exerciseShown: (current, total, name) => `Ejercicio ${current} de ${total}: ${name}`,
+  finishTrainingQuestion: "¿Terminar este entrenamiento?",
+  finishTrainingNote: "Las series que anotaste se guardarán en el Historial.",
+  finishNothingSaved: "No anotaste ninguna serie, así que no se guardará nada.",
+  finishUnloggedSet: (set) => `Escribiste una serie que no anotaste: ${set}.`,
+  logAndFinish: "Anotarla y terminar",
+  finishWithoutIt: "Terminar sin ella",
+  resumeTrainingOffer: (name) => `¿Retomar tu entrenamiento de ${name}?`,
 };

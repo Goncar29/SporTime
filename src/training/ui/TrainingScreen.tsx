@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { HistoryEntry } from "../../history/domain/historyEntry";
 import { lastSets } from "../../history/domain/progress";
-import type { LoggedSet, RoutineSessionDraft } from "../../history/domain/routineSession";
+import {
+  SESSION_LIMITS,
+  type LoggedSet,
+  type RoutineSessionDraft,
+} from "../../history/domain/routineSession";
+import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import {
   ROUTINE_LIMITS,
@@ -9,7 +14,6 @@ import {
   formatReps,
   formatRest,
   parseWeightInput,
-  type Routine,
   type WeightUnit,
 } from "../../routines/domain/routine";
 import type { SubscribeToList } from "../../shared/application/liveList";
@@ -18,18 +22,15 @@ import { useLiveList } from "../../shared/ui/useLiveList";
 import type { TimerController } from "../../timer/application/timerController";
 import { formatClock } from "../../timer/domain/format";
 import { useTimerView } from "../../timer/ui/useTimerView";
-import {
-  finishTraining,
-  logSet,
-  moveTo,
-  removeLastSet,
-  startTraining,
-  type Training,
-} from "../domain/training";
+import { finishTraining, logSet, moveTo, removeLastSet, type Training } from "../domain/training";
+import { FinishDialog } from "./FinishDialog";
 import styles from "./TrainingScreen.module.css";
 
 interface TrainingScreenProps {
-  routine: Routine;
+  /** The training as it starts: just begun, or resumed where it was left (T11, S13). */
+  training: Training;
+  /** Told of every change to the training, to keep it on the device (T11, S13). */
+  onChange?: (training: Training) => void;
   /** The clock the training's start and end are read from. */
   now: () => number;
   /** The history already kept, for what was done last time on each exercise (T3, S4). */
@@ -67,7 +68,8 @@ function parseSetReps(text: string): number | null | undefined {
  * by itself and can be skipped (S3), and what was done last time is shown (S4).
  */
 export function TrainingScreen({
-  routine,
+  training: initial,
+  onChange,
   now,
   history,
   startRest,
@@ -76,10 +78,21 @@ export function TrainingScreen({
 }: TrainingScreenProps) {
   const { t, language } = useI18n();
   const id = useId();
-  const [training, setTraining] = useState<Training>(() => startTraining(routine, now()));
+  const [training, setTraining] = useState<Training>(initial);
   // What the user typed since the inputs were last filled in; null shows the suggested values.
   const [typed, setTyped] = useState<Inputs | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const [confirmingFinish, setConfirmingFinish] = useState(false);
+  /** Said once in a polite live region when the exercise shown changes (JD-A-008). */
+  const [shownNote, setShownNote] = useState("");
+  // A button that turns off as it is used would leave focus nowhere: it goes to the exercise.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useRef(false);
+  useEffect(() => {
+    if (!focusHeading.current) return;
+    focusHeading.current = false;
+    headingRef.current?.focus();
+  });
   const [rest, setRest] = useState<TimerController | null>(null);
   /** Said once in a live region: the rest started, or it ended by itself. */
   const [restNote, setRestNote] = useState<"resting" | "over" | null>(null);
@@ -99,6 +112,8 @@ export function TrainingScreen({
   const doneHere = training.sets[training.current] ?? [];
   const last = current && lastSets(entries ?? [], current.exercise.name);
   const anyDone = training.sets.some((sets) => sets.length > 0);
+  // The most sets an exercise keeps (JD-A-007): Set done turns off, and says why.
+  const atLimit = doneHere.length >= SESSION_LIMITS.setsPerExercise;
 
   const stopRest = useCallback(() => {
     restRef.current?.dispose();
@@ -142,20 +157,58 @@ export function TrainingScreen({
   const weight = parseWeightInput(inputs.weight);
   const invalid = reps === null || weight === null;
 
-  /** Applies a change to the training; the inputs then show the values it suggests. */
-  const update = (next: Training) => {
-    setTraining(next);
-    setTyped(null);
-  };
-
-  const handleSetDone = () => {
-    if (!current || reps === null || weight === null) return;
+  /** The set the inputs hold, or null when it cannot be logged. */
+  const typedSet = (): LoggedSet | null => {
+    if (!current || reps === null || weight === null || atLimit) return null;
     const set: LoggedSet = {};
     if (reps !== undefined) set.reps = reps;
     if (weight !== undefined) {
       set.weight = weight;
       set.weightUnit = inputs.unit;
     }
+    return set;
+  };
+  /** A set typed but not logged, offered on finishing (JD-B-006); suggested values do not count. */
+  const unlogged = (() => {
+    if (typed === null) return null;
+    const set = typedSet();
+    return set && (set.reps !== undefined || set.weight !== undefined) ? set : null;
+  })();
+
+  /** Applies a change to the training; the inputs then show the values it suggests. */
+  const update = (next: Training) => {
+    setTraining(next);
+    setTyped(null);
+    onChange?.(next);
+  };
+
+  /** Shows another exercise, saying which, and keeps focus off a button that turned off. */
+  const moveBy = (step: -1 | 1) => {
+    const next = moveTo(training, training.current + step);
+    update(next);
+    const shown = next.exercises[next.current];
+    if (shown) {
+      const name = shown.exercise.name;
+      setShownNote(
+        t.exerciseShown(
+          next.current + 1,
+          next.exercises.length,
+          name === undefined ? t.exerciseNumber(shown.position) : isolate(name),
+        ),
+      );
+    }
+    const edge = step < 0 ? 0 : next.exercises.length - 1;
+    if (next.current === edge) focusHeading.current = true;
+  };
+
+  const finish = (last: Training) => {
+    setConfirmingFinish(false);
+    onFinish(finishTraining(last, now()));
+  };
+
+  const handleSetDone = () => {
+    const set = typedSet();
+    if (!current || set === null) return;
     update(logSet(training, set));
     const seconds = current.exercise.restSeconds ?? 0;
     if (seconds > 0) {
@@ -213,7 +266,7 @@ export function TrainingScreen({
             <bdi>{stage}</bdi>
           </p>
         )}
-        <h2 className={styles.name}>
+        <h2 ref={headingRef} tabIndex={-1} className={styles.name}>
           {exercise.name === undefined ? t.exerciseNumber(position) : <bdi>{exercise.name}</bdi>}
         </h2>
         <dl className={styles.target}>
@@ -246,6 +299,9 @@ export function TrainingScreen({
         )}
       </section>
 
+      <p className={styles.visuallyHidden} aria-live="polite">
+        {shownNote}
+      </p>
       <p className={styles.visuallyHidden} role="status">
         {restNote === "resting" ? t.resting : restNote === "over" ? t.restOver : ""}
       </p>
@@ -339,9 +395,20 @@ export function TrainingScreen({
         </div>
       </div>
 
-      <button type="button" className={styles.primary} disabled={invalid} onClick={handleSetDone}>
+      <button
+        type="button"
+        className={styles.primary}
+        disabled={invalid || atLimit}
+        aria-describedby={atLimit ? `${id}-limit` : undefined}
+        onClick={handleSetDone}
+      >
         {t.setDone}
       </button>
+      {atLimit && (
+        <p id={`${id}-limit`} className={styles.muted}>
+          {t.setLimitReached(SESSION_LIMITS.setsPerExercise)}
+        </p>
+      )}
 
       <div className={styles.row}>
         <button
@@ -349,7 +416,9 @@ export function TrainingScreen({
           className={styles.secondary}
           disabled={doneHere.length === 0}
           onClick={() => {
-            update(removeLastSet(training));
+            const next = removeLastSet(training);
+            update(next);
+            if ((next.sets[next.current] ?? []).length === 0) focusHeading.current = true;
           }}
         >
           {t.undoLastSet}
@@ -361,7 +430,7 @@ export function TrainingScreen({
           className={styles.secondary}
           disabled={training.current === 0}
           onClick={() => {
-            update(moveTo(training, training.current - 1));
+            moveBy(-1);
           }}
         >
           {t.previousExercise}
@@ -371,7 +440,7 @@ export function TrainingScreen({
           className={styles.secondary}
           disabled={training.current === training.exercises.length - 1}
           onClick={() => {
-            update(moveTo(training, training.current + 1));
+            moveBy(1);
           }}
         >
           {t.nextExercise}
@@ -381,11 +450,39 @@ export function TrainingScreen({
         type="button"
         className={styles.finish}
         onClick={() => {
-          onFinish(finishTraining(training, now()));
+          setConfirmingFinish(true);
         }}
       >
         {t.finishTraining}
       </button>
+
+      {confirmingFinish &&
+        (unlogged ? (
+          <FinishDialog
+            set={formatSet(unlogged)}
+            onLogAndFinish={() => {
+              finish(logSet(training, unlogged));
+            }}
+            onFinishWithout={() => {
+              finish(training);
+            }}
+            onCancel={() => {
+              setConfirmingFinish(false);
+            }}
+          />
+        ) : (
+          <ConfirmDialog
+            title={t.finishTrainingQuestion}
+            message={anyDone ? t.finishTrainingNote : t.finishNothingSaved}
+            confirmLabel={t.finishTraining}
+            onConfirm={() => {
+              finish(training);
+            }}
+            onCancel={() => {
+              setConfirmingFinish(false);
+            }}
+          />
+        ))}
 
       {confirmingDiscard && (
         <ConfirmDialog

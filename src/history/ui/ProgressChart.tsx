@@ -30,8 +30,11 @@ export function ProgressChart({ entries }: ProgressChartProps) {
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1, useGrouping: false });
   const weight = (value: number) => `${number.format(value)} ${unit}`;
   const weights = points.map((point) => point.weight);
-  const min = Math.min(...weights);
-  const max = Math.max(...weights);
+  // Without points (never expected: every listed exercise has one), nothing is charted rather
+  // than a chart of NaN and -Infinity (JD-A-005).
+  const charted = weights.length > 0;
+  const min = charted ? Math.min(...weights) : 0;
+  const max = charted ? Math.max(...weights) : 0;
   const first = weights[0] ?? 0;
   const last = weights.at(-1) ?? 0;
 
@@ -67,50 +70,52 @@ export function ProgressChart({ entries }: ProgressChartProps) {
           ))}
         </select>
       </div>
-      <svg
-        className={styles.chart}
-        role="img"
-        aria-label={t.progressSummary(isolate(name), weight(first), weight(last), points.length)}
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      >
-        <line className={styles.axis} x1={LEFT - 8} y1={TOP} x2={LEFT - 8} y2={HEIGHT - BOTTOM} />
-        <text
-          className={styles.tick}
-          x={LEFT - 14}
-          y={y(max)}
-          textAnchor="end"
-          dominantBaseline="middle"
+      {charted && (
+        <svg
+          className={styles.chart}
+          role="img"
+          aria-label={t.progressSummary(isolate(name), weight(first), weight(last), points.length)}
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         >
-          {weight(max)}
-        </text>
-        {max !== min && (
+          <line className={styles.axis} x1={LEFT - 8} y1={TOP} x2={LEFT - 8} y2={HEIGHT - BOTTOM} />
           <text
             className={styles.tick}
             x={LEFT - 14}
-            y={y(min)}
+            y={y(max)}
             textAnchor="end"
             dominantBaseline="middle"
           >
-            {weight(min)}
+            {weight(max)}
           </text>
-        )}
-        {dots.length > 1 && (
-          <polyline
-            className={styles.line}
-            points={dots.map(({ cx, cy }) => `${cx},${cy}`).join(" ")}
-          />
-        )}
-        {dots.map(({ cx, cy }, index) => (
-          <circle
-            key={`${points[index]!.finishedAt}-${index}`}
-            className={styles.dot}
-            cx={cx}
-            cy={cy}
-            r={5}
-          />
-        ))}
-      </svg>
-      <p className={styles.last}>{t.lastWeight(weight(last))}</p>
+          {max !== min && (
+            <text
+              className={styles.tick}
+              x={LEFT - 14}
+              y={y(min)}
+              textAnchor="end"
+              dominantBaseline="middle"
+            >
+              {weight(min)}
+            </text>
+          )}
+          {dots.length > 1 && (
+            <polyline
+              className={styles.line}
+              points={dots.map(({ cx, cy }) => `${cx},${cy}`).join(" ")}
+            />
+          )}
+          {dots.map(({ cx, cy }, index) => (
+            <circle
+              key={`${points[index]!.finishedAt}-${index}`}
+              className={styles.dot}
+              cx={cx}
+              cy={cy}
+              r={5}
+            />
+          ))}
+        </svg>
+      )}
+      {charted && <p className={styles.last}>{t.lastWeight(weight(last))}</p>}
     </section>
   );
 }

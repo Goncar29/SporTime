@@ -14,5 +14,7 @@ export function spokenPhrase(t: Messages, announcement: Announcement): string {
       return t.spokenHalfway;
     case "finish":
       return t.spokenFinish;
+    case "restOver":
+      return t.restOver;
   }
 }

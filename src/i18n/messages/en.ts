@@ -204,7 +204,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, contacts and the people you blocked, a note of which received routines you have already seen, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice and your sound settings stay here.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice and your sound settings stay here.",
     },
     {
       heading: "What we don't do",
@@ -402,4 +402,13 @@ export const en: Messages = {
   discardTrainingNote: "The sets you logged won't be saved.",
   discard: "Discard",
   invalidSetReps: "Use a whole number from 1 to 999.",
+  setLimitReached: (max) => `${max} sets is the most per exercise.`,
+  exerciseShown: (current, total, name) => `Exercise ${current} of ${total}: ${name}`,
+  finishTrainingQuestion: "Finish this training?",
+  finishTrainingNote: "The sets you logged will be saved in History.",
+  finishNothingSaved: "You haven't logged any set, so nothing will be saved.",
+  finishUnloggedSet: (set) => `You typed a set you haven't logged: ${set}.`,
+  logAndFinish: "Log it and finish",
+  finishWithoutIt: "Finish without it",
+  resumeTrainingOffer: (name) => `Resume your training of ${name}?`,
 };
