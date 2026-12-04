@@ -2,7 +2,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import { defaultConfig } from "../../workouts/domain/workout";
 import type { HistoryEntry } from "./historyEntry";
-import { lastSets, trainedExercises, weeklyStreak, weightProgress } from "./progress";
+import {
+  lastSets,
+  streakEdge,
+  trainedExercises,
+  weekStart,
+  weeklyStreak,
+  weightProgress,
+} from "./progress";
 
 const day = (month: number, date: number, hour = 18) => new Date(2026, month, date, hour).getTime();
 
@@ -99,6 +106,69 @@ describe("weeklyStreak (S5, S6)", () => {
 
   it("is zero without sessions", () => {
     expect(weeklyStreak([], day(11, 3))).toBe(0);
+  });
+});
+
+describe("weekStart (T13, S15)", () => {
+  const midnight = (month: number, date: number) => new Date(2026, month, date).getTime();
+
+  it("is the local midnight of the Monday that starts the week, whatever the day and hour", () => {
+    // Thursday 3 Dec 2026, late evening; the week starts on Monday 30 Nov.
+    expect(weekStart(day(11, 3, 23))).toBe(midnight(10, 30));
+    expect(weekStart(midnight(10, 30))).toBe(midnight(10, 30));
+    // Sunday 6 Dec, just before midnight, is still the week of 30 Nov.
+    expect(weekStart(new Date(2026, 11, 6, 23, 59).getTime())).toBe(midnight(10, 30));
+    expect(weekStart(day(11, 3), 1)).toBe(midnight(11, 7));
+    expect(weekStart(day(11, 3), -2)).toBe(midnight(10, 16));
+  });
+
+  it("stays on local Monday midnights across clock changes, week after week for a whole year", () => {
+    // Every clock change of this time zone in 2026 falls inside one of these weeks (Europe's
+    // on 29 Mar and 25 Oct, America's on 8 Mar and 1 Nov, the south's in April and September),
+    // where a week is 167 or 169 hours, not 7 × 24.
+    let monday = midnight(0, 5);
+    for (let week = 0; week < 53; week++) {
+      const next = weekStart(monday, 1);
+      const date = new Date(next);
+      expect([date.getDay(), date.getHours(), date.getMinutes()]).toEqual([1, 0, 0]);
+      expect(next).toBe(new Date(2026, 0, 5 + 7 * (week + 1)).getTime());
+      expect(weekStart(next, -1)).toBe(monday);
+      expect(weekStart(next - 1)).toBe(monday);
+      monday = next;
+    }
+  });
+});
+
+describe("streakEdge (T13, S15)", () => {
+  /** One timer session a week, the newest in the week of `newest`, going back `weeks` weeks. */
+  const weekly = (newest: number, weeks: number) =>
+    Array.from({ length: weeks }, (_, index) => timer(weekStart(newest, -index) + 86_400_000));
+  const now = day(11, 3);
+
+  it("is the start of the oldest loaded week when the streak reaches it and the list is full", () => {
+    const loaded = weekly(now, 100);
+    expect(weeklyStreak(loaded, now)).toBe(100);
+    expect(streakEdge(loaded, now, true)).toBe(weekStart(now, -99));
+  });
+
+  it("also when this week has nothing yet", () => {
+    const loaded = weekly(weekStart(now, -1), 100);
+    expect(streakEdge(loaded, now, true)).toBe(weekStart(now, -100));
+  });
+
+  it("is none when every session was loaded", () => {
+    expect(streakEdge(weekly(now, 99), now, false)).toBeNull();
+  });
+
+  it("is none when the streak breaks after the oldest loaded week", () => {
+    const loaded = weekly(now, 100);
+    loaded.splice(50, 1);
+    expect(streakEdge(loaded, now, true)).toBeNull();
+  });
+
+  it("is none without a streak", () => {
+    expect(streakEdge(weekly(weekStart(now, -3), 100), now, true)).toBeNull();
+    expect(streakEdge([], now, true)).toBeNull();
   });
 });
 

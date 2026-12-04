@@ -78,6 +78,13 @@ export interface Messages {
   routineSessionSummary(exercises: number, sets: number): string;
   /** The weekly streak under the History title (T4, S5), only when it is at least 1. */
   weeklyStreak(weeks: number): string;
+  /**
+   * The weekly streak when older weeks could not be counted (offline, a failed count, or more
+   * than five years past the loaded sessions): at least `weeks` (T13, S15).
+   */
+  weeklyStreakAtLeast(weeks: number): string;
+  /** Under the progress chart when the history holds more sessions than were loaded (T13, S15). */
+  progressWindow(sessions: number): string;
   /** The weight progress of one exercise (T4, S4). */
   progress: string;
   progressExercise: string;

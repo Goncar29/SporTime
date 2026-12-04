@@ -412,6 +412,15 @@ it("says the weekly streak and the weight progress in both languages (T4, S4, S5
   expect(MESSAGES.en.lastWeight("65 kg")).toBe("Last: 65 kg");
 });
 
+it("names a streak longer than what could be counted, and the progress window (T13, S15)", () => {
+  expect(MESSAGES.en.weeklyStreakAtLeast(1)).toBe("1+ week in a row");
+  expect(MESSAGES.en.weeklyStreakAtLeast(100)).toBe("100+ weeks in a row");
+  expect(MESSAGES.es.weeklyStreakAtLeast(1)).toBe("1+ semana seguida");
+  expect(MESSAGES.es.weeklyStreakAtLeast(100)).toBe("100+ semanas seguidas");
+  expect(MESSAGES.en.progressWindow(100)).toBe("From your last 100 sessions");
+  expect(MESSAGES.es.progressWindow(100)).toBe("De tus últimas 100 sesiones");
+});
+
 it("names duplicating a routine and its copy (T6, S8)", () => {
   expect(MESSAGES.en.duplicate).toBe("Duplicate");
   expect(MESSAGES.en.duplicateRoutine("Push")).toBe("Duplicate Push");
