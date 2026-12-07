@@ -10,6 +10,15 @@ function focusHeading(heading: HTMLElement) {
 }
 
 /**
+ * The focus went nowhere: the element that had it is gone, so the page has it again. Focus still on
+ * something shown is the user's, and is never moved.
+ */
+export function focusIsLost(): boolean {
+  const focused = document.activeElement;
+  return focused === null || focused === document.body || !focused.isConnected;
+}
+
+/**
  * When the screen shown changes and the focus went with the old one (the button that changed it
  * is gone), moves it to the new screen's main heading, so keyboard and screen reader users carry
  * on from its top instead of from the start of the page (T9 B4). Focus still on something shown,
@@ -21,8 +30,7 @@ export function useHeadingFocus(view: string) {
   useEffect(() => {
     if (shown.current === view) return undefined;
     shown.current = view;
-    const focused = document.activeElement;
-    if (focused !== null && focused !== document.body && focused.isConnected) return undefined;
+    if (!focusIsLost()) return undefined;
     const heading = findHeading();
     if (heading) {
       focusHeading(heading);
