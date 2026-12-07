@@ -95,6 +95,8 @@ export interface Messages {
   progressSummary(name: string, from: string, to: string, sessions: number): string;
   /** The newest weight of the chart, already written like "65 kg". */
   lastWeight(weight: string): string;
+  /** Instead of a chart when the exercise was trained with a weight in one session only. */
+  firstRecord(weight: string, day: string): string;
   confirmDeleteSession: string;
   deleteSessionFailed: string;
   saveFailed: string;
@@ -221,8 +223,6 @@ export interface Messages {
   invalidLink: string;
   /** A link to localhost, an IP address or a local network name, refused like any unsafe one. */
   localLink: string;
-  /** The visible text of the button that opens an exercise's link. */
-  viewLink: string;
   /** Its accessible name, by the link's site, when the exercise has no name. */
   viewLinkTo(host: string): string;
   /** Its accessible name when the exercise has a name. */

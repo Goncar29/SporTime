@@ -159,6 +159,8 @@ export const es: Messages = {
       ? `${name}: ${to} en 1 sesión`
       : `${name}: de ${from} a ${to} en ${sessions} sesiones`,
   lastWeight: (weight) => `Último: ${weight}`,
+  firstRecord: (weight, day) =>
+    `Primera marca: ${weight} el ${day}. Vuelve a entrenarlo para ver tu progreso.`,
   confirmDeleteSession: "¿Eliminar esta sesión?",
   deleteSessionFailed: "No pudimos eliminar esa sesión.",
   saveFailed: "No pudimos guardarlo en tu cuenta. Inténtalo de nuevo.",
@@ -305,7 +307,6 @@ export const es: Messages = {
   exerciseLink: "Enlace",
   invalidLink: "Usa un enlace completo que empiece con https://.",
   localLink: "Usa el enlace de un sitio web, no una dirección de red local o IP.",
-  viewLink: "Ver",
   viewLinkTo: (host) => `Ver ${host}`,
   viewExerciseLink: (host, exercise) => `Ver ${host} (${exercise})`,
   findByEmail: "Permitir que me encuentren por email",

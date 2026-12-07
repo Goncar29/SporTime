@@ -151,18 +151,22 @@ describe("HistoryScreen", () => {
       );
       expect(chart().querySelectorAll("circle")).toHaveLength(4);
       expect(chart().querySelector("polyline")).not.toBeNull();
+      // Its time axis: the first and the last session's day.
+      expect(within(chart()).getByText("Nov 27")).toBeInTheDocument();
+      expect(within(chart()).getByText("Dec 9")).toBeInTheDocument();
       expect(screen.getByText("Last: 65 kg")).toBeInTheDocument();
     });
 
-    it("switches the chart to the chosen exercise, a single session without a line", () => {
+    it("says a single session's weight and day instead of charting a lone dot", () => {
       renderIn("en", trained);
       fireEvent.change(screen.getByRole("combobox", { name: "Exercise" }), {
         target: { value: "Sentadilla" },
       });
-      expect(chart()).toHaveAccessibleName("\u2068Sentadilla\u2069: 100 kg in 1 session");
-      expect(chart().querySelector("polyline")).toBeNull();
-      expect(chart().querySelectorAll("circle")).toHaveLength(1);
-      expect(screen.getByText("Last: 100 kg")).toBeInTheDocument();
+      expect(screen.queryByRole("img")).not.toBeInTheDocument();
+      expect(
+        screen.getByText("First record: 100 kg on Dec 9. Train it again to see your progress."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Last:/)).not.toBeInTheDocument();
     });
 
     it("says it in Spanish", () => {
@@ -172,11 +176,17 @@ describe("HistoryScreen", () => {
       expect(chart()).toHaveAccessibleName(
         "\u2068Press banca\u2069: de 50 kg a 65 kg en 4 sesiones",
       );
+      expect(within(chart()).getByText("27 nov")).toBeInTheDocument();
+      expect(within(chart()).getByText("9 dic")).toBeInTheDocument();
       expect(screen.getByText("Último: 65 kg")).toBeInTheDocument();
       fireEvent.change(screen.getByRole("combobox", { name: "Ejercicio" }), {
         target: { value: "Sentadilla" },
       });
-      expect(chart()).toHaveAccessibleName("\u2068Sentadilla\u2069: 100 kg en 1 sesión");
+      expect(
+        screen.getByText(
+          "Primera marca: 100 kg el 9 dic. Vuelve a entrenarlo para ver tu progreso.",
+        ),
+      ).toBeInTheDocument();
     });
 
     it("has no progress section without exercises done with a weight", () => {
@@ -209,8 +219,9 @@ describe("HistoryScreen", () => {
           activeMs: 1000,
         },
       ]);
-      expect(chart()).toHaveAccessibleName("\u2068Press banca\u2069: 70 kg in 1 session");
-      expect(screen.getByText("Last: 70 kg")).toBeInTheDocument();
+      expect(
+        screen.getByText("First record: 70 kg on Dec 8. Train it again to see your progress."),
+      ).toBeInTheDocument();
       expect(document.body.innerHTML).not.toMatch(/NaN|Infinity/);
     });
   });

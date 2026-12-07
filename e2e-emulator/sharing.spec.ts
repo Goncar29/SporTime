@@ -221,7 +221,7 @@ async function viewContent(page: Page) {
   };
 }
 
-/** The "View" button of an exercise's link, in the row of that exercise. */
+/** The icon link of an exercise, in the row of that exercise. */
 const linkOf = (page: Page, exercise: string) =>
   page.getByRole("row").filter({ hasText: exercise }).getByRole("link");
 const hostOf = (link: Locator) => link.evaluate((anchor: HTMLAnchorElement) => anchor.host);
@@ -335,7 +335,7 @@ test("a routine shared with a contact arrives by itself, marked received and new
 
   // The international link opens the same site, from its ASCII form.
   const link = linkOf(betoPage, "Prensa");
-  await expect(link).toHaveText("View");
+  await expect(link).toHaveText("");
   await expect(link).toHaveAttribute("href", INTERNATIONAL_LINK_ASCII);
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");

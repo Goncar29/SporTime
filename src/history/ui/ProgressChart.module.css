@@ -79,6 +79,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A single session: its weight and day, said instead of charted. */
+.first {
+  margin: 0;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .window {
   margin: 0;
   color: var(--muted);
