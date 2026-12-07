@@ -151,6 +151,8 @@ export const en: Messages = {
       ? `${name}: ${to} in 1 session`
       : `${name}: from ${from} to ${to} in ${sessions} sessions`,
   lastWeight: (weight) => `Last: ${weight}`,
+  firstRecord: (weight, day) =>
+    `First record: ${weight} on ${day}. Train it again to see your progress.`,
   confirmDeleteSession: "Delete this session?",
   deleteSessionFailed: "We couldn't delete that session.",
   saveFailed: "We couldn't save that to your account. Please try again.",
@@ -297,7 +299,6 @@ export const en: Messages = {
   exerciseLink: "Link",
   invalidLink: "Use a full link that starts with https://.",
   localLink: "Use a website link, not a local network or IP address.",
-  viewLink: "View",
   viewLinkTo: (host) => `View ${host}`,
   viewExerciseLink: (host, exercise) => `View ${host} (${exercise})`,
   findByEmail: "Let people find me by email",

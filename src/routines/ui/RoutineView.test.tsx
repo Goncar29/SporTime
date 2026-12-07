@@ -94,8 +94,8 @@ it("isolates every text the routine holds, so none can reorder what is around it
     expect(screen.getByRole("button", { name: `${name} \u2068Empuje\u2069` })).toBeInTheDocument();
   }
   expect(
-    screen.getByRole("link", { name: "Ver youtube.com (\u2068Press\u2069)" }).textContent,
-  ).toBe("Ver");
+    screen.getByRole("link", { name: "Ver youtube.com (\u2068Press\u2069)" }),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Eliminar \u2068Empuje\u2069" }));
   expect(
     screen.getByRole("alertdialog", { name: '¿Eliminar "\u2068Empuje\u2069"?' }),
@@ -124,7 +124,7 @@ const renderSpanish = (stages: Parameters<typeof RoutineView>[0]["routine"]["sta
     </I18nProvider>,
   );
 
-it("ends an exercise's row with a Ver button for its link, and leaves the cell empty without one", () => {
+it("puts an icon link right after the exercise's name, without a column of its own", () => {
   renderSpanish([
     {
       exercises: [
@@ -137,12 +137,13 @@ it("ends an exercise's row with a Ver button for its link, and leaves the cell e
   expect(within(table).getAllByRole("columnheader").map(spokenText)).toEqual([
     "Ejercicio",
     "Repeticiones",
-    "Enlace",
   ]);
   const link = within(table).getByRole("link", {
     name: "Ver youtube.com (\u2068Press banca\u2069)",
   });
-  expect(link.textContent).toBe("Ver");
+  // Only an icon shows: no text to squeeze the exercise's name.
+  expect(link.textContent).toBe("");
+  expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   expect(link).toHaveAttribute("title", "youtube.com");
   expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
   expect(link).toHaveAttribute("target", "_blank");
@@ -151,55 +152,41 @@ it("ends an exercise's row with a Ver button for its link, and leaves the cell e
   // Header, Press banca, Remo, Remo's notes below it.
   expect(
     rows.map((row) => [...row.children].map((cell) => spokenText(cell as HTMLElement))),
-  ).toEqual([
-    ["Ejercicio", "Repeticiones", "Enlace"],
-    ["Press banca", "10", "Ver"],
-    ["Remo", "8", ""],
-    ["Lento"],
-  ]);
-  expect(rows[1]).toContainElement(link);
+  ).toEqual([["Ejercicio", "Repeticiones"], ["Press banca", "10"], ["Remo", "8"], ["Lento"]]);
+  expect(rows[1]?.firstElementChild).toContainElement(link);
 });
 
 it("names the link without an exercise name by its site only", () => {
   renderSpanish([{ exercises: [{ repsMin: 10, link: "https://youtu.be/abc" }] }]);
-  const link = screen.getByRole("link", { name: "Ver youtu.be" });
-  expect(link.textContent).toBe("Ver");
+  expect(screen.getByRole("link", { name: "Ver youtu.be" })).toBeInTheDocument();
 });
 
-it("has no link column for a stage where no exercise has a safe link", () => {
+it("gives a stage with links the same columns as one without", () => {
   renderSpanish([
-    { exercises: [{ name: "Press banca", link: "https://youtu.be/abc" }] },
-    {
-      exercises: [
-        { name: "Remo", repsMin: 8 },
-        { name: "Curl", link: "javascript:alert(1)" },
-      ],
-    },
+    { exercises: [{ name: "Press banca", repsMin: 10, link: "https://youtu.be/abc" }] },
+    { exercises: [{ name: "Remo", repsMin: 8 }] },
   ]);
-  expect(
-    within(screen.getByRole("table", { name: "Etapa 1" }))
-      .getAllByRole("columnheader")
-      .map(spokenText),
-  ).toEqual(["Ejercicio", "Enlace"]);
-  const second = screen.getByRole("table", { name: "Etapa 2" });
-  expect(within(second).getAllByRole("columnheader").map(spokenText)).toEqual([
-    "Ejercicio",
-    "Repeticiones",
-  ]);
-  expect(within(second).queryByRole("link")).not.toBeInTheDocument();
-  expect(
-    within(second)
-      .getAllByRole("row")
-      .map((row) => row.children.length),
-  ).toEqual([2, 2, 2]);
+  for (const name of ["Etapa 1", "Etapa 2"]) {
+    const table = screen.getByRole("table", { name });
+    expect(within(table).getAllByRole("columnheader").map(spokenText)).toEqual([
+      "Ejercicio",
+      "Repeticiones",
+    ]);
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .map((row) => row.children.length),
+    ).toEqual([2, 2]);
+  }
 });
 
-it("shows no Ver button for a stored link to the local network or an IP address", () => {
+it("shows no link for an unsafe one, nor for a stored link to the local network or an IP address", () => {
   renderSpanish([
     {
       exercises: [
         { name: "Remo", repsMin: 8, link: "https://192.168.0.1/video" },
         { name: "Curl", link: "https://router/admin" },
+        { name: "Press", link: "javascript:alert(1)" },
       ],
     },
   ]);

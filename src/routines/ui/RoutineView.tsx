@@ -263,8 +263,6 @@ function StageTable({ stage, position }: StageTableProps) {
   const shown = columns.filter((column) =>
     stage.exercises.some((exercise) => column.value(exercise) !== ""),
   );
-  const links = stage.exercises.map(safeLink);
-  const showLinks = links.some((link) => link !== undefined);
 
   return (
     <section className={styles.stage}>
@@ -297,21 +295,11 @@ function StageTable({ stage, position }: StageTableProps) {
                     )}
                   </th>
                 ))}
-                {showLinks && (
-                  <th scope="col" className={styles.narrow}>
-                    <span className={styles.visuallyHidden}>{t.exerciseLink}</span>
-                  </th>
-                )}
               </tr>
             </thead>
             <tbody>
               {stage.exercises.map((exercise, index) => (
-                <ExerciseRows
-                  key={index}
-                  exercise={exercise}
-                  columns={shown}
-                  link={showLinks ? (links[index] ?? null) : undefined}
-                />
+                <ExerciseRows key={index} exercise={exercise} columns={shown} />
               ))}
             </tbody>
           </table>
@@ -324,31 +312,24 @@ function StageTable({ stage, position }: StageTableProps) {
 interface ExerciseRowsProps {
   exercise: Exercise;
   columns: readonly { id: Column; value: (exercise: Exercise) => string }[];
-  /** The exercise's link; `null` leaves its cell empty, `undefined` means the stage has no link column. */
-  link: SafeLink | null | undefined;
 }
 
 /**
- * An exercise's row, ending with a button for its link when the stage has a link column,
- * and its notes on a full-width row right below when it has any.
+ * An exercise's row, its link as a small icon right after its name (no column of its own, so a
+ * stage with links has the same columns as one without), and its notes on a full-width row right
+ * below when it has any.
  */
-function ExerciseRows({ exercise, columns, link }: ExerciseRowsProps) {
+function ExerciseRows({ exercise, columns }: ExerciseRowsProps) {
   const { t } = useI18n();
-  const cells = columns.length + 1 + (link === undefined ? 0 : 1);
+  const link = safeLink(exercise);
+  const cells = columns.length + 1;
   return (
     <>
       <tr className={exercise.notes === undefined ? undefined : styles.withNotes}>
         <td className={styles.name}>
-          {exercise.name === undefined ? EMPTY : <bdi>{exercise.name}</bdi>}
-        </td>
-        {columns.map((column) => (
-          <td key={column.id} className={styles.narrow}>
-            {column.value(exercise) || EMPTY}
-          </td>
-        ))}
-        {link !== undefined && (
-          <td className={`${styles.narrow} ${styles.linkCell}`}>
-            {link !== null && (
+          <span className={styles.nameLine}>
+            {exercise.name === undefined ? EMPTY : <bdi>{exercise.name}</bdi>}
+            {link !== undefined && (
               <a
                 className={styles.link}
                 href={link.href}
@@ -361,11 +342,30 @@ function ExerciseRows({ exercise, columns, link }: ExerciseRowsProps) {
                     : t.viewExerciseLink(link.host, isolate(exercise.name))
                 }
               >
-                {t.viewLink}
+                {/* An "open in a new tab" arrow: the name says what it opens. */}
+                <svg
+                  className={styles.linkIcon}
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M14 4h6v6" />
+                  <path d="M20 4 10 14" />
+                  <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                </svg>
               </a>
             )}
+          </span>
+        </td>
+        {columns.map((column) => (
+          <td key={column.id} className={styles.narrow}>
+            {column.value(exercise) || EMPTY}
           </td>
-        )}
+        ))}
       </tr>
       {exercise.notes !== undefined && (
         <tr>

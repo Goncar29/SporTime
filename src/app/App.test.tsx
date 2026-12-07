@@ -2025,22 +2025,22 @@ describe("routines", () => {
 
     click(routineSummary("Push"));
     const link = screen.getByRole("link", { name: "View youtube.com (\u2068Bench press\u2069)" });
-    expect(link.textContent).toBe("View");
+    expect(link.textContent).toBe("");
     expect(link).toHaveAttribute("title", "youtube.com");
     expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
     const table = screen.getByRole("table", { name: "Stage 1" });
-    // The button ends the exercise's own row, in a column with an accessible name.
-    const exerciseRow = within(table).getByRole("cell", { name: "Bench press" }).closest("tr");
-    expect(link.closest("tr")).toBe(exerciseRow);
-    expect(exerciseRow?.lastElementChild).toContainElement(link);
+    // The icon follows the exercise's name, in its own cell: no column of its own.
+    const nameCell = link.closest("td");
+    expect(nameCell?.textContent).toBe("Bench press");
+    expect(nameCell?.parentElement?.firstElementChild).toBe(nameCell);
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     expect(
       within(table)
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
-    ).toEqual(["Exercise", "Link"]);
+    ).toEqual(["Exercise"]);
 
     click("Edit \u2068Push\u2069");
     expect(within(exercise("Stage 1", 1)).getByRole("textbox", { name: "Link" })).toHaveValue(

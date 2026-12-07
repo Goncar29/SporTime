@@ -49,10 +49,10 @@ it("Spanish names the routine view and its table columns", () => {
 
 it("Spanish names an exercise's link and its button", () => {
   expect(MESSAGES.es.exerciseLink).toBe("Enlace");
-  expect(MESSAGES.es.viewLink).toBe("Ver");
   expect(MESSAGES.es.viewLinkTo("youtube.com")).toBe("Ver youtube.com");
   expect(MESSAGES.es.viewExerciseLink("youtube.com", "Remo")).toBe("Ver youtube.com (Remo)");
-  expect(MESSAGES.en.viewLink).toBe("View");
+  // The link shows only an icon: no visible text to translate.
+  expect("viewLink" in MESSAGES.es).toBe(false);
   expect(MESSAGES.en.viewLinkTo("youtube.com")).toBe("View youtube.com");
   expect(MESSAGES.en.viewExerciseLink("youtube.com", "Row")).toBe("View youtube.com (Row)");
   expect("openLink" in MESSAGES.es).toBe(false);
@@ -425,6 +425,12 @@ it("says the weekly streak and the weight progress in both languages (T4, S4, S5
   expect(MESSAGES.en.progressSummary("Row", "65 kg", "65 kg", 1)).toBe("Row: 65 kg in 1 session");
   expect(MESSAGES.es.lastWeight("65 kg")).toBe("Último: 65 kg");
   expect(MESSAGES.en.lastWeight("65 kg")).toBe("Last: 65 kg");
+  expect(MESSAGES.es.firstRecord("35 kg", "7 dic")).toBe(
+    "Primera marca: 35 kg el 7 dic. Vuelve a entrenarlo para ver tu progreso.",
+  );
+  expect(MESSAGES.en.firstRecord("35 kg", "Dec 7")).toBe(
+    "First record: 35 kg on Dec 7. Train it again to see your progress.",
+  );
 });
 
 it("names a streak longer than what could be counted, and the progress window (T13, S15)", () => {

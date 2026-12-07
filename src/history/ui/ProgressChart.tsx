@@ -16,11 +16,14 @@ interface ProgressChartProps {
 }
 
 const WIDTH = 320;
-const HEIGHT = 140;
+const HEIGHT = 156;
 const LEFT = 64;
 const RIGHT = 12;
 const TOP = 16;
-const BOTTOM = 16;
+/** Room under the plot for the time axis and its first and last day. */
+const BOTTOM = 40;
+/** Where the time axis runs, a little under the lowest dot. */
+const BASELINE = HEIGHT - BOTTOM + 10;
 
 /** How the weight of an exercise evolved, from routine sessions only (T4, S4, S6). */
 export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
@@ -34,21 +37,24 @@ export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
   const { unit, points } = weightProgress(entries, name);
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1, useGrouping: false });
   const weight = (value: number) => `${number.format(value)} ${unit}`;
+  const dayFormat = new Intl.DateTimeFormat(language, { day: "numeric", month: "short" });
+  const day = (finishedAt: number) => dayFormat.format(finishedAt);
   const weights = points.map((point) => point.weight);
   // Without points (never expected: every listed exercise has one), nothing is charted rather
   // than a chart of NaN and -Infinity (JD-A-005).
-  const charted = weights.length > 0;
+  // A single session is said, not charted: a lone dot shows no progress.
+  const charted = weights.length > 1;
+  const only = weights.length === 1 ? points[0] : undefined;
   const min = charted ? Math.min(...weights) : 0;
   const max = charted ? Math.max(...weights) : 0;
   const first = weights[0] ?? 0;
   const last = weights.at(-1) ?? 0;
 
-  const x = (index: number) =>
-    points.length === 1
-      ? (LEFT + WIDTH - RIGHT) / 2
-      : LEFT + (index * (WIDTH - LEFT - RIGHT)) / (points.length - 1);
+  const x = (index: number) => LEFT + (index * (WIDTH - LEFT - RIGHT)) / (points.length - 1);
   const y = (value: number) =>
-    max === min ? HEIGHT / 2 : TOP + ((max - value) * (HEIGHT - TOP - BOTTOM)) / (max - min);
+    max === min
+      ? (TOP + HEIGHT - BOTTOM) / 2
+      : TOP + ((max - value) * (HEIGHT - TOP - BOTTOM)) / (max - min);
   const dots = weights.map((value, index) => ({ cx: x(index), cy: y(value) }));
 
   return (
@@ -82,7 +88,20 @@ export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
           aria-label={t.progressSummary(isolate(name), weight(first), weight(last), points.length)}
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         >
-          <line className={styles.axis} x1={LEFT - 8} y1={TOP} x2={LEFT - 8} y2={HEIGHT - BOTTOM} />
+          <line className={styles.axis} x1={LEFT - 8} y1={TOP} x2={LEFT - 8} y2={BASELINE} />
+          <line
+            className={styles.axis}
+            x1={LEFT - 8}
+            y1={BASELINE}
+            x2={WIDTH - RIGHT}
+            y2={BASELINE}
+          />
+          <text className={styles.tick} x={LEFT} y={HEIGHT - 8} textAnchor="start">
+            {day(points[0]!.finishedAt)}
+          </text>
+          <text className={styles.tick} x={WIDTH - RIGHT} y={HEIGHT - 8} textAnchor="end">
+            {day(points.at(-1)!.finishedAt)}
+          </text>
           <text
             className={styles.tick}
             x={LEFT - 14}
@@ -103,12 +122,10 @@ export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
               {weight(min)}
             </text>
           )}
-          {dots.length > 1 && (
-            <polyline
-              className={styles.line}
-              points={dots.map(({ cx, cy }) => `${cx},${cy}`).join(" ")}
-            />
-          )}
+          <polyline
+            className={styles.line}
+            points={dots.map(({ cx, cy }) => `${cx},${cy}`).join(" ")}
+          />
           {dots.map(({ cx, cy }, index) => (
             <circle
               key={`${points[index]!.finishedAt}-${index}`}
@@ -121,6 +138,9 @@ export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
         </svg>
       )}
       {charted && <p className={styles.last}>{t.lastWeight(weight(last))}</p>}
+      {only !== undefined && (
+        <p className={styles.first}>{t.firstRecord(weight(only.weight), day(only.finishedAt))}</p>
+      )}
       {fromLast !== undefined && <p className={styles.window}>{t.progressWindow(fromLast)}</p>}
     </section>
   );
