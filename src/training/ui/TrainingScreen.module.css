@@ -86,6 +86,8 @@
 /* The rest after a set (S3), in the timer's rest color. */
 .rest {
   display: flex;
+  /* On a small phone a long Skip rest ("Saltar descanso") goes below the clock. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;

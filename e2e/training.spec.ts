@@ -93,3 +93,26 @@ test("resumes a training after a reload, where it was, and finishes it (T11, S13
   await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
   await expect(page.getByText(/^Resume your training/)).toHaveCount(0);
 });
+
+test.describe("in Spanish", () => {
+  test.use({ locale: "es-AR" });
+
+  test("the rest bar fits on a small phone, with Skip rest whole", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await seedPush(page);
+    await page.goto("/");
+    await openTab(page, "Perfil");
+    await page.getByRole("button", { name: "Rutinas", exact: true }).click();
+    await page.getByRole("button", { name: /^\u2068Push\u2069 / }).click();
+    await page.getByRole("button", { name: "Entrenar \u2068Push\u2069" }).click();
+    await page.getByRole("button", { name: "Serie hecha" }).click();
+
+    const skip = page.getByRole("button", { name: "Saltar descanso" });
+    await expect(skip).toBeVisible();
+    const box = await skip.boundingBox();
+    expect(box && box.x + box.width).toBeLessThanOrEqual(320);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  });
+});
