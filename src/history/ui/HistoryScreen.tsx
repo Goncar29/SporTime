@@ -10,6 +10,7 @@ import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import { isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
 import { streakEdge, weekStart, weeklyStreak } from "../domain/progress";
 import styles from "./HistoryScreen.module.css";
+import { PersonalRecords } from "./PersonalRecords";
 import { ProgressChart } from "./ProgressChart";
 
 interface HistoryScreenProps {
@@ -130,6 +131,8 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
       {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
 
       {items && <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />}
+
+      {items && <PersonalRecords entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />}
 
       {items && items.length > 0 && (
         <ul className={styles.list}>

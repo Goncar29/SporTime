@@ -368,6 +368,11 @@ export interface Messages {
   recordKinds: Record<RecordKind, string>;
   /** One record beaten: `kind` from `recordKinds`, `value` already written like "70 kg" or "16". */
   beatenRecord(kind: string, value: string): string;
+  /**
+   * The title of the list of each exercise's records in History (personal records T3, S4); each
+   * record is written with `recordKinds` and `beatenRecord`.
+   */
+  personalRecords: string;
   undoLastSet: string;
   previousExercise: string;
   nextExercise: string;

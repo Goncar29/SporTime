@@ -419,6 +419,7 @@ export const es: Messages = {
     mostReps: "Más repeticiones",
   },
   beatenRecord: (kind, value) => `${kind}: ${value}`,
+  personalRecords: "Récords personales",
   undoLastSet: "Deshacer la última serie",
   previousExercise: "Ejercicio anterior",
   nextExercise: "Siguiente ejercicio",

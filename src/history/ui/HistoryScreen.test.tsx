@@ -92,7 +92,8 @@ const trained: HistoryEntry[] = [
 describe("HistoryScreen", () => {
   it("lists a routine session with its name, time and how many exercises and sets", () => {
     renderIn("en");
-    const [routine, timer] = screen.getAllByRole("listitem");
+    // The sessions are the last list, after the personal records.
+    const [routine, timer] = within(screen.getAllByRole("list").at(-1)!).getAllByRole("listitem");
     expect(within(routine!).getByText("Día A")).toBeInTheDocument();
     expect(within(routine!).getByText("30:30")).toBeInTheDocument();
     expect(within(routine!).getByText("2 exercises · 3 sets")).toBeInTheDocument();
@@ -320,14 +321,124 @@ describe("HistoryScreen", () => {
 
     it("notes that the progress comes from the last 100 sessions, only when 100 were loaded", () => {
       renderWith(weekly(100), () => new Promise(() => undefined));
-      expect(screen.getByText("From your last 100 sessions")).toBeInTheDocument();
+      const progress = (name: string) => within(screen.getByRole("region", { name }));
+      expect(progress("Progress").getByText("From your last 100 sessions")).toBeInTheDocument();
       cleanup();
       renderWith(weekly(100), () => new Promise(() => undefined), "es");
-      expect(screen.getByText("De tus últimas 100 sesiones")).toBeInTheDocument();
+      expect(progress("Progreso").getByText("De tus últimas 100 sesiones")).toBeInTheDocument();
       cleanup();
       renderWith(weekly(99), () => new Promise(() => undefined));
       expect(screen.getByRole("heading", { name: "Progress" })).toBeInTheDocument();
       expect(screen.queryByText(/last 100 sessions/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("personal records (personal records T3, S1, S4, D1-D3)", () => {
+    /** Newest first: kg and lb mixed, and an exercise without weight. */
+    const withRecords: HistoryEntry[] = [
+      {
+        id: "p2",
+        routine: "Día B",
+        exercises: [
+          { name: "Dominadas", sets: [{ reps: 12 }, { reps: 15 }] },
+          { name: "Press banca", sets: [{ reps: 5, weight: 140, weightUnit: "lb" }] },
+        ],
+        finishedAt: day(9),
+        activeMs: 1_800_000,
+      },
+      {
+        id: "p1",
+        routine: "Día A",
+        exercises: [
+          { name: "press  BANCA", sets: [{ reps: 10, weight: 62.5, weightUnit: "kg" }] },
+          { sets: [{ reps: 20 }] },
+        ],
+        finishedAt: day(8),
+        activeMs: 1_800_000,
+      },
+    ];
+
+    const records = (name: string) => screen.getByRole("region", { name });
+    const rows = (name: string) =>
+      within(within(records(name)).getByRole("list"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+
+    it("lists each exercise's records, newest first, in the unit of the set that holds each", () => {
+      renderIn("en", withRecords);
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Personal records" }),
+      ).toBeInTheDocument();
+      expect(rows("Personal records")).toEqual([
+        "DominadasMost reps: 15",
+        "Press bancaHeaviest: 140 lb · Estimated 1RM: 83.3 kg",
+      ]);
+      // The names are isolated, as user text.
+      expect(within(records("Personal records")).getByText("Press banca").tagName).toBe("BDI");
+      expect(within(records("Personal records")).getByText("Dominadas").tagName).toBe("BDI");
+      expect(within(records("Personal records")).queryByText(/last 100/)).not.toBeInTheDocument();
+    });
+
+    it("says it in Spanish", () => {
+      renderIn("es", withRecords);
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Récords personales" }),
+      ).toBeInTheDocument();
+      expect(rows("Récords personales")).toEqual([
+        "DominadasMás repeticiones: 15",
+        "Press bancaMayor peso: 140 lb · 1RM estimado: 83,3 kg",
+      ]);
+    });
+
+    it("has no records section without records", () => {
+      renderIn("en", [
+        timerOn(9),
+        {
+          id: "r",
+          routine: "Día A",
+          exercises: [{ sets: [{ reps: 12 }] }, { name: "Remo", sets: [{}] }],
+          finishedAt: day(8),
+          activeMs: 1000,
+        },
+      ]);
+      expect(screen.getByText("2 exercises · 2 sets")).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Personal records" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Personal records" })).not.toBeInTheDocument();
+    });
+
+    it("notes the records come from the last 100 sessions, only when 100 were loaded (S1)", () => {
+      const weeklyBench = (weeks: number): HistoryEntry[] =>
+        Array.from({ length: weeks }, (_, index) => ({
+          id: `w${index}`,
+          routine: "Día A",
+          exercises: [{ name: "Press banca", sets: [{ reps: 8, weight: 60, weightUnit: "kg" }] }],
+          finishedAt: weekStart(NOW, -index) + 2 * 86_400_000,
+          activeMs: 1_800_000,
+        }));
+      const never = () => new Promise<number>(() => undefined);
+      const show = (list: HistoryEntry[], language: "en" | "es") => {
+        const store = { get: () => language, set: () => undefined };
+        render(
+          <I18nProvider store={store} browserLanguages={[language]}>
+            <HistoryScreen log={logOf(list, never)} now={() => NOW} />
+          </I18nProvider>,
+        );
+      };
+      show(weeklyBench(100), "en");
+      expect(
+        within(records("Personal records")).getByText("From your last 100 sessions"),
+      ).toBeInTheDocument();
+      cleanup();
+      show(weeklyBench(100), "es");
+      expect(
+        within(records("Récords personales")).getByText("De tus últimas 100 sesiones"),
+      ).toBeInTheDocument();
+      cleanup();
+      show(weeklyBench(99), "en");
+      expect(rows("Personal records")).toEqual([
+        "Press bancaHeaviest: 60 kg · Estimated 1RM: 76 kg",
+      ]);
+      expect(within(records("Personal records")).queryByText(/last 100/)).not.toBeInTheDocument();
     });
   });
 

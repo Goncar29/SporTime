@@ -493,3 +493,8 @@ it("names the record to beat and a new record (personal records T2, S2-S4)", () 
   expect(MESSAGES.en.beatenRecord("Heaviest", "70 kg")).toBe("Heaviest: 70 kg");
   expect(MESSAGES.es.beatenRecord("Mayor peso", "70 kg")).toBe("Mayor peso: 70 kg");
 });
+
+it("titles the list of personal records in History (personal records T3, S4)", () => {
+  expect(MESSAGES.en.personalRecords).toBe("Personal records");
+  expect(MESSAGES.es.personalRecords).toBe("Récords personales");
+});

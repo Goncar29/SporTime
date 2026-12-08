@@ -402,6 +402,7 @@ export const en: Messages = {
   newRecord: (records) => `New record! ${records}`,
   recordKinds: { heaviest: "Heaviest", oneRepMax: "Estimated 1RM", mostReps: "Most reps" },
   beatenRecord: (kind, value) => `${kind}: ${value}`,
+  personalRecords: "Personal records",
   undoLastSet: "Undo last set",
   previousExercise: "Previous exercise",
   nextExercise: "Next exercise",
