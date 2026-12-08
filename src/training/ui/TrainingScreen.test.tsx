@@ -26,10 +26,17 @@ interface SetupOptions {
   entries?: HistoryEntry[];
   /** The browser's languages; English by default. */
   languages?: string[];
+  /** The history never arrives, as while it is still loading. */
+  loading?: boolean;
 }
 
 /** A training whose rests run on a clock the test moves. */
-function setup({ trained = routine, entries = [], languages = ["en-US"] }: SetupOptions = {}) {
+function setup({
+  trained = routine,
+  entries = [],
+  languages = ["en-US"],
+  loading = false,
+}: SetupOptions = {}) {
   let now = 0;
   let rest: TimerController | null = null;
   const startRest = (seconds: number) => {
@@ -51,7 +58,7 @@ function setup({ trained = routine, entries = [], languages = ["en-US"] }: Setup
         training={startTraining(trained, 0)}
         now={() => now}
         history={(onData) => {
-          onData(entries);
+          if (!loading) onData(entries);
           return () => undefined;
         }}
         startRest={startRest}
@@ -275,6 +282,15 @@ describe("celebrating a new record (S4)", () => {
   it("celebrates nothing on a tie", () => {
     setup({ entries: benchHistory });
     doSet("5", "65");
+    expect(celebration()).not.toBeInTheDocument();
+  });
+
+  it("neither shows a record nor celebrates while the history is still loading", () => {
+    // Without the history, a set could only be compared with this training's own sets.
+    setup({ trained: pullUps, entries: pullUpHistory, loading: true });
+    doSet("10");
+    doSet("11");
+    expect(screen.queryByText(/^Record:/)).not.toBeInTheDocument();
     expect(celebration()).not.toBeInTheDocument();
   });
 

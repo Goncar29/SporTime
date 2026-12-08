@@ -25,6 +25,13 @@ export type RecordKind = keyof ExerciseRecords;
 
 const RECORD_KINDS: readonly RecordKind[] = ["heaviest", "oneRepMax", "mostReps"];
 
+/**
+ * Weights closer than this are the same weight: a weight in lb, written with one decimal, can be
+ * off by up to 0.05 lb (about 0.023 kg) from the same weight in kg, as 132.3 lb for 60 kg. Any real
+ * step, 0.1 lb (about 0.045 kg) or more, is still larger.
+ */
+const SAME_WEIGHT_KG = 0.025;
+
 function inKg({ weight, unit }: WeightRecord): number {
   return unit === "kg" ? weight : weight * KG_PER_LB;
 }
@@ -52,7 +59,7 @@ function beats(candidate: ExerciseRecords, best: ExerciseRecords, kind: RecordKi
   const current = best[kind];
   if (next === undefined || current === undefined) return false;
   if (typeof next === "number" || typeof current === "number") return next > current;
-  return inKg(next) > inKg(current);
+  return inKg(next) - inKg(current) > SAME_WEIGHT_KG;
 }
 
 /** The records of a list of sets; a tie keeps the one found first. */

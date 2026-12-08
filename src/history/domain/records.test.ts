@@ -137,6 +137,23 @@ describe("beatenRecords", () => {
     expect(beatenRecords(before, { reps: 1, weight: 150, weightUnit: "lb" })).toEqual(["heaviest"]);
   });
 
+  it("counts the same weight in the other unit as a tie, not a record", () => {
+    // 60 kg is 132.28 lb, which a weight with one decimal can only write as 132.3.
+    const sixty = recordsOf([{ reps: 1, weight: 60, weightUnit: "kg" }]);
+    expect(beatenRecords(sixty, { reps: 1, weight: 132.3, weightUnit: "lb" })).toEqual([]);
+    // A single rep is its own 1RM, so both records go up.
+    expect(beatenRecords(sixty, { reps: 1, weight: 132.4, weightUnit: "lb" })).toEqual([
+      "heaviest",
+      "oneRepMax",
+    ]);
+    const inLb = recordsOf([{ reps: 1, weight: 132.3, weightUnit: "lb" }]);
+    expect(beatenRecords(inLb, { reps: 1, weight: 60, weightUnit: "kg" })).toEqual([]);
+    expect(beatenRecords(inLb, { reps: 1, weight: 60.1, weightUnit: "kg" })).toEqual([
+      "heaviest",
+      "oneRepMax",
+    ]);
+  });
+
   it("does not count a tie", () => {
     expect(beatenRecords(before, { reps: 10, weight: 60, weightUnit: "kg" })).toEqual([]);
     expect(beatenRecords(before, { reps: 12 })).toEqual([]);

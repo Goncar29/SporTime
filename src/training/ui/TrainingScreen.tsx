@@ -162,7 +162,8 @@ export function TrainingScreen({
   /** An exercise's records from the history and from this training (S2, D1). */
   const recordsFor = (name: string | undefined) =>
     recordsOf([...historySets(entries ?? [], name), ...trainedSets(name)]);
-  const records = current ? recordsFor(current.exercise.name) : {};
+  // Until the history arrives, this training's own sets would pass for the records.
+  const records = current && entries !== null ? recordsFor(current.exercise.name) : {};
 
   const formatWeight = ({ weight, unit }: WeightRecord) => `${number.format(weight)} ${unit}`;
   /** The record to beat (S3), only the parts that exist. */
@@ -262,7 +263,7 @@ export function TrainingScreen({
     const set = typedSet();
     if (!current || set === null) return;
     // Compared with the records before this set is logged (S4); the first time beats none (D4).
-    const kinds = beatenRecords(recordsFor(current.exercise.name), set);
+    const kinds = entries === null ? [] : beatenRecords(recordsFor(current.exercise.name), set);
     setCelebrated(kinds.length > 0 ? { kinds, records: recordsOf([set]) } : null);
     update(logSet(training, set));
     const seconds = current.exercise.restSeconds ?? 0;
