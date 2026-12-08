@@ -86,6 +86,8 @@
 /* The rest after a set (S3), in the timer's rest color. */
 .rest {
   display: flex;
+  /* A safety net: a label too long even for the smaller clock below goes under it. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -105,6 +107,17 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+/* On a narrow phone the clock shrinks, so Skip rest ("Saltar descanso") stays beside it. */
+@media (max-width: 399px) {
+  .rest {
+    gap: 12px;
+  }
+
+  .clock {
+    font-size: max(2rem, 10.5vw);
+  }
 }
 
 .sets {

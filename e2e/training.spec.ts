@@ -93,3 +93,33 @@ test("resumes a training after a reload, where it was, and finishes it (T11, S13
   await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
   await expect(page.getByText(/^Resume your training/)).toHaveCount(0);
 });
+
+test.describe("in Spanish", () => {
+  test.use({ locale: "es-AR" });
+
+  for (const width of [320, 360, 390]) {
+    test(`the rest bar keeps Skip rest whole, beside the clock, ${width} px wide`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await seedPush(page);
+      await page.goto("/");
+      await openTab(page, "Perfil");
+      await page.getByRole("button", { name: "Rutinas", exact: true }).click();
+      await page.getByRole("button", { name: /^⁨Push⁩ / }).click();
+      await page.getByRole("button", { name: "Entrenar ⁨Push⁩" }).click();
+      await page.getByRole("button", { name: "Serie hecha" }).click();
+
+      const skip = await page.getByRole("button", { name: "Saltar descanso" }).boundingBox();
+      const clock = await page.getByRole("timer").boundingBox();
+      if (!skip || !clock) throw new Error("The rest bar is not shown");
+      expect(skip.x + skip.width).toBeLessThanOrEqual(width);
+      // On the same line: the button starts after the clock and overlaps its height.
+      expect(skip.x).toBeGreaterThanOrEqual(clock.x + clock.width);
+      expect(skip.y).toBeLessThan(clock.y + clock.height);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    });
+  }
+});
