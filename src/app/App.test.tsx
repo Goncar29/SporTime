@@ -4802,7 +4802,8 @@ describe("training a routine (T2, T3, S1-S4, S6)", () => {
     expect(clock()).toBe("01:00");
     advance(60_000);
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Rest over");
+    // Beside the new-record status, which stays empty without a record.
+    expect(screen.getByText("Rest over")).toHaveAttribute("role", "status");
     expect(timer.cues.play).toHaveBeenCalled();
     expect(timer.screenAwake.release).toHaveBeenCalled();
     // Back to work: the rest never ends like a whole workout (T10, JD-A-003).
@@ -4903,7 +4904,9 @@ describe("training a routine (T2, T3, S1-S4, S6)", () => {
       activeMs: 45_000,
     });
     expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
-    expect(screen.getByRole("listitem")).toHaveTextContent("Push");
+    // The sessions are the last list, after the personal records.
+    const sessions = screen.getAllByRole("list").at(-1)!;
+    expect(within(sessions).getByRole("listitem")).toHaveTextContent("Push");
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
   });
 
