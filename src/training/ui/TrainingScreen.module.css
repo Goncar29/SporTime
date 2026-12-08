@@ -120,6 +120,18 @@
   }
 }
 
+/* A set that beat a record (personal records S4). */
+.newRecord {
+  margin: 0;
+  padding: 12px 16px;
+  border: 2px solid var(--accent);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
 .sets {
   display: flex;
   flex-direction: column;

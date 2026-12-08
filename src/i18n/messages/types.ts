@@ -1,6 +1,7 @@
 import type { ContactRefusal } from "../../contacts/domain/contact";
 import type { DeliveryOutcome } from "../../sharing/application/ports";
 import type { ShareProblem } from "../../sharing/domain/sharedCopy";
+import type { RecordKind } from "../../history/domain/records";
 import type { SoundSettings } from "../../timer/domain/soundSettings";
 import type { PhaseKind } from "../../workouts/domain/timeline";
 import type { FieldId, WorkoutMode } from "../../workouts/domain/workout";
@@ -349,6 +350,24 @@ export interface Messages {
   loggedSet(position: number, set: string): string;
   /** What was done on the exercise the last time (T3, S4), sets already written and joined. */
   lastTime(sets: string): string;
+  /**
+   * The exercise's records to beat (personal records S3), like "Record: 65 kg · est. 1RM 80 kg";
+   * `records` already written and joined.
+   */
+  recordToBeat(records: string): string;
+  /** The best estimated 1RM among the records to beat, `weight` already written like "80 kg". */
+  recordOneRepMax(weight: string): string;
+  /** The most reps among the records to beat, for an exercise without weight. */
+  recordReps(reps: number): string;
+  /**
+   * Shown and said when a set done beats a record (personal records S4), like "New record!
+   * Heaviest: 70 kg"; `records` already written with `beatenRecord` and joined.
+   */
+  newRecord(records: string): string;
+  /** The name of each kind of record (S2). */
+  recordKinds: Record<RecordKind, string>;
+  /** One record beaten: `kind` from `recordKinds`, `value` already written like "70 kg" or "16". */
+  beatenRecord(kind: string, value: string): string;
   undoLastSet: string;
   previousExercise: string;
   nextExercise: string;

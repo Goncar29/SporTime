@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { HistoryEntry } from "../../history/domain/historyEntry";
-import { lastSets } from "../../history/domain/progress";
+import { exerciseKey, lastSets } from "../../history/domain/progress";
+import {
+  beatenRecords,
+  historySets,
+  recordsOf,
+  type ExerciseRecords,
+  type RecordKind,
+  type WeightRecord,
+} from "../../history/domain/records";
 import {
   SESSION_LIMITS,
   type LoggedSet,
@@ -86,6 +94,11 @@ export function TrainingScreen({
   const [confirmingFinish, setConfirmingFinish] = useState(false);
   /** Said once in a polite live region when the exercise shown changes (JD-A-008). */
   const [shownNote, setShownNote] = useState("");
+  /** The records the last set done beat, and what that set holds, until the next set or move. */
+  const [celebrated, setCelebrated] = useState<{
+    kinds: RecordKind[];
+    records: ExerciseRecords;
+  } | null>(null);
   // A button that turns off as it is used would leave focus nowhere: it goes to the exercise.
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusHeading = useRef(false);
@@ -135,6 +148,34 @@ export function TrainingScreen({
     setRestNote("over");
     restGone.current = true;
   }, [stopRest]);
+
+  /** The sets done in this training on exercises with the same name (D1); none if unnamed. */
+  const trainedSets = (name: string | undefined): LoggedSet[] => {
+    if (name === undefined) return [];
+    const key = exerciseKey(name);
+    return training.exercises.flatMap(({ exercise }, index) =>
+      exercise.name !== undefined && exerciseKey(exercise.name) === key
+        ? (training.sets[index] ?? [])
+        : [],
+    );
+  };
+  /** An exercise's records from the history and from this training (S2, D1). */
+  const recordsFor = (name: string | undefined) =>
+    recordsOf([...historySets(entries ?? [], name), ...trainedSets(name)]);
+  const records = current ? recordsFor(current.exercise.name) : {};
+
+  const formatWeight = ({ weight, unit }: WeightRecord) => `${number.format(weight)} ${unit}`;
+  /** The record to beat (S3), only the parts that exist. */
+  const recordParts = [
+    records.heaviest && formatWeight(records.heaviest),
+    records.oneRepMax && t.recordOneRepMax(formatWeight(records.oneRepMax)),
+    records.mostReps !== undefined && t.recordReps(records.mostReps),
+  ].filter((part) => typeof part === "string");
+  const formatRecord = (kind: RecordKind, held: ExerciseRecords) => {
+    const value = held[kind];
+    if (value === undefined) return "";
+    return typeof value === "number" ? number.format(value) : formatWeight(value);
+  };
 
   const formatSet = ({ reps, weight, weightUnit }: LoggedSet) => {
     const weightText = weight === undefined ? "" : `${number.format(weight)} ${weightUnit ?? "kg"}`;
@@ -196,6 +237,7 @@ export function TrainingScreen({
   const moveBy = (step: -1 | 1) => {
     const next = moveTo(training, training.current + step);
     update(next);
+    setCelebrated(null);
     const shown = next.exercises[next.current];
     if (shown) {
       const name = shown.exercise.name;
@@ -219,6 +261,9 @@ export function TrainingScreen({
   const handleSetDone = () => {
     const set = typedSet();
     if (!current || set === null) return;
+    // Compared with the records before this set is logged (S4); the first time beats none (D4).
+    const kinds = beatenRecords(recordsFor(current.exercise.name), set);
+    setCelebrated(kinds.length > 0 ? { kinds, records: recordsOf([set]) } : null);
     update(logSet(training, set));
     const seconds = current.exercise.restSeconds ?? 0;
     if (seconds > 0) {
@@ -307,6 +352,9 @@ export function TrainingScreen({
         {last && last.length > 0 && (
           <p className={styles.muted}>{t.lastTime(last.map(formatSet).join(", "))}</p>
         )}
+        {recordParts.length > 0 && (
+          <p className={styles.muted}>{t.recordToBeat(recordParts.join(" · "))}</p>
+        )}
       </section>
 
       <p className={styles.visuallyHidden} aria-live="polite">
@@ -331,6 +379,16 @@ export function TrainingScreen({
           </button>
         </section>
       )}
+      <p role="status" className={celebrated ? styles.newRecord : styles.visuallyHidden}>
+        {celebrated &&
+          t.newRecord(
+            celebrated.kinds
+              .map((kind) =>
+                t.beatenRecord(t.recordKinds[kind], formatRecord(kind, celebrated.records)),
+              )
+              .join(" · "),
+          )}
+      </p>
 
       {doneHere.length > 0 && (
         <ol className={styles.sets} aria-label={t.setsDone}>
@@ -429,6 +487,8 @@ export function TrainingScreen({
           onClick={() => {
             const next = removeLastSet(training);
             update(next);
+            // The set that beat the record is gone, so is its celebration.
+            setCelebrated(null);
             if ((next.sets[next.current] ?? []).length === 0) focusHeading.current = true;
           }}
         >
