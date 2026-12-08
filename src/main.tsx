@@ -8,12 +8,11 @@ import {
   createSignOutSignal,
   createSigningOutSignal,
 } from "./account/infrastructure/signOutSignal";
-import { SignedInApp, type UserStores } from "./app/SignedInApp";
+import type { UserStores } from "./app/SignedInApp";
 import { markedForClearing } from "./shared/firebase/clearOnStart";
 import { StoresLoader, createStoresLoad } from "./app/StoresLoader";
 import type { AuthGateway } from "./auth/application/ports";
 import type { Contact } from "./contacts/domain/contact";
-import { AccountMenu } from "./auth/ui/AccountMenu";
 import { AuthGate } from "./auth/ui/AuthGate";
 import {
   holdWhileEndingElsewhere,
@@ -461,8 +460,16 @@ if (import.meta.env.MODE !== "e2e" && markedForClearing()) {
   void import("./shared/firebase/firestore").then(({ firestore }) => firestore());
 }
 
-// Loaded once someone is signed in, not before the first paint: the sign-in screen needs no Firestore.
-const storesFactory = createStoresLoad(() => createStoresFactory(authGateway));
+// Loaded once someone is signed in, not before the first paint: the sign-in screen needs neither
+// Firestore nor the signed-in app's screens.
+const signedIn = createStoresLoad(async () => {
+  const [storesFor, { SignedInApp }, { AccountMenu }] = await Promise.all([
+    createStoresFactory(authGateway),
+    import("./app/SignedInApp"),
+    import("./auth/ui/AccountMenu"),
+  ]);
+  return { storesFor, SignedInApp, AccountMenu };
+});
 
 createRoot(root).render(
   <StrictMode>
@@ -470,8 +477,8 @@ createRoot(root).render(
       <InstallProvider controller={install} dismissals={localStorageInstallDismissals}>
         <UpdateProvider updater={updates}>
           <AuthGate gateway={authGateway}>
-            <StoresLoader load={storesFactory}>
-              {(storesFor) => (
+            <StoresLoader load={signedIn}>
+              {({ storesFor, SignedInApp, AccountMenu }) => (
                 <SignedInApp
                   timer={timer}
                   storesFor={storesFor}
