@@ -24,7 +24,7 @@ Decisions (agent, from exploration; not user requirements):
 - [x] T1 (S1, S2, D1-D4) Domain: records per exercise from history entries, and which records a set beats. Route: inline, test-first. Commit: a6fda50
 - [x] T2 (S2, S3, S4) Training screen: "record to beat" line and a celebration (visible and announced) when a set done beats a record; i18n es/en. Route: worker (context backstop), test-first. Commit: a99c532
 - [x] T3 (S1, S4) History: records list, with "From your last 100 sessions" when the list is cut off; i18n es/en. Route: worker (context backstop), test-first. Commit: 32c1612
-- [x] T4 (S1-S4) README and end-to-end check (train → record celebrated → listed in History). Route: worker (context backstop). Commit: T4COMMIT
+- [x] T4 (S1-S4) README and end-to-end check (train → record celebrated → listed in History). Route: worker (context backstop). Commit: ed72cdb
 
 ## Log
 
