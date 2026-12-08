@@ -7,6 +7,7 @@ import {
   type RoutineSessionDraft,
 } from "../../history/domain/routineSession";
 import { isolate } from "../../i18n/messages/isolate";
+import { focusIsLost } from "../../shared/ui/useHeadingFocus";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import {
   ROUTINE_LIMITS,
@@ -98,6 +99,14 @@ export function TrainingScreen({
   const [restNote, setRestNote] = useState<"resting" | "over" | null>(null);
   // Read on unmount, so a rest still running is stopped with the screen.
   const restRef = useRef<TimerController | null>(null);
+  // A rest that ends, by itself or skipped, takes Skip rest with it: focus left there goes to
+  // the exercise.
+  const restGone = useRef(false);
+  useEffect(() => {
+    if (!restGone.current || rest !== null) return;
+    restGone.current = false;
+    if (focusIsLost()) headingRef.current?.focus();
+  });
   useEffect(
     () => () => {
       restRef.current?.dispose();
@@ -124,6 +133,7 @@ export function TrainingScreen({
   const endRest = useCallback(() => {
     stopRest();
     setRestNote("over");
+    restGone.current = true;
   }, [stopRest]);
 
   const formatSet = ({ reps, weight, weightUnit }: LoggedSet) => {
@@ -314,6 +324,7 @@ export function TrainingScreen({
             onClick={() => {
               stopRest();
               setRestNote(null);
+              restGone.current = true;
             }}
           >
             {t.skipRest}

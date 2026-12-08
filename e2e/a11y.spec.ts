@@ -137,3 +137,47 @@ test("keyboard focus stays on the screen when the timer or the screen changes (T
   await expect(heading("Profile")).toBeFocused();
   expect(await activeTag(page)).not.toBe("BODY");
 });
+
+test("keyboard focus stays on the screen when a workout or a rest ends by itself (T9 B4)", async ({
+  page,
+}) => {
+  await seed(page, {
+    [ROUTINES_KEY]: [
+      {
+        id: "push",
+        name: "Push",
+        createdAt: 1,
+        stages: [{ exercises: [{ name: "Bench press", repsMin: 8, restSeconds: 30 }] }],
+      },
+    ],
+  });
+  await page.clock.install();
+  await open(page);
+
+  // A Tabata left running with the focus on Pause, which goes away when it finishes.
+  await page.getByRole("button", { name: /^Tabata/ }).click();
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.getByRole("button", { name: "Pause" }).focus();
+  await page.clock.runFor(240_000);
+  await expect(page.getByRole("heading", { level: 1, name: "Done!" })).toBeFocused();
+  expect(await activeTag(page)).not.toBe("BODY");
+
+  // Go again still starts over, and the focus stays on the screen.
+  await page.getByRole("button", { name: "Go again" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: "Get ready" })).toBeFocused();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: "Exit" }).click();
+
+  // A rest left running with the focus on Skip rest, which goes away when it ends.
+  await openTab(page, "Profile");
+  await page.getByRole("button", { name: "Routines", exact: true }).click();
+  await page.getByRole("button", { name: /^\u2068Push\u2069 / }).click();
+  await page.getByRole("button", { name: "Train \u2068Push\u2069" }).click();
+  await page.getByRole("button", { name: "Set done" }).click();
+  await page.getByRole("button", { name: "Skip rest" }).focus();
+  await page.clock.runFor(31_000);
+  await expect(page.getByRole("button", { name: "Skip rest" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "Bench press" })).toBeFocused();
+  expect(await activeTag(page)).not.toBe("BODY");
+});

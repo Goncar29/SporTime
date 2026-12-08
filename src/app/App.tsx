@@ -78,7 +78,7 @@ import { WorkoutSetup } from "../workouts/ui/WorkoutSetup";
 import { useHoldUpdates } from "../update/ui/UpdateProvider";
 import styles from "./App.module.css";
 import { TabBar, type Tab } from "./TabBar";
-import { useHeadingFocus } from "./useHeadingFocus";
+import { useHeadingFocus } from "../shared/ui/useHeadingFocus";
 
 export interface TimerDependencies {
   clock: Clock;

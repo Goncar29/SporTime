@@ -1,3 +1,4 @@
+import { useHeadingFocus } from "../../shared/ui/useHeadingFocus";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { Phase, Timeline } from "../../workouts/domain/timeline";
 import { MARK_KINDS, type WorkoutMode } from "../../workouts/domain/workout";
@@ -18,6 +19,9 @@ interface TimerScreenProps {
 
 export function TimerScreen({ mode, timeline, controller, onExit }: TimerScreenProps) {
   const view = useTimerView(controller);
+  // The summary replaces the running timer, even when it finishes by itself: the focus on its
+  // buttons goes to the summary's heading, and back to the timer's on Go again (T9 B4).
+  useHeadingFocus(view.status === "finished" ? "finished" : "running");
 
   if (view.status === "finished") {
     return (
