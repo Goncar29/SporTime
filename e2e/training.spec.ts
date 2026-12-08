@@ -67,6 +67,49 @@ test("trains a routine: a set done starts its rest, and the finished session sho
   await finishAndSeeHistory(page);
 });
 
+test("shows the record to beat, celebrates a heavier set and lists the record in History (personal records T4, S1-S4)", async ({
+  page,
+}) => {
+  await seedPush(page);
+  const record = page.getByText(/^Record: /);
+  const celebration = page.getByRole("status").filter({ hasText: "New record!" });
+  const finish = async () => {
+    await page.getByRole("button", { name: "Finish" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Finish this training?" })
+      .getByRole("button", { name: "Finish" })
+      .click();
+    await expect(page.getByRole("heading", { level: 1, name: "History" })).toBeVisible();
+  };
+
+  // The first time: nothing to beat, nothing celebrated.
+  await trainPush(page);
+  await expect(record).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Reps" }).fill("10");
+  await page.getByRole("textbox", { name: "Weight", exact: true }).fill("60");
+  await page.getByRole("button", { name: "Set done" }).click();
+  await expect(page.getByRole("list", { name: "Sets done" })).toHaveText("Set 1: 10 × 60 kg");
+  await expect(celebration).toHaveCount(0);
+  await finish();
+
+  // Again, heavier: the record to beat shows before the set, and the set beats it.
+  await trainPush(page);
+  await expect(record).toHaveText("Record: 60 kg · est. 1RM 80 kg");
+  await page.getByRole("textbox", { name: "Reps" }).fill("10");
+  await page.getByRole("textbox", { name: "Weight", exact: true }).fill("70");
+  await page.getByRole("button", { name: "Set done" }).click();
+  await expect(celebration).toHaveText("New record! Heaviest: 70 kg · Estimated 1RM: 93.3 kg");
+  await expect(celebration).toBeVisible();
+  await finish();
+
+  const records = page.getByRole("region", { name: "Personal records" });
+  await expect(records.getByRole("listitem")).toHaveText([
+    /Bench press\s*Heaviest: 70 kg · Estimated 1RM: 93\.3 kg/,
+  ]);
+  // Every session was loaded, so no cut-off note.
+  await expect(records.getByText(/last 100/)).toHaveCount(0);
+});
+
 test("resumes a training after a reload, where it was, and finishes it (T11, S13)", async ({
   page,
 }) => {

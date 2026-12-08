@@ -73,5 +73,11 @@ test("History counts the streak past the 100 loaded sessions and says progress i
 
   await openTab(page, "History");
   await expect(page.getByText("105 weeks in a row")).toBeVisible();
-  await expect(page.getByText("From your last 100 sessions")).toBeVisible();
+  // The chart and the personal records each say they come from the loaded sessions.
+  await expect(
+    page.getByRole("region", { name: "Progress" }).getByText("From your last 100 sessions"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Personal records" }).getByText("From your last 100 sessions"),
+  ).toBeVisible();
 });
