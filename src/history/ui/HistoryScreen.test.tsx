@@ -476,17 +476,25 @@ describe("HistoryScreen", () => {
     });
   });
 
-  describe("Sessions | Progress (personal records T5, S5)", () => {
+  describe("Sessions | Calendar | Progress (personal records T5, S5; calendar T2, S1)", () => {
     const view = (group: string, name: string) =>
       within(screen.getByRole("group", { name: group })).getByRole("button", { name });
 
     // These tests use `trained`, not `entries`, which an earlier test changes.
     const sessions = () => screen.queryAllByRole("button", { name: /^Delete session of / });
 
+    const options = (group: string) =>
+      within(screen.getByRole("group", { name: group }))
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+
     it("opens on the sessions, with the progress one tap away", () => {
       renderIn("en", trained);
+      expect(options("History view")).toEqual(["Sessions", "Calendar", "Progress"]);
       expect(view("History view", "Sessions")).toHaveAttribute("aria-pressed", "true");
+      expect(view("History view", "Calendar")).toHaveAttribute("aria-pressed", "false");
       expect(view("History view", "Progress")).toHaveAttribute("aria-pressed", "false");
+      expect(screen.queryByRole("region", { name: "Calendar" })).not.toBeInTheDocument();
       expect(sessions()).toHaveLength(trained.length);
       expect(screen.queryByRole("region", { name: "Progress" })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Personal records" })).not.toBeInTheDocument();
@@ -506,9 +514,55 @@ describe("HistoryScreen", () => {
       expect(screen.queryByRole("region", { name: "Personal records" })).not.toBeInTheDocument();
     });
 
+    it("shows the calendar of the current month under Calendar, without the sessions or the progress", () => {
+      renderIn("en", trained);
+      fireEvent.click(view("History view", "Calendar"));
+      expect(view("History view", "Calendar")).toHaveAttribute("aria-pressed", "true");
+      expect(view("History view", "Sessions")).toHaveAttribute("aria-pressed", "false");
+      const calendar = within(screen.getByRole("region", { name: "Calendar" }));
+      expect(calendar.getByRole("heading", { level: 2, name: "December 2026" })).toBeVisible();
+      expect(calendar.getByRole("button", { name: "December 9: 1 routine" })).toBeVisible();
+      expect(calendar.getByRole("button", { name: "December 3: 1 timer" })).toBeVisible();
+      expect(sessions()).toHaveLength(0);
+      expect(screen.queryByRole("region", { name: "Progress" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Personal records" })).not.toBeInTheDocument();
+      expect(screen.getByText("3 weeks in a row")).toBeInTheDocument();
+
+      fireEvent.click(view("History view", "Progress"));
+      expect(screen.queryByRole("region", { name: "Calendar" })).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Progress" })).toBeInTheDocument();
+    });
+
+    it("notes the calendar comes from the last 100 sessions where it reaches before them (D5)", () => {
+      /** `total` timers from 5 December on, so the loaded sessions start that day. */
+      const fromDay5 = (total: number): HistoryEntry[] =>
+        Array.from({ length: total }, (_, index) => ({
+          ...timerOn(5),
+          id: `c${index}`,
+          finishedAt: day(5) + (total - index) * 60_000,
+        }));
+      renderIn("en", fromDay5(100));
+      fireEvent.click(view("History view", "Calendar"));
+      const calendar = () => within(screen.getByRole("region", { name: "Calendar" }));
+      expect(calendar().getByText("From your last 100 sessions")).toBeInTheDocument();
+      cleanup();
+      renderIn("en", fromDay5(99));
+      fireEvent.click(view("History view", "Calendar"));
+      expect(calendar().getByRole("button", { name: "December 5: 99 timers" })).toBeVisible();
+      expect(screen.queryByText(/last 100 sessions/)).not.toBeInTheDocument();
+    });
+
     it("says it in Spanish", () => {
       renderIn("es", trained);
+      expect(options("Vista del historial")).toEqual(["Sesiones", "Calendario", "Progreso"]);
       expect(view("Vista del historial", "Sesiones")).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(view("Vista del historial", "Calendario"));
+      expect(
+        within(screen.getByRole("region", { name: "Calendario" })).getByRole("heading", {
+          level: 2,
+          name: "diciembre de 2026",
+        }),
+      ).toBeVisible();
       fireEvent.click(view("Vista del historial", "Progreso"));
       expect(screen.getByRole("region", { name: "Récords personales" })).toBeInTheDocument();
     });
@@ -518,6 +572,34 @@ describe("HistoryScreen", () => {
       expect(screen.getByText("3 weeks in a row")).toBeInTheDocument();
       fireEvent.click(view("History view", "Progress"));
       expect(screen.getByText("3 weeks in a row")).toBeInTheDocument();
+    });
+
+    it("goes back to the sessions when the list empties while on Calendar", () => {
+      let push: (list: HistoryEntry[]) => void = () => undefined;
+      const log: HistoryLog = {
+        ...logOf(trained),
+        subscribe(onData) {
+          push = onData;
+          onData(trained);
+          return () => undefined;
+        },
+      };
+      const store = { get: () => "en" as const, set: () => undefined };
+      render(
+        <I18nProvider store={store} browserLanguages={["en"]}>
+          <HistoryScreen log={log} now={() => NOW} />
+        </I18nProvider>,
+      );
+      fireEvent.click(view("History view", "Calendar"));
+      act(() => {
+        push([]);
+      });
+      expect(screen.queryByRole("region", { name: "Calendar" })).not.toBeInTheDocument();
+      act(() => {
+        push(trained);
+      });
+      expect(view("History view", "Sessions")).toHaveAttribute("aria-pressed", "true");
+      expect(sessions()).toHaveLength(trained.length);
     });
 
     it("goes back to the sessions when the list empties while on Progress", () => {

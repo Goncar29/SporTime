@@ -155,6 +155,16 @@ export const es: Messages = {
   progress: "Progreso",
   historyView: "Vista del historial",
   sessions: "Sesiones",
+  calendar: "Calendario",
+  previousMonth: "Mes anterior",
+  nextMonth: "Mes siguiente",
+  calendarDay: (date, routines, timers) =>
+    `${date}: ${[
+      routines > 0 && `${routines} ${routines === 1 ? "rutina" : "rutinas"}`,
+      timers > 0 && `${timers} ${timers === 1 ? "timer" : "timers"}`,
+    ]
+      .filter(Boolean)
+      .join(", ")}`,
   progressEmpty: "Registrá repeticiones o pesos en una rutina para ver tu progreso acá.",
   progressExercise: "Ejercicio",
   progressSummary: (name, from, to, sessions) =>

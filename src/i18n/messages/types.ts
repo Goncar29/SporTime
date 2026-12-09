@@ -91,6 +91,15 @@ export interface Messages {
   /** The History switch between its sessions and its progress (personal records T5, S5). */
   historyView: string;
   sessions: string;
+  /** The History view of the trained days, month by month (calendar T2, S1). */
+  calendar: string;
+  previousMonth: string;
+  nextMonth: string;
+  /**
+   * A trained day's accessible name in the calendar (S2, D3): `date` already written like
+   * "December 9", then how many routines and timers, leaving out a kind with none.
+   */
+  calendarDay(date: string, routines: number, timers: number): string;
   /** The Progress view of History with nothing to chart or list yet (S5). */
   progressEmpty: string;
   progressExercise: string;

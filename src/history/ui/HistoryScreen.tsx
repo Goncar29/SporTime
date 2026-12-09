@@ -7,12 +7,14 @@ import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { formatClock } from "../../timer/domain/format";
 import { MARK_KINDS } from "../../workouts/domain/workout";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
+import { loadedSince } from "../domain/calendar";
 import { isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
 import { streakEdge, trainedExercises, weekStart, weeklyStreak } from "../domain/progress";
 import { allRecords } from "../domain/records";
 import styles from "./HistoryScreen.module.css";
 import { PersonalRecords } from "./PersonalRecords";
 import { ProgressChart } from "./ProgressChart";
+import { TrainingCalendar } from "./TrainingCalendar";
 
 interface HistoryScreenProps {
   log: HistoryLog;
@@ -25,7 +27,7 @@ interface HistoryScreenProps {
   saveFailure?: StoreFailureKind | null;
 }
 
-const HISTORY_VIEWS = ["sessions", "progress"] as const;
+const HISTORY_VIEWS = ["sessions", "calendar", "progress"] as const;
 type HistoryView = (typeof HISTORY_VIEWS)[number];
 
 /** About five years: past it the streak shows as "N+" rather than counting on. */
@@ -85,9 +87,13 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
   const [pending, setPending] = useState<HistoryEntry | null>(null);
   const [removeFailure, setRemoveFailure] = useState<StoreFailureKind | null>(null);
-  // The sessions first; the chart and the records, which grow with every exercise, one tap away (S5).
+  // The sessions first; the calendar, the chart and the records one tap away (S5, calendar S1).
   const [view, setView] = useState<HistoryView>("sessions");
-  const viewLabels: Record<HistoryView, string> = { sessions: t.sessions, progress: t.progress };
+  const viewLabels: Record<HistoryView, string> = {
+    sessions: t.sessions,
+    calendar: t.calendar,
+    progress: t.progress,
+  };
   // Without sessions there is no switch, so come back to them for when they return (R3-003).
   if (items?.length === 0 && view !== "sessions") setView("sessions");
 
@@ -154,6 +160,10 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
             </button>
           ))}
         </div>
+      )}
+
+      {items && items.length > 0 && view === "calendar" && (
+        <TrainingCalendar entries={items} now={time} since={loadedSince(items, full)} />
       )}
 
       {items && view === "progress" && (

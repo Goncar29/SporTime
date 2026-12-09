@@ -498,3 +498,18 @@ it("titles the list of personal records in History (personal records T3, S4)", (
   expect(MESSAGES.en.personalRecords).toBe("Personal records");
   expect(MESSAGES.es.personalRecords).toBe("Récords personales");
 });
+
+it("names the History calendar, its months and each trained day (calendar T2, S1, S2, D3)", () => {
+  expect(MESSAGES.en.calendar).toBe("Calendar");
+  expect(MESSAGES.es.calendar).toBe("Calendario");
+  expect(MESSAGES.en.previousMonth).toBe("Previous month");
+  expect(MESSAGES.es.previousMonth).toBe("Mes anterior");
+  expect(MESSAGES.en.nextMonth).toBe("Next month");
+  expect(MESSAGES.es.nextMonth).toBe("Mes siguiente");
+  expect(MESSAGES.en.calendarDay("December 9", 1, 1)).toBe("December 9: 1 routine, 1 timer");
+  expect(MESSAGES.en.calendarDay("December 9", 2, 0)).toBe("December 9: 2 routines");
+  expect(MESSAGES.en.calendarDay("December 9", 0, 3)).toBe("December 9: 3 timers");
+  expect(MESSAGES.es.calendarDay("9 de diciembre", 1, 1)).toBe("9 de diciembre: 1 rutina, 1 timer");
+  expect(MESSAGES.es.calendarDay("9 de diciembre", 2, 0)).toBe("9 de diciembre: 2 rutinas");
+  expect(MESSAGES.es.calendarDay("9 de diciembre", 0, 2)).toBe("9 de diciembre: 2 timers");
+});
