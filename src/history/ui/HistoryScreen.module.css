@@ -47,6 +47,39 @@
   font-size: 1.25rem;
 }
 
+.views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.view {
+  min-height: 44px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.view[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.view:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
 .list {
   display: flex;
   flex-direction: column;

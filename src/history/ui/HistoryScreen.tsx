@@ -8,7 +8,8 @@ import { formatClock } from "../../timer/domain/format";
 import { MARK_KINDS } from "../../workouts/domain/workout";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import { isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
-import { streakEdge, weekStart, weeklyStreak } from "../domain/progress";
+import { streakEdge, trainedExercises, weekStart, weeklyStreak } from "../domain/progress";
+import { allRecords } from "../domain/records";
 import styles from "./HistoryScreen.module.css";
 import { PersonalRecords } from "./PersonalRecords";
 import { ProgressChart } from "./ProgressChart";
@@ -23,6 +24,9 @@ interface HistoryScreenProps {
    */
   saveFailure?: StoreFailureKind | null;
 }
+
+const HISTORY_VIEWS = ["sessions", "progress"] as const;
+type HistoryView = (typeof HISTORY_VIEWS)[number];
 
 /** About five years: past it the streak shows as "N+" rather than counting on. */
 const MAX_COUNTED_WEEKS = 260;
@@ -81,6 +85,8 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
   const [pending, setPending] = useState<HistoryEntry | null>(null);
   const [removeFailure, setRemoveFailure] = useState<StoreFailureKind | null>(null);
+  // The sessions first; the chart and the records, which grow with every exercise, one tap away (S5).
+  const [view, setView] = useState<HistoryView>("sessions");
 
   const remove = (entry: HistoryEntry) => {
     setPending(null);
@@ -130,11 +136,37 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
 
       {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
 
-      {items && <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />}
-
-      {items && <PersonalRecords entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />}
-
       {items && items.length > 0 && (
+        <div className={styles.views} role="group" aria-label={t.historyView}>
+          {HISTORY_VIEWS.map((option) => (
+            <button
+              key={option}
+              className={styles.view}
+              aria-pressed={option === view}
+              onClick={() => {
+                setView(option);
+              }}
+            >
+              {option === "sessions" ? t.sessions : t.progress}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {items && view === "progress" && (
+        <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+      )}
+
+      {items && view === "progress" && (
+        <PersonalRecords entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+      )}
+
+      {items &&
+        view === "progress" &&
+        trainedExercises(items).length === 0 &&
+        allRecords(items).length === 0 && <p className={styles.empty}>{t.progressEmpty}</p>}
+
+      {items && items.length > 0 && view === "sessions" && (
         <ul className={styles.list}>
           {items.map((entry) => {
             const routine = isRoutineSession(entry);

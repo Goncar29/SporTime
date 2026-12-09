@@ -153,6 +153,9 @@ export const es: Messages = {
     `${weeks}+ ${weeks === 1 ? "semana seguida" : "semanas seguidas"}`,
   progressWindow: (sessions) => `De tus últimas ${sessions} sesiones`,
   progress: "Progreso",
+  historyView: "Vista del historial",
+  sessions: "Sesiones",
+  progressEmpty: "Registrá repeticiones o pesos en una rutina para ver tu progreso acá.",
   progressExercise: "Ejercicio",
   progressSummary: (name, from, to, sessions) =>
     sessions === 1

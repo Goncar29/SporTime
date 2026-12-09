@@ -52,6 +52,18 @@ function renderIn(language: "en" | "es", list: HistoryEntry[] = entries, now = N
   );
 }
 
+/** Renders History and opens its Progress view, where the chart and the records are (S5). */
+function renderProgressIn(language: "en" | "es", list: HistoryEntry[] = entries, now = NOW) {
+  renderIn(language, list, now);
+  openProgress(language);
+}
+
+const openProgress = (language: "en" | "es") => {
+  fireEvent.click(
+    screen.getByRole("button", { name: language === "en" ? "Progress" : "Progreso" }),
+  );
+};
+
 /** A local day of December 2026 (0 and below fall in November). */
 const day = (date: number) => new Date(2026, 11, date, 18).getTime();
 
@@ -92,7 +104,7 @@ const trained: HistoryEntry[] = [
 describe("HistoryScreen", () => {
   it("lists a routine session with its name, time and how many exercises and sets", () => {
     renderIn("en");
-    // The sessions are the last list, after the personal records.
+    // The sessions are the last list.
     const [routine, timer] = within(screen.getAllByRole("list").at(-1)!).getAllByRole("listitem");
     expect(within(routine!).getByText("Día A")).toBeInTheDocument();
     expect(within(routine!).getByText("30:30")).toBeInTheDocument();
@@ -138,7 +150,7 @@ describe("HistoryScreen", () => {
     const chart = () => screen.getByRole("img");
 
     it("charts the heaviest set of each session of the first exercise, oldest first", () => {
-      renderIn("en", trained);
+      renderProgressIn("en", trained);
       expect(screen.getByRole("heading", { level: 2, name: "Progress" })).toBeInTheDocument();
       const select = screen.getByRole("combobox", { name: "Exercise" });
       expect(
@@ -159,7 +171,7 @@ describe("HistoryScreen", () => {
     });
 
     it("says a single session's weight and day instead of charting a lone dot", () => {
-      renderIn("en", trained);
+      renderProgressIn("en", trained);
       fireEvent.change(screen.getByRole("combobox", { name: "Exercise" }), {
         target: { value: "Sentadilla" },
       });
@@ -171,7 +183,7 @@ describe("HistoryScreen", () => {
     });
 
     it("says it in Spanish", () => {
-      renderIn("es", trained);
+      renderProgressIn("es", trained);
       expect(screen.getByRole("heading", { level: 2, name: "Progreso" })).toBeInTheDocument();
       expect(screen.getByRole("combobox", { name: "Ejercicio" })).toHaveValue("Press banca");
       expect(chart()).toHaveAccessibleName(
@@ -191,7 +203,7 @@ describe("HistoryScreen", () => {
     });
 
     it("has no progress section without exercises done with a weight", () => {
-      renderIn("en", [
+      renderProgressIn("en", [
         timerOn(9),
         {
           id: "r",
@@ -201,14 +213,13 @@ describe("HistoryScreen", () => {
           activeMs: 1000,
         },
       ]);
-      expect(screen.getByText("1 exercise · 1 set")).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Progress" })).not.toBeInTheDocument();
       expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
       expect(screen.queryByRole("img")).not.toBeInTheDocument();
     });
 
     it("charts an exercise whose weight was logged only the second time in a session (JD-A-005)", () => {
-      renderIn("en", [
+      renderProgressIn("en", [
         {
           id: "r",
           routine: "Día A",
@@ -321,13 +332,16 @@ describe("HistoryScreen", () => {
 
     it("notes that the progress comes from the last 100 sessions, only when 100 were loaded", () => {
       renderWith(weekly(100), () => new Promise(() => undefined));
+      openProgress("en");
       const progress = (name: string) => within(screen.getByRole("region", { name }));
       expect(progress("Progress").getByText("From your last 100 sessions")).toBeInTheDocument();
       cleanup();
       renderWith(weekly(100), () => new Promise(() => undefined), "es");
+      openProgress("es");
       expect(progress("Progreso").getByText("De tus últimas 100 sesiones")).toBeInTheDocument();
       cleanup();
       renderWith(weekly(99), () => new Promise(() => undefined));
+      openProgress("en");
       expect(screen.getByRole("heading", { name: "Progress" })).toBeInTheDocument();
       expect(screen.queryByText(/last 100 sessions/)).not.toBeInTheDocument();
     });
@@ -365,7 +379,7 @@ describe("HistoryScreen", () => {
         .map((item) => item.textContent);
 
     it("lists each exercise's records, newest first, in the unit of the set that holds each", () => {
-      renderIn("en", withRecords);
+      renderProgressIn("en", withRecords);
       expect(
         screen.getByRole("heading", { level: 2, name: "Personal records" }),
       ).toBeInTheDocument();
@@ -380,7 +394,7 @@ describe("HistoryScreen", () => {
     });
 
     it("says it in Spanish", () => {
-      renderIn("es", withRecords);
+      renderProgressIn("es", withRecords);
       expect(
         screen.getByRole("heading", { level: 2, name: "Récords personales" }),
       ).toBeInTheDocument();
@@ -391,7 +405,7 @@ describe("HistoryScreen", () => {
     });
 
     it("has no records section without records", () => {
-      renderIn("en", [
+      renderProgressIn("en", [
         timerOn(9),
         {
           id: "r",
@@ -401,9 +415,24 @@ describe("HistoryScreen", () => {
           activeMs: 1000,
         },
       ]);
-      expect(screen.getByText("2 exercises · 2 sets")).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Personal records" })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Personal records" })).not.toBeInTheDocument();
+    });
+
+    it("says how to fill Progress when there is nothing to chart or list (S5)", () => {
+      const nothing: HistoryEntry[] = [timerOn(9)];
+      renderProgressIn("en", nothing);
+      expect(
+        screen.getByText("Log reps or weights in a routine to see your progress here."),
+      ).toBeInTheDocument();
+      cleanup();
+      renderProgressIn("es", nothing);
+      expect(
+        screen.getByText("Registrá repeticiones o pesos en una rutina para ver tu progreso acá."),
+      ).toBeInTheDocument();
+      cleanup();
+      renderProgressIn("en", trained);
+      expect(screen.queryByText(/to see your progress here/)).not.toBeInTheDocument();
     });
 
     it("notes the records come from the last 100 sessions, only when 100 were loaded (S1)", () => {
@@ -423,6 +452,7 @@ describe("HistoryScreen", () => {
             <HistoryScreen log={logOf(list, never)} now={() => NOW} />
           </I18nProvider>,
         );
+        openProgress(language);
       };
       show(weeklyBench(100), "en");
       expect(
@@ -439,6 +469,57 @@ describe("HistoryScreen", () => {
         "Press bancaHeaviest: 60 kg · Estimated 1RM: 76 kg",
       ]);
       expect(within(records("Personal records")).queryByText(/last 100/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Sessions | Progress (personal records T5, S5)", () => {
+    const view = (group: string, name: string) =>
+      within(screen.getByRole("group", { name: group })).getByRole("button", { name });
+
+    // `trained`, not `entries`, which an earlier test changes.
+    const sessions = () => screen.queryAllByRole("button", { name: /^Delete session of / });
+
+    it("opens on the sessions, with the progress one tap away", () => {
+      renderIn("en", trained);
+      expect(view("History view", "Sessions")).toHaveAttribute("aria-pressed", "true");
+      expect(view("History view", "Progress")).toHaveAttribute("aria-pressed", "false");
+      expect(sessions()).toHaveLength(trained.length);
+      expect(screen.queryByRole("region", { name: "Progress" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Personal records" })).not.toBeInTheDocument();
+    });
+
+    it("shows the chart and the records under Progress, without the sessions, and goes back", () => {
+      renderIn("en", trained);
+      fireEvent.click(view("History view", "Progress"));
+      expect(view("History view", "Progress")).toHaveAttribute("aria-pressed", "true");
+      expect(view("History view", "Sessions")).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByRole("region", { name: "Progress" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Personal records" })).toBeInTheDocument();
+      expect(sessions()).toHaveLength(0);
+
+      fireEvent.click(view("History view", "Sessions"));
+      expect(sessions()).toHaveLength(trained.length);
+      expect(screen.queryByRole("region", { name: "Personal records" })).not.toBeInTheDocument();
+    });
+
+    it("says it in Spanish", () => {
+      renderIn("es", trained);
+      expect(view("Vista del historial", "Sesiones")).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(view("Vista del historial", "Progreso"));
+      expect(screen.getByRole("region", { name: "Récords personales" })).toBeInTheDocument();
+    });
+
+    it("keeps the streak above both views", () => {
+      renderIn("en", trained);
+      expect(screen.getByText("3 weeks in a row")).toBeInTheDocument();
+      fireEvent.click(view("History view", "Progress"));
+      expect(screen.getByText("3 weeks in a row")).toBeInTheDocument();
+    });
+
+    it("has no switch without sessions", () => {
+      renderIn("en", []);
+      expect(screen.queryByRole("group", { name: "History view" })).not.toBeInTheDocument();
+      expect(screen.getByText("No finished workouts yet.")).toBeInTheDocument();
     });
   });
 

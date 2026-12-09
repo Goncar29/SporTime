@@ -145,6 +145,9 @@ export const en: Messages = {
   weeklyStreakAtLeast: (weeks) => `${weeks}+ ${weeks === 1 ? "week" : "weeks"} in a row`,
   progressWindow: (sessions) => `From your last ${sessions} sessions`,
   progress: "Progress",
+  historyView: "History view",
+  sessions: "Sessions",
+  progressEmpty: "Log reps or weights in a routine to see your progress here.",
   progressExercise: "Exercise",
   progressSummary: (name, from, to, sessions) =>
     sessions === 1

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openTab } from "./helpers";
+import { openProgress, openTab } from "./helpers";
 
 /** The fake signed-in user's routines (see fakeAuthGateway and fakeRoutineLibrary). */
 const ROUTINES_KEY = "sportime.fakeRoutines.e2e-user";
@@ -102,6 +102,7 @@ test("shows the record to beat, celebrates a heavier set and lists the record in
   await expect(celebration).toBeVisible();
   await finish();
 
+  await openProgress(page);
   const records = page.getByRole("region", { name: "Personal records" });
   await expect(records.getByRole("listitem")).toHaveText([
     /Bench press\s*Heaviest: 70 kg · Estimated 1RM: 93\.3 kg/,

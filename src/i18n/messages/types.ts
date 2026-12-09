@@ -88,6 +88,11 @@ export interface Messages {
   progressWindow(sessions: number): string;
   /** The weight progress of one exercise (T4, S4). */
   progress: string;
+  /** The History switch between its sessions and its progress (personal records T5, S5). */
+  historyView: string;
+  sessions: string;
+  /** The Progress view of History with nothing to chart or list yet (S5). */
+  progressEmpty: string;
   progressExercise: string;
   /**
    * The chart's accessible name; `name` arrives isolated, `from` and `to` already written like
