@@ -10,6 +10,13 @@ export const openProgress = (page: Page) =>
     .getByRole("button", { name: /^(Progress|Progreso)$/ })
     .click();
 
+/** Opens History's Calendar view (trained days of a month), in either language. */
+export const openCalendar = (page: Page) =>
+  page
+    .getByRole("group", { name: /^(History view|Vista del historial)$/ })
+    .getByRole("button", { name: /^(Calendar|Calendario)$/ })
+    .click();
+
 /** Opens a section from the bottom tab bar, named in either language. */
 export const openTab = (page: Page, name: TabName) =>
   page
