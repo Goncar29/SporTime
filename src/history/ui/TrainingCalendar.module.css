@@ -110,6 +110,8 @@
   background: var(--accent);
 }
 
+/* On the chosen day's accent fill the routine mark (accent too) would vanish, so it turns
+   ink; the timer mark keeps its own color, which still shows on the accent. */
 .trained[aria-pressed="true"] .routine {
   background: var(--ink);
 }

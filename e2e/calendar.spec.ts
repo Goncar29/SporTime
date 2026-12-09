@@ -195,6 +195,20 @@ test.describe("en español", () => {
       expect(box!.x + box!.width).toBeLessThanOrEqual(320);
     }
 
+    // The Sessions list, whose row is shared with the calendar, keeps each delete button whole
+    // at the right of its row.
+    const deletes = page.getByRole("button", { name: /^Eliminar la sesión del / });
+    await expect(deletes).toHaveCount(3);
+    for (const remove of await deletes.all()) {
+      const box = await remove.boundingBox();
+      const row = await remove.locator("xpath=ancestor::li[1]").boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+      expect(box!.x).toBeGreaterThan(row!.x + row!.width / 2);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+
     await openCalendar(page);
     const calendar = page.getByRole("region", { name: "Calendario" });
     await calendar
