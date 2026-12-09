@@ -157,6 +157,7 @@ export const en: Messages = {
     ]
       .filter(Boolean)
       .join(", ")}`,
+  sessionsOn: (date) => `Sessions on ${date}`,
   progressEmpty: "Log reps or weights in a routine to see your progress here.",
   progressExercise: "Exercise",
   progressSummary: (name, from, to, sessions) =>

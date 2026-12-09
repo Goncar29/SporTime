@@ -50,7 +50,7 @@ export function monthGrid(year: number, month: number): (number | null)[][] {
   return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
 }
 
-/** `at` moved by `months` (negative: earlier), across years. */
+/** The month `months` after the given one (negative: earlier), across years. */
 export function addMonths({ year, month }: CalendarMonth, months: number): CalendarMonth {
   const date = new Date(year, month + months, 1);
   return { year: date.getFullYear(), month: date.getMonth() };
@@ -66,7 +66,10 @@ export function loadedSince(entries: readonly HistoryEntry[], full: boolean): nu
   return new Date(oldest.getFullYear(), oldest.getMonth(), oldest.getDate()).getTime();
 }
 
-/** Whether the month has days before `since` (from `loadedSince`), so the D5 note shows. */
+/**
+ * Whether the month may miss sessions, so the D5 note shows: it has days before `since` (from
+ * `loadedSince`) or holds that day, which the window may have cut partway, also on the 1st (R3-001).
+ */
 export function monthReachesBefore(year: number, month: number, since: number | null): boolean {
-  return since !== null && new Date(year, month, 1).getTime() < since;
+  return since !== null && new Date(year, month, 1).getTime() <= since;
 }

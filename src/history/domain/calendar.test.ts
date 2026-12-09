@@ -145,9 +145,13 @@ describe("monthReachesBefore", () => {
     expect(monthReachesBefore(2026, 1, since)).toBe(true);
   });
 
-  it("is false for a month fully loaded, or when nothing is cut", () => {
+  it("is true for the month of the oldest loaded day when it is the 1st, which may be cut (R3-001)", () => {
+    expect(monthReachesBefore(2026, 2, new Date(2026, 2, 1).getTime())).toBe(true);
+  });
+
+  it("is false for a month after the oldest loaded day, or when nothing is cut", () => {
     expect(monthReachesBefore(2026, 3, since)).toBe(false);
-    expect(monthReachesBefore(2026, 2, new Date(2026, 2, 1).getTime())).toBe(false);
+    expect(monthReachesBefore(2026, 3, new Date(2026, 2, 31).getTime())).toBe(false);
     expect(monthReachesBefore(2026, 2, null)).toBe(false);
   });
 });

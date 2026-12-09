@@ -513,3 +513,8 @@ it("names the History calendar, its months and each trained day (calendar T2, S1
   expect(MESSAGES.es.calendarDay("9 de diciembre", 2, 0)).toBe("9 de diciembre: 2 rutinas");
   expect(MESSAGES.es.calendarDay("9 de diciembre", 0, 2)).toBe("9 de diciembre: 2 timers");
 });
+
+it("titles the sessions of the day chosen in the calendar (calendar T3, S3)", () => {
+  expect(MESSAGES.en.sessionsOn("December 9")).toBe("Sessions on December 9");
+  expect(MESSAGES.es.sessionsOn("9 de diciembre")).toBe("Sesiones del 9 de diciembre");
+});

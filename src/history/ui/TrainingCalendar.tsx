@@ -10,6 +10,7 @@ import {
   type CalendarMonth,
 } from "../domain/calendar";
 import type { HistoryEntry } from "../domain/historyEntry";
+import { SessionRow } from "./SessionRow";
 import styles from "./TrainingCalendar.module.css";
 
 interface TrainingCalendarProps {
@@ -36,6 +37,8 @@ const order = ({ year, month }: CalendarMonth) => year * 12 + month;
 /**
  * The trained days of a month, Monday first (calendar T2, S1, S2, D1-D3, D5): each trained day a
  * button saying its routines and timers, marked by kind; today outlined; no months after now.
+ * Tapping a trained day lists its sessions under the month, newest first; tapping it again or
+ * changing the month closes the list (calendar T3, S3).
  *
  * Marks: `[data-mark="routine"]` and `[data-mark="timer"]`, drawn only (the name says it).
  */
@@ -44,10 +47,16 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
   const id = useId();
   const current = monthOf(now);
   const [shown, setShown] = useState<CalendarMonth>(current);
+  const [selected, setSelected] = useState<string | null>(null);
   const atCurrent = order(shown) >= order(current);
+  const show = (month: CalendarMonth) => {
+    setShown(month);
+    setSelected(null);
+  };
 
   const monthName = new Intl.DateTimeFormat(language, { month: "long", year: "numeric" });
   const dayName = new Intl.DateTimeFormat(language, { month: "long", day: "numeric" });
+  const timeOfDay = new Intl.DateTimeFormat(language, { timeStyle: "short" });
   const weekday = (format: "narrow" | "long") =>
     new Intl.DateTimeFormat(language, { weekday: format });
   const weekdays = Array.from({ length: 7 }, (_, index) => {
@@ -58,6 +67,12 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
   const byDay = sessionsByDay(entries);
   const today = dayKey(now);
   const first = new Date(shown.year, shown.month, 1);
+  const daySessions =
+    selected === null
+      ? []
+      : entries
+          .filter(({ finishedAt }) => dayKey(finishedAt) === selected)
+          .sort((a, b) => b.finishedAt - a.finishedAt);
 
   return (
     <section className={styles.section} aria-label={t.calendar}>
@@ -67,7 +82,7 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
           className={styles.move}
           aria-label={t.previousMonth}
           onClick={() => {
-            setShown(addMonths(shown, -1));
+            show(addMonths(shown, -1));
           }}
         >
           ‹
@@ -81,7 +96,7 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
           aria-label={t.nextMonth}
           disabled={atCurrent}
           onClick={() => {
-            setShown(addMonths(shown, 1));
+            show(addMonths(shown, 1));
           }}
         >
           ›
@@ -120,7 +135,9 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
                           sessions.timers.length,
                         )}
                         aria-current={isToday ? "date" : undefined}
+                        aria-pressed={key === selected}
                         onClick={() => {
+                          setSelected(key === selected ? null : key);
                           onSelectDay?.(key);
                         }}
                       >
@@ -153,6 +170,19 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
 
       {monthReachesBefore(shown.year, shown.month, since) && (
         <p className={styles.window}>{t.progressWindow(HISTORY_WINDOW)}</p>
+      )}
+
+      {selected !== null && daySessions.length > 0 && (
+        <section className={styles.daySessions} aria-labelledby={`${id}-day`}>
+          <h3 id={`${id}-day`} className={styles.dayTitle}>
+            {t.sessionsOn(dayName.format(daySessions[0]!.finishedAt))}
+          </h3>
+          <ul className={styles.dayList}>
+            {daySessions.map((entry) => (
+              <SessionRow key={entry.id} entry={entry} when={timeOfDay.format(entry.finishedAt)} />
+            ))}
+          </ul>
+        </section>
       )}
     </section>
   );

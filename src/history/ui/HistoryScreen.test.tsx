@@ -533,6 +533,20 @@ describe("HistoryScreen", () => {
       expect(screen.getByRole("region", { name: "Progress" })).toBeInTheDocument();
     });
 
+    it("lists a chosen day's sessions under the calendar, without deleting from there (calendar T3, S3)", () => {
+      renderIn("en", trained);
+      fireEvent.click(view("History view", "Calendar"));
+      fireEvent.click(screen.getByRole("button", { name: "December 9: 1 routine" }));
+      const day = within(screen.getByRole("region", { name: "Sessions on December 9" }));
+      const [item, ...rest] = day.getAllByRole("listitem");
+      expect(rest).toHaveLength(0);
+      expect(within(item!).getByText("Día A")).toBeInTheDocument();
+      expect(within(item!).getByText("30:00")).toBeInTheDocument();
+      expect(within(item!).getByText("2 exercises · 3 sets")).toBeInTheDocument();
+      expect(day.queryByRole("button")).not.toBeInTheDocument();
+      expect(sessions()).toHaveLength(0);
+    });
+
     it("notes the calendar comes from the last 100 sessions where it reaches before them (D5)", () => {
       /** `total` timers from 5 December on, so the loaded sessions start that day. */
       const fromDay5 = (total: number): HistoryEntry[] =>

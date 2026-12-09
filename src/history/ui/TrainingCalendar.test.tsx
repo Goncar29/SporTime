@@ -19,9 +19,9 @@ const routine = (finishedAt: number): HistoryEntry => ({
   finishedAt,
   activeMs: 1_800_000,
 });
-const timer = (finishedAt: number): HistoryEntry => ({
+const timer = (finishedAt: number, mode: "tabata" | "emom" = "tabata"): HistoryEntry => ({
   id: `t${next++}`,
-  config: defaultConfig("tabata"),
+  config: defaultConfig(mode),
   finishedAt,
   activeMs: 240_000,
   marks: 0,
@@ -31,7 +31,7 @@ const timer = (finishedAt: number): HistoryEntry => ({
 const sessions: HistoryEntry[] = [
   routine(at(11, 9)),
   routine(at(11, 7, 20)),
-  timer(at(11, 7, 19)),
+  timer(at(11, 7, 19), "emom"),
   routine(at(11, 7, 9)),
   timer(at(11, 7, 8)),
   timer(at(11, 3)),
@@ -210,10 +210,15 @@ describe("TrainingCalendar (calendar T2, S1, S2, D1-D3, D5)", () => {
     expect(calendar().getByText("From your last 100 sessions")).toBeInTheDocument();
   });
 
-  it("has no note on a month all loaded, nor without a cut (D5)", () => {
-    renderIn("en", { since: at(11, 1, 0) });
+  it("has no note on a month after the oldest loaded day (D5)", () => {
+    renderIn("en", { since: at(10, 20, 0) });
     expect(screen.queryByText(/last 100 sessions/)).not.toBeInTheDocument();
     fireEvent.click(calendar().getByRole("button", { name: "Previous month" }));
+    expect(calendar().getByText("From your last 100 sessions")).toBeInTheDocument();
+  });
+
+  it("notes the month whose 1st is the oldest loaded day, which may be cut (R3-001)", () => {
+    renderIn("en", { since: at(11, 1, 0) });
     expect(calendar().getByText("From your last 100 sessions")).toBeInTheDocument();
   });
 
@@ -233,5 +238,83 @@ describe("TrainingCalendar (calendar T2, S1, S2, D1-D3, D5)", () => {
     renderIn("en", { onSelectDay });
     fireEvent.click(calendar().getByRole("button", { name: /^December 7:/ }));
     expect(onSelectDay).toHaveBeenCalledWith("2026-12-07");
+  });
+});
+
+describe("TrainingCalendar: the chosen day's sessions (calendar T3, S3)", () => {
+  const time = (language: string, when: number) =>
+    new Intl.DateTimeFormat(language, { timeStyle: "short" }).format(when);
+  const day = (name: RegExp | string) => calendar().getByRole("button", { name });
+  const dayList = (name: string) => screen.queryByRole("region", { name });
+  const rows = (name: string) => within(dayList(name)!).getAllByRole("listitem");
+
+  it("lists the day's sessions under the calendar, newest first, with name or mode, time and duration", () => {
+    renderIn("en");
+    expect(dayList("Sessions on December 7")).not.toBeInTheDocument();
+    fireEvent.click(day(/^December 7:/));
+    expect(day(/^December 7:/)).toHaveAttribute("aria-pressed", "true");
+    expect(day(/^December 9:/)).toHaveAttribute("aria-pressed", "false");
+    const items = rows("Sessions on December 7");
+    expect(items).toHaveLength(4);
+    const expected = [
+      ["Día A", 20, "30:00"],
+      ["EMOM", 19, "04:00"],
+      ["Día A", 9, "30:00"],
+      ["Tabata", 8, "04:00"],
+    ] as const;
+    expected.forEach(([name, hour, duration], index) => {
+      const item = within(items[index]!);
+      expect(item.getByText(name)).toBeInTheDocument();
+      expect(item.getByText(time("en", at(11, 7, hour)))).toBeInTheDocument();
+      expect(item.getByText(duration)).toBeInTheDocument();
+    });
+    // The routine's name is the user's text, isolated.
+    expect(within(items[0]!).getByText("Día A").tagName).toBe("BDI");
+    expect(within(items[0]!).getByText("1 exercise · 1 set")).toBeInTheDocument();
+    // Listed only, not deleted from here: the calendar has no delete buttons.
+    expect(
+      within(dayList("Sessions on December 7")!).queryByRole("button"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Delete session/ })).not.toBeInTheDocument();
+  });
+
+  it("deselects the day on a second tap and moves to another day on its tap", () => {
+    renderIn("en");
+    fireEvent.click(day(/^December 7:/));
+    fireEvent.click(day(/^December 7:/));
+    expect(day(/^December 7:/)).toHaveAttribute("aria-pressed", "false");
+    expect(dayList("Sessions on December 7")).not.toBeInTheDocument();
+    fireEvent.click(day(/^December 7:/));
+    fireEvent.click(day(/^December 3:/));
+    expect(day(/^December 7:/)).toHaveAttribute("aria-pressed", "false");
+    expect(day(/^December 3:/)).toHaveAttribute("aria-pressed", "true");
+    expect(dayList("Sessions on December 7")).not.toBeInTheDocument();
+    expect(rows("Sessions on December 3")).toHaveLength(1);
+    expect(within(rows("Sessions on December 3")[0]!).getByText("Tabata")).toBeInTheDocument();
+  });
+
+  it("clears the chosen day when the month changes", () => {
+    renderIn("en");
+    fireEvent.click(day(/^December 7:/));
+    fireEvent.click(calendar().getByRole("button", { name: "Previous month" }));
+    expect(dayList("Sessions on December 7")).not.toBeInTheDocument();
+    expect(day("November 20: 1 routine")).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(calendar().getByRole("button", { name: "Next month" }));
+    expect(day(/^December 7:/)).toHaveAttribute("aria-pressed", "false");
+    expect(dayList("Sessions on December 7")).not.toBeInTheDocument();
+  });
+
+  it("says it in Spanish", () => {
+    renderIn("es");
+    fireEvent.click(
+      calendar("Calendario").getByRole("button", { name: "1 de diciembre: 1 rutina, 1 timer" }),
+    );
+    const items = rows("Sesiones del 1 de diciembre");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByText("Tabata")).toBeInTheDocument();
+    expect(within(items[0]!).getByText(time("es", at(11, 1, 23)))).toBeInTheDocument();
+    expect(within(items[1]!).getByText("Día A")).toBeInTheDocument();
+    expect(within(items[1]!).getByText(time("es", at(11, 1, 0)))).toBeInTheDocument();
+    expect(within(items[1]!).getByText("1 ejercicio · 1 serie")).toBeInTheDocument();
   });
 });

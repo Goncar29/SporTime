@@ -4,16 +4,15 @@ import type { StoreFailureKind } from "../../shared/domain/storeFailure";
 import { reportStoreFailure, storeFailureMessage } from "../../shared/ui/storeFailure";
 import { useLiveList } from "../../shared/ui/useLiveList";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
-import { formatClock } from "../../timer/domain/format";
-import { MARK_KINDS } from "../../workouts/domain/workout";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import { loadedSince } from "../domain/calendar";
-import { isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
+import type { HistoryEntry } from "../domain/historyEntry";
 import { streakEdge, trainedExercises, weekStart, weeklyStreak } from "../domain/progress";
 import { allRecords } from "../domain/records";
 import styles from "./HistoryScreen.module.css";
 import { PersonalRecords } from "./PersonalRecords";
 import { ProgressChart } from "./ProgressChart";
+import { SessionRow } from "./SessionRow";
 import { TrainingCalendar } from "./TrainingCalendar";
 
 interface HistoryScreenProps {
@@ -181,39 +180,16 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
 
       {items && items.length > 0 && view === "sessions" && (
         <ul className={styles.list}>
-          {items.map((entry) => {
-            const routine = isRoutineSession(entry);
-            const markKind = routine ? undefined : MARK_KINDS[entry.config.mode];
-            return (
-              <li key={entry.id} className={styles.item}>
-                <span className={styles.mode}>
-                  {routine ? <bdi>{entry.routine}</bdi> : t.modes[entry.config.mode].label}
-                </span>
-                <span className={styles.time}>{formatClock(entry.activeMs)}</span>
-                <span className={styles.detail}>{dates.format(entry.finishedAt)}</span>
-                {routine && (
-                  <span className={styles.detail}>
-                    {t.routineSessionSummary(
-                      entry.exercises.length,
-                      entry.exercises.reduce((total, { sets }) => total + sets.length, 0),
-                    )}
-                  </span>
-                )}
-                {!routine && markKind && (
-                  <span className={styles.detail}>{t[markKind].count(entry.marks)}</span>
-                )}
-                <button
-                  className={styles.remove}
-                  aria-label={t.deleteSession(dates.format(entry.finishedAt))}
-                  onClick={() => {
-                    setPending(entry);
-                  }}
-                >
-                  ×
-                </button>
-              </li>
-            );
-          })}
+          {items.map((entry) => (
+            <SessionRow
+              key={entry.id}
+              entry={entry}
+              when={dates.format(entry.finishedAt)}
+              onRemove={() => {
+                setPending(entry);
+              }}
+            />
+          ))}
         </ul>
       )}
 

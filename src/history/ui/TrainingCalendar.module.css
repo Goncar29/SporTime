@@ -104,6 +104,16 @@
   outline-offset: 1px;
 }
 
+/* The chosen day (T3, S3): filled like the switch's chosen view. */
+.trained[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.trained[aria-pressed="true"] .routine {
+  background: var(--ink);
+}
+
 /* Today outlined (D3), trained or not. */
 .today {
   box-shadow: inset 0 0 0 2px var(--text);
@@ -137,4 +147,35 @@
   margin: 0;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+/* The chosen day's sessions, under the month (T3, S3). */
+.daySessions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.dayTitle {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.dayList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The rows on the calendar's surface stand apart on the ground. */
+.dayList > li {
+  background: var(--ground);
 }

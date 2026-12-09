@@ -84,7 +84,10 @@ export interface Messages {
    * than five years past the loaded sessions): at least `weeks` (T13, S15).
    */
   weeklyStreakAtLeast(weeks: number): string;
-  /** Under the progress chart when the history holds more sessions than were loaded (T13, S15). */
+  /**
+   * When the history holds more sessions than were loaded (T13, S15): under the progress chart,
+   * the personal records and the calendar (calendar S4, D5). Named for its first user.
+   */
   progressWindow(sessions: number): string;
   /** The weight progress of one exercise (T4, S4). */
   progress: string;
@@ -100,6 +103,8 @@ export interface Messages {
    * "December 9", then how many routines and timers, leaving out a kind with none.
    */
   calendarDay(date: string, routines: number, timers: number): string;
+  /** Titles the sessions of the day chosen in the calendar (calendar T3, S3); `date` like "December 9". */
+  sessionsOn(date: string): string;
   /** The Progress view of History with nothing to chart or list yet (S5). */
   progressEmpty: string;
   progressExercise: string;
