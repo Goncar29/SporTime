@@ -87,6 +87,9 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
   const [removeFailure, setRemoveFailure] = useState<StoreFailureKind | null>(null);
   // The sessions first; the chart and the records, which grow with every exercise, one tap away (S5).
   const [view, setView] = useState<HistoryView>("sessions");
+  const viewLabels: Record<HistoryView, string> = { sessions: t.sessions, progress: t.progress };
+  // Without sessions there is no switch, so come back to them for when they return (R3-003).
+  if (items?.length === 0 && view !== "sessions") setView("sessions");
 
   const remove = (entry: HistoryEntry) => {
     setPending(null);
@@ -147,7 +150,7 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
                 setView(option);
               }}
             >
-              {option === "sessions" ? t.sessions : t.progress}
+              {viewLabels[option]}
             </button>
           ))}
         </div>

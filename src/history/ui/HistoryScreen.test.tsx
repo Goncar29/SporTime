@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import { defaultConfig } from "../../workouts/domain/workout";
@@ -417,6 +417,10 @@ describe("HistoryScreen", () => {
       ]);
       expect(screen.queryByRole("heading", { name: "Personal records" })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Personal records" })).not.toBeInTheDocument();
+      // Neither the chart nor the records show, so Progress says how to fill it.
+      expect(
+        screen.getByText("Log reps or weights in a routine to see your progress here."),
+      ).toBeInTheDocument();
     });
 
     it("says how to fill Progress when there is nothing to chart or list (S5)", () => {
@@ -476,7 +480,7 @@ describe("HistoryScreen", () => {
     const view = (group: string, name: string) =>
       within(screen.getByRole("group", { name: group })).getByRole("button", { name });
 
-    // `trained`, not `entries`, which an earlier test changes.
+    // These tests use `trained`, not `entries`, which an earlier test changes.
     const sessions = () => screen.queryAllByRole("button", { name: /^Delete session of / });
 
     it("opens on the sessions, with the progress one tap away", () => {
@@ -514,6 +518,35 @@ describe("HistoryScreen", () => {
       expect(screen.getByText("3 weeks in a row")).toBeInTheDocument();
       fireEvent.click(view("History view", "Progress"));
       expect(screen.getByText("3 weeks in a row")).toBeInTheDocument();
+    });
+
+    it("goes back to the sessions when the list empties while on Progress", () => {
+      let push: (list: HistoryEntry[]) => void = () => undefined;
+      const log: HistoryLog = {
+        ...logOf(trained),
+        subscribe(onData) {
+          push = onData;
+          onData(trained);
+          return () => undefined;
+        },
+      };
+      const store = { get: () => "en" as const, set: () => undefined };
+      render(
+        <I18nProvider store={store} browserLanguages={["en"]}>
+          <HistoryScreen log={log} now={() => NOW} />
+        </I18nProvider>,
+      );
+      openProgress("en");
+      act(() => {
+        push([]);
+      });
+      expect(screen.getByText("No finished workouts yet.")).toBeInTheDocument();
+      expect(screen.queryByText(/to see your progress here/)).not.toBeInTheDocument();
+      act(() => {
+        push(trained);
+      });
+      expect(view("History view", "Sessions")).toHaveAttribute("aria-pressed", "true");
+      expect(sessions()).toHaveLength(trained.length);
     });
 
     it("has no switch without sessions", () => {
