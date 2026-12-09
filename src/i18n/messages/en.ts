@@ -145,6 +145,9 @@ export const en: Messages = {
   weeklyStreakAtLeast: (weeks) => `${weeks}+ ${weeks === 1 ? "week" : "weeks"} in a row`,
   progressWindow: (sessions) => `From your last ${sessions} sessions`,
   progress: "Progress",
+  historyView: "History view",
+  sessions: "Sessions",
+  progressEmpty: "Log reps or weights in a routine to see your progress here.",
   progressExercise: "Exercise",
   progressSummary: (name, from, to, sessions) =>
     sessions === 1
@@ -396,6 +399,13 @@ export const en: Messages = {
   setsDone: "Sets done",
   loggedSet: (position, set) => `Set ${position}: ${set}`,
   lastTime: (sets) => `Last time: ${sets}`,
+  recordToBeat: (records) => `Record: ${records}`,
+  recordOneRepMax: (weight) => `est. 1RM ${weight}`,
+  recordReps: (reps) => (reps === 1 ? "1 rep" : `${reps} reps`),
+  newRecord: (records) => `New record! ${records}`,
+  recordKinds: { heaviest: "Heaviest", oneRepMax: "Estimated 1RM", mostReps: "Most reps" },
+  beatenRecord: (kind, value) => `${kind}: ${value}`,
+  personalRecords: "Personal records",
   undoLastSet: "Undo last set",
   previousExercise: "Previous exercise",
   nextExercise: "Next exercise",

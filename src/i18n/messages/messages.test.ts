@@ -468,3 +468,33 @@ describe("training fixes and the training kept on the device (T10, T11, S12, S13
     expect(device("es")).toMatch(/el entrenamiento en curso/);
   });
 });
+
+it("names the record to beat and a new record (personal records T2, S2-S4)", () => {
+  expect(MESSAGES.en.recordToBeat("65 kg · est. 1RM 80 kg")).toBe("Record: 65 kg · est. 1RM 80 kg");
+  expect(MESSAGES.es.recordToBeat("65 kg · 1RM est. 80 kg")).toBe("Récord: 65 kg · 1RM est. 80 kg");
+  expect(MESSAGES.en.recordOneRepMax("80 kg")).toBe("est. 1RM 80 kg");
+  expect(MESSAGES.es.recordOneRepMax("80 kg")).toBe("1RM est. 80 kg");
+  expect(MESSAGES.en.recordReps(15)).toBe("15 reps");
+  expect(MESSAGES.en.recordReps(1)).toBe("1 rep");
+  expect(MESSAGES.es.recordReps(15)).toBe("15 reps");
+  expect(MESSAGES.es.recordReps(1)).toBe("1 rep");
+  expect(MESSAGES.en.newRecord("Heaviest: 70 kg")).toBe("New record! Heaviest: 70 kg");
+  expect(MESSAGES.es.newRecord("Mayor peso: 70 kg")).toBe("¡Récord nuevo! Mayor peso: 70 kg");
+  expect(MESSAGES.en.recordKinds).toEqual({
+    heaviest: "Heaviest",
+    oneRepMax: "Estimated 1RM",
+    mostReps: "Most reps",
+  });
+  expect(MESSAGES.es.recordKinds).toEqual({
+    heaviest: "Mayor peso",
+    oneRepMax: "1RM estimado",
+    mostReps: "Más repeticiones",
+  });
+  expect(MESSAGES.en.beatenRecord("Heaviest", "70 kg")).toBe("Heaviest: 70 kg");
+  expect(MESSAGES.es.beatenRecord("Mayor peso", "70 kg")).toBe("Mayor peso: 70 kg");
+});
+
+it("titles the list of personal records in History (personal records T3, S4)", () => {
+  expect(MESSAGES.en.personalRecords).toBe("Personal records");
+  expect(MESSAGES.es.personalRecords).toBe("Récords personales");
+});

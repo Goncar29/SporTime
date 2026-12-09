@@ -153,6 +153,9 @@ export const es: Messages = {
     `${weeks}+ ${weeks === 1 ? "semana seguida" : "semanas seguidas"}`,
   progressWindow: (sessions) => `De tus últimas ${sessions} sesiones`,
   progress: "Progreso",
+  historyView: "Vista del historial",
+  sessions: "Sesiones",
+  progressEmpty: "Registrá repeticiones o pesos en una rutina para ver tu progreso acá.",
   progressExercise: "Ejercicio",
   progressSummary: (name, from, to, sessions) =>
     sessions === 1
@@ -409,6 +412,17 @@ export const es: Messages = {
   setsDone: "Series hechas",
   loggedSet: (position, set) => `Serie ${position}: ${set}`,
   lastTime: (sets) => `La última vez: ${sets}`,
+  recordToBeat: (records) => `Récord: ${records}`,
+  recordOneRepMax: (weight) => `1RM est. ${weight}`,
+  recordReps: (reps) => (reps === 1 ? "1 rep" : `${reps} reps`),
+  newRecord: (records) => `¡Récord nuevo! ${records}`,
+  recordKinds: {
+    heaviest: "Mayor peso",
+    oneRepMax: "1RM estimado",
+    mostReps: "Más repeticiones",
+  },
+  beatenRecord: (kind, value) => `${kind}: ${value}`,
+  personalRecords: "Récords personales",
   undoLastSet: "Deshacer la última serie",
   previousExercise: "Ejercicio anterior",
   nextExercise: "Siguiente ejercicio",

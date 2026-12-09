@@ -3,6 +3,13 @@ import type { Page } from "@playwright/test";
 /** The tab labels in English and Spanish (Timer is the same in both). */
 type TabName = "Timer" | "Saved" | "History" | "Profile" | "Guardados" | "Historial" | "Perfil";
 
+/** Opens History's Progress view (chart and personal records), in either language. */
+export const openProgress = (page: Page) =>
+  page
+    .getByRole("group", { name: /^(History view|Vista del historial)$/ })
+    .getByRole("button", { name: /^(Progress|Progreso)$/ })
+    .click();
+
 /** Opens a section from the bottom tab bar, named in either language. */
 export const openTab = (page: Page, name: TabName) =>
   page

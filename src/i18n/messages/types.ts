@@ -1,6 +1,7 @@
 import type { ContactRefusal } from "../../contacts/domain/contact";
 import type { DeliveryOutcome } from "../../sharing/application/ports";
 import type { ShareProblem } from "../../sharing/domain/sharedCopy";
+import type { RecordKind } from "../../history/domain/records";
 import type { SoundSettings } from "../../timer/domain/soundSettings";
 import type { PhaseKind } from "../../workouts/domain/timeline";
 import type { FieldId, WorkoutMode } from "../../workouts/domain/workout";
@@ -87,6 +88,11 @@ export interface Messages {
   progressWindow(sessions: number): string;
   /** The weight progress of one exercise (T4, S4). */
   progress: string;
+  /** The History switch between its sessions and its progress (personal records T5, S5). */
+  historyView: string;
+  sessions: string;
+  /** The Progress view of History with nothing to chart or list yet (S5). */
+  progressEmpty: string;
   progressExercise: string;
   /**
    * The chart's accessible name; `name` arrives isolated, `from` and `to` already written like
@@ -349,6 +355,29 @@ export interface Messages {
   loggedSet(position: number, set: string): string;
   /** What was done on the exercise the last time (T3, S4), sets already written and joined. */
   lastTime(sets: string): string;
+  /**
+   * The exercise's records to beat (personal records S3), like "Record: 65 kg · est. 1RM 80 kg";
+   * `records` already written and joined.
+   */
+  recordToBeat(records: string): string;
+  /** The best estimated 1RM among the records to beat, `weight` already written like "80 kg". */
+  recordOneRepMax(weight: string): string;
+  /** The most reps among the records to beat, for an exercise without weight. */
+  recordReps(reps: number): string;
+  /**
+   * Shown and said when a set done beats a record (personal records S4), like "New record!
+   * Heaviest: 70 kg"; `records` already written with `beatenRecord` and joined.
+   */
+  newRecord(records: string): string;
+  /** The name of each kind of record (S2). */
+  recordKinds: Record<RecordKind, string>;
+  /** One record beaten: `kind` from `recordKinds`, `value` already written like "70 kg" or "16". */
+  beatenRecord(kind: string, value: string): string;
+  /**
+   * The title of the list of each exercise's records in History (personal records T3, S4); each
+   * record is written with `recordKinds` and `beatenRecord`.
+   */
+  personalRecords: string;
   undoLastSet: string;
   previousExercise: string;
   nextExercise: string;

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openTab } from "./helpers";
+import { openProgress, openTab } from "./helpers";
 
 /** The fake signed-in user's history (see fakeAuthGateway and fakeHistoryLog). */
 const HISTORY_KEY = "sportime.fakeHistory.e2e-user";
@@ -34,6 +34,9 @@ test("History shows the weekly streak and an exercise's weight progress (T4, S4,
   await openTab(page, "History");
   await expect(page.getByRole("heading", { level: 1, name: "History" })).toBeVisible();
   await expect(page.getByText("2 weeks in a row")).toBeVisible();
+  // History opens on its sessions; the chart is under Progress (personal records S5).
+  await expect(page.getByRole("combobox", { name: "Exercise" })).toHaveCount(0);
+  await openProgress(page);
   await expect(page.getByRole("combobox", { name: "Exercise" })).toHaveValue("Bench press");
   await expect(
     page.getByRole("img", { name: /Bench press.*: from 60 kg to 65 kg in 2 sessions/ }),
@@ -73,5 +76,12 @@ test("History counts the streak past the 100 loaded sessions and says progress i
 
   await openTab(page, "History");
   await expect(page.getByText("105 weeks in a row")).toBeVisible();
-  await expect(page.getByText("From your last 100 sessions")).toBeVisible();
+  await openProgress(page);
+  // The chart and the personal records each say they come from the loaded sessions.
+  await expect(
+    page.getByRole("region", { name: "Progress" }).getByText("From your last 100 sessions"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Personal records" }).getByText("From your last 100 sessions"),
+  ).toBeVisible();
 });
