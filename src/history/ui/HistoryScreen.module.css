@@ -49,7 +49,7 @@
 
 .views {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
@@ -63,8 +63,12 @@
   color: var(--muted);
   background: transparent;
   font: inherit;
-  font-size: 1.125rem;
+  /* Three labels share a 320 px phone (about 89 px each): smaller there, never overflowing. */
+  min-width: 0;
+  padding: 0 4px;
+  font-size: clamp(0.875rem, 4.5vw, 1.125rem);
   font-weight: 800;
+  overflow-wrap: anywhere;
   text-transform: uppercase;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -87,51 +91,4 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.item {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 2px 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--surface);
-}
-
-.mode {
-  font-size: 1.375rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.time {
-  color: var(--accent);
-  font-size: 1.375rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.detail {
-  color: var(--muted);
-  font-size: 1.125rem;
-}
-
-.remove {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  align-self: center;
-  width: 48px;
-  height: 48px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  color: var(--muted);
-  background: transparent;
-  font: inherit;
-  font-size: 1.5rem;
-  cursor: pointer;
-}
-
-.remove:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
 }

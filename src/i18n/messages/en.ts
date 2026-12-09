@@ -147,6 +147,17 @@ export const en: Messages = {
   progress: "Progress",
   historyView: "History view",
   sessions: "Sessions",
+  calendar: "Calendar",
+  previousMonth: "Previous month",
+  nextMonth: "Next month",
+  calendarDay: (date, routines, timers) =>
+    `${date}: ${[
+      routines > 0 && `${routines} ${routines === 1 ? "routine" : "routines"}`,
+      timers > 0 && `${timers} ${timers === 1 ? "timer" : "timers"}`,
+    ]
+      .filter(Boolean)
+      .join(", ")}`,
+  sessionsOn: (date) => `Sessions on ${date}`,
   progressEmpty: "Log reps or weights in a routine to see your progress here.",
   progressExercise: "Exercise",
   progressSummary: (name, from, to, sessions) =>

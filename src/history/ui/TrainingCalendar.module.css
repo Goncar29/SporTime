@@ -1,0 +1,178 @@
+.section {
+  /* The timer mark: a cyan apart from the routine's accent green, on the dark surface (S2). */
+  --timer-mark: #5ad1ff;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.header {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: 4px;
+}
+
+.month {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  text-align: center;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.move {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.move:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Seven equal columns that share the width: about 37 px each in the 264 px of a 320 px phone. */
+.grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.weekday {
+  padding: 0 0 4px;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.weekday abbr {
+  text-decoration: none;
+}
+
+.cell {
+  padding: 1px;
+  text-align: center;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trained {
+  color: var(--text);
+  background: var(--ground);
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.trained:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The chosen day (T3, S3): filled like the switch's chosen view. */
+.trained[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+/* On the chosen day's accent fill the routine mark (accent too) would vanish, so it turns
+   ink; the timer mark keeps its own color, which still shows on the accent. */
+.trained[aria-pressed="true"] .routine {
+  background: var(--ink);
+}
+
+/* Today outlined (D3), trained or not. */
+.today {
+  box-shadow: inset 0 0 0 2px var(--text);
+}
+
+.number {
+  line-height: 1;
+}
+
+.marks {
+  display: flex;
+  gap: 3px;
+}
+
+.routine,
+.timer {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.routine {
+  background: var(--accent);
+}
+
+.timer {
+  background: var(--timer-mark);
+}
+
+.window {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The chosen day's sessions, under the month (T3, S3). */
+.daySessions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.dayTitle {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.dayList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
