@@ -8,7 +8,11 @@ interface SessionRowProps {
   entry: HistoryEntry;
   /** When it finished, already written: the date and time in Sessions, the time in the calendar. */
   when: string;
-  /** Asks to delete the session; without it the row has no delete button (calendar T3, S3). */
+  /**
+   * Asks to delete the session; without it the row has no delete button (calendar T3, S3).
+   * Pass it only with a `when` that names the day too: the button is labelled from `when`, so a
+   * time alone (as in the calendar) would say which session to delete without its day.
+   */
   onRemove?: (() => void) | undefined;
   /** Where the row sits: on the page (the default, Sessions) or on a surface (the calendar), on the ground. */
   variant?: "page" | "surface" | undefined;
