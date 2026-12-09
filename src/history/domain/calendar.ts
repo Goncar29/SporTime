@@ -35,6 +35,12 @@ export function sessionsByDay(entries: readonly HistoryEntry[]): Map<string, Day
   return byDay;
 }
 
+/** A day's sessions from `sessionsByDay`, routines and timers together, newest first (S3); none for no day. */
+export function sessionsOfDay(day: DaySessions | undefined): HistoryEntry[] {
+  if (!day) return [];
+  return [...day.routines, ...day.timers].sort((a, b) => b.finishedAt - a.finishedAt);
+}
+
 /**
  * The month's weeks, Monday to Sunday (D1), with null for the blanks before day 1 and after the
  * last day. Day counts and weekdays come from `new Date(y, m, d)`, never from adding 24 h (D4).

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import { defaultConfig } from "../../workouts/domain/workout";
 import type { HistoryEntry } from "../domain/historyEntry";
@@ -46,18 +46,16 @@ function renderIn(
     entries = sessions,
     now = NOW,
     since = null,
-    onSelectDay,
   }: {
     entries?: HistoryEntry[];
     now?: number;
     since?: number | null;
-    onSelectDay?: (day: string) => void;
   } = {},
 ) {
   const store = { get: () => language, set: () => undefined };
   render(
     <I18nProvider store={store} browserLanguages={[language]}>
-      <TrainingCalendar entries={entries} now={now} since={since} onSelectDay={onSelectDay} />
+      <TrainingCalendar entries={entries} now={now} since={since} />
     </I18nProvider>,
   );
 }
@@ -231,13 +229,6 @@ describe("TrainingCalendar (calendar T2, S1, S2, D1-D3, D5)", () => {
   it("says the note in Spanish", () => {
     renderIn("es", { since: at(11, 3, 0) });
     expect(calendar("Calendario").getByText("De tus últimas 100 sesiones")).toBeInTheDocument();
-  });
-
-  it("tells which day was chosen, for its sessions (seam for T3)", () => {
-    const onSelectDay = vi.fn();
-    renderIn("en", { onSelectDay });
-    fireEvent.click(calendar().getByRole("button", { name: /^December 7:/ }));
-    expect(onSelectDay).toHaveBeenCalledWith("2026-12-07");
   });
 });
 

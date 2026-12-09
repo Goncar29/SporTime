@@ -8,6 +8,11 @@
   background: var(--surface);
 }
 
+/* On a surface (the calendar's), the row stands apart on the ground. */
+.onSurface {
+  background: var(--ground);
+}
+
 .mode {
   font-size: 1.375rem;
   font-weight: 800;

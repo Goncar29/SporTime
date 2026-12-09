@@ -4,18 +4,18 @@ import { openCalendar, openTab } from "./helpers";
 /** The fake signed-in user's history (see fakeAuthGateway and fakeHistoryLog). */
 const HISTORY_KEY = "sportime.fakeHistory.e2e-user";
 
-/** A time today, in local time (D4): always in the current month, whatever day it is. */
-const todayAt = (hours: number) => {
-  const date = new Date();
-  date.setHours(hours, 0, 0, 0);
-  return date.getTime();
-};
+/**
+ * The fixed local time of every test, pinned in the browser with `page.clock` (R3-002): fixtures and
+ * expected strings come from it, never from the wall clock, so no midnight or month change breaks them.
+ */
+const NOW = new Date(2026, 11, 9, 12, 0);
 
-/** The 15th of last month at 10:00, in local time. */
-const lastMonth = () => {
-  const date = new Date();
-  return new Date(date.getFullYear(), date.getMonth() - 1, 15, 10).getTime();
-};
+/** A time on NOW's day, in local time (D4). */
+const todayAt = (hours: number) =>
+  new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate(), hours).getTime();
+
+/** The 15th of the month before NOW's, at 10:00, in local time. */
+const lastMonth = () => new Date(NOW.getFullYear(), NOW.getMonth() - 1, 15, 10).getTime();
 
 const routine = (id: string, finishedAt: number) => ({
   id,
@@ -42,23 +42,25 @@ const timer = (id: string, finishedAt: number) => ({
 });
 
 /** A routine and a timer today, and a routine last month. */
-const seed = (page: Page) =>
-  page.addInitScript(
+const DEFAULT_SESSIONS = [
+  routine("today-routine", todayAt(10)),
+  timer("today-timer", todayAt(8)),
+  routine("last-month", lastMonth()),
+];
+
+/** Pins the browser's clock at NOW and seeds the history once, before the app loads. */
+const seed = async (page: Page, sessions: readonly object[] = DEFAULT_SESSIONS) => {
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript(
     ({ key, sessions }) => {
       if (!sessionStorage.getItem("seeded")) {
         localStorage.setItem(key, JSON.stringify(sessions));
         sessionStorage.setItem("seeded", "true");
       }
     },
-    {
-      key: HISTORY_KEY,
-      sessions: [
-        routine("today-routine", todayAt(10)),
-        timer("today-timer", todayAt(8)),
-        routine("last-month", lastMonth()),
-      ],
-    },
+    { key: HISTORY_KEY, sessions },
   );
+};
 
 const monthName = (language: string, time: number) =>
   new Intl.DateTimeFormat(language, { month: "long", year: "numeric" }).format(time);
@@ -91,7 +93,7 @@ test.describe("in English", () => {
       "true",
     );
     await expect(
-      calendar.getByRole("heading", { level: 2, name: monthName("en", Date.now()) }),
+      calendar.getByRole("heading", { level: 2, name: monthName("en", NOW.getTime()) }),
     ).toBeVisible();
     await expect(calendar.getByRole("button", { name: "Next month" })).toBeDisabled();
     // All the history is loaded, so there is no note about the last 100 sessions (S4).
@@ -134,7 +136,7 @@ test.describe("in English", () => {
     await expect(next).toBeEnabled();
     await next.click();
     await expect(
-      calendar.getByRole("heading", { level: 2, name: monthName("en", Date.now()) }),
+      calendar.getByRole("heading", { level: 2, name: monthName("en", NOW.getTime()) }),
     ).toBeVisible();
     await expect(next).toBeDisabled();
   });
@@ -149,15 +151,7 @@ test.describe("in English", () => {
       ),
       routine("last-month", lastMonth()),
     ];
-    await page.addInitScript(
-      ({ key, sessions }) => {
-        if (!sessionStorage.getItem("seeded")) {
-          localStorage.setItem(key, JSON.stringify(sessions));
-          sessionStorage.setItem("seeded", "true");
-        }
-      },
-      { key: HISTORY_KEY, sessions },
-    );
+    await seed(page, sessions);
     await page.goto("/");
     await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
 

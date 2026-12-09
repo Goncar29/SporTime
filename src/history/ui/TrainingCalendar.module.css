@@ -174,8 +174,3 @@
   padding: 0;
   list-style: none;
 }
-
-/* The rows on the calendar's surface stand apart on the ground. */
-.dayList > li {
-  background: var(--ground);
-}

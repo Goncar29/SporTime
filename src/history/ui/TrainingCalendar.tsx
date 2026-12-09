@@ -7,6 +7,7 @@ import {
   monthGrid,
   monthReachesBefore,
   sessionsByDay,
+  sessionsOfDay,
   type CalendarMonth,
 } from "../domain/calendar";
 import type { HistoryEntry } from "../domain/historyEntry";
@@ -20,8 +21,6 @@ interface TrainingCalendarProps {
   now: number;
   /** Where the loaded sessions start when older ones were left out (`loadedSince`), or null. */
   since: number | null;
-  /** Called with the `dayKey` of a trained day when it is chosen, to list its sessions (T3). */
-  onSelectDay?: ((day: string) => void) | undefined;
 }
 
 /** A Monday, for the weekday initials (D1). */
@@ -42,7 +41,7 @@ const order = ({ year, month }: CalendarMonth) => year * 12 + month;
  *
  * Marks: `[data-mark="routine"]` and `[data-mark="timer"]`, drawn only (the name says it).
  */
-export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingCalendarProps) {
+export function TrainingCalendar({ entries, now, since }: TrainingCalendarProps) {
   const { t, language } = useI18n();
   const id = useId();
   const current = monthOf(now);
@@ -67,12 +66,7 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
   const byDay = sessionsByDay(entries);
   const today = dayKey(now);
   const first = new Date(shown.year, shown.month, 1);
-  const daySessions =
-    selected === null
-      ? []
-      : entries
-          .filter(({ finishedAt }) => dayKey(finishedAt) === selected)
-          .sort((a, b) => b.finishedAt - a.finishedAt);
+  const daySessions = selected === null ? [] : sessionsOfDay(byDay.get(selected));
 
   return (
     <section className={styles.section} aria-label={t.calendar}>
@@ -138,7 +132,6 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
                         aria-pressed={key === selected}
                         onClick={() => {
                           setSelected(key === selected ? null : key);
-                          onSelectDay?.(key);
                         }}
                       >
                         <span className={styles.number}>{date}</span>
@@ -179,7 +172,12 @@ export function TrainingCalendar({ entries, now, since, onSelectDay }: TrainingC
           </h3>
           <ul className={styles.dayList}>
             {daySessions.map((entry) => (
-              <SessionRow key={entry.id} entry={entry} when={timeOfDay.format(entry.finishedAt)} />
+              <SessionRow
+                key={entry.id}
+                entry={entry}
+                when={timeOfDay.format(entry.finishedAt)}
+                variant="surface"
+              />
             ))}
           </ul>
         </section>

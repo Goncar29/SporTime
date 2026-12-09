@@ -8,6 +8,7 @@ import {
   monthGrid,
   monthReachesBefore,
   sessionsByDay,
+  sessionsOfDay,
 } from "./calendar";
 import type { HistoryEntry } from "./historyEntry";
 
@@ -72,6 +73,22 @@ describe("sessionsByDay", () => {
 
   it("is empty without sessions", () => {
     expect(sessionsByDay([]).size).toBe(0);
+  });
+});
+
+describe("sessionsOfDay", () => {
+  it("lists a grouped day's routines and timers together, newest first (S3)", () => {
+    const entries = [
+      routine("r2", at(2026, 2, 14, 23, 50)),
+      timer("t2", at(2026, 2, 14, 20)),
+      timer("t1", at(2026, 2, 14, 9)),
+      routine("r1", at(2026, 2, 14, 8)),
+    ];
+    expect(sessionsOfDay(sessionsByDay(entries).get("2026-03-14"))).toEqual(entries);
+  });
+
+  it("is empty for a day without sessions", () => {
+    expect(sessionsOfDay(undefined)).toEqual([]);
   });
 });
 

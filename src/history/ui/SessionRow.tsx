@@ -10,18 +10,20 @@ interface SessionRowProps {
   when: string;
   /** Asks to delete the session; without it the row has no delete button (calendar T3, S3). */
   onRemove?: (() => void) | undefined;
+  /** Where the row sits: on the page (the default, Sessions) or on a surface (the calendar), on the ground. */
+  variant?: "page" | "surface" | undefined;
 }
 
 /**
  * One finished session as History lists it, in Sessions and under the calendar (calendar T3, S3):
  * the routine's name or the timer's mode, how long it was active, when, and what was logged.
  */
-export function SessionRow({ entry, when, onRemove }: SessionRowProps) {
+export function SessionRow({ entry, when, onRemove, variant = "page" }: SessionRowProps) {
   const { t } = useI18n();
   const routine = isRoutineSession(entry);
   const markKind = routine ? undefined : MARK_KINDS[entry.config.mode];
   return (
-    <li className={styles.item}>
+    <li className={variant === "surface" ? `${styles.item} ${styles.onSurface}` : styles.item}>
       <span className={styles.mode}>
         {routine ? <bdi>{entry.routine}</bdi> : t.modes[entry.config.mode].label}
       </span>
