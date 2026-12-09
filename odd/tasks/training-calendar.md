@@ -20,7 +20,7 @@ Decisions (agent, presented to the user and accepted with "me parece perfecto as
 
 ## Tasks
 
-- [x] T1 (S2, S4, D1, D4, D5) Domain src/history/domain/calendar.ts: day key, sessions by day (routine/timer), month grid Monday-first, where loaded data starts. Route: inline or worker (context backstop), test-first. Commit: PENDING
+- [x] T1 (S2, S4, D1, D4, D5) Domain src/history/domain/calendar.ts: day key, sessions by day (routine/timer), month grid Monday-first, where loaded data starts. Route: inline or worker (context backstop), test-first. Commit: f6b0e3a
 - [ ] T2 (S1, S2, D1-D3, D5) History "Calendar" view: 3-option switch, TrainingCalendar with month header, ‹ ›, grid, marks, today; i18n es/en. Route: worker, test-first. Commit: -
 - [ ] T3 (S3) Selected day's sessions under the calendar, sharing the session row with the Sessions list. Route: worker, test-first. Commit: -
 - [ ] T4 (S1-S4) e2e (open Calendar, tap a day, no overflow at 320 px), README, ego lite check at 320/360 px. Route: worker + parent browser check. Commit: -
