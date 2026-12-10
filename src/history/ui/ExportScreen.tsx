@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { DownloadFile } from "../../shared/ui/downloadFile";
 import { reportStoreFailure, storeFailureMessage } from "../../shared/ui/storeFailure";
 import type { HistoryLog } from "../application/ports";
+import type { HistoryEntry } from "../domain/historyEntry";
 import {
   buildHistoryCsv,
   buildHistoryJson,
@@ -39,11 +40,24 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
   const { t, language } = useI18n();
   const [state, setState] = useState<ExportState>({ kind: "idle" });
   const reading = state.kind === "reading";
+  /** Whether the page is still open; a read that ends after leaving it is ignored. */
+  const open = useRef(true);
+  /** The sessions read on this visit, so the other format does not read them again. */
+  const read = useRef<HistoryEntry[] | null>(null);
+
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   const exportAs = async (extension: ExportExtension) => {
     setState({ kind: "reading" });
     try {
-      const entries = await log.listAll();
+      const entries = read.current ?? (await log.listAll());
+      if (!open.current) return;
+      read.current = entries;
       if (entries.length > 0) {
         const at = now();
         const text =
@@ -59,6 +73,7 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
       }
       setState({ kind: "done", sessions: entries.length });
     } catch (error) {
+      if (!open.current) return;
       const kind = reportStoreFailure("Exporting the history", error);
       setState({ kind: "failed", message: storeFailureMessage(t, kind, t.exportFailed) });
     }

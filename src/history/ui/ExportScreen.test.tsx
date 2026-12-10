@@ -223,6 +223,89 @@ describe("ExportScreen", () => {
     expect(download).not.toHaveBeenCalled();
   });
 
+  it("downloads nothing when the page is left while reading (D7)", async () => {
+    const read = deferred<HistoryEntry[]>();
+    const { download, onBack } = renderIn("es", () => read.promise);
+    fireEvent.click(button("Descargar CSV"));
+    fireEvent.click(button("Volver"));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    read.resolve(entries);
+    await settle();
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it("ignores a read that fails after the page is left (D7)", async () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const read = deferred<HistoryEntry[]>();
+    const { download } = renderIn("es", () => read.promise);
+    fireEvent.click(button("Descargar JSON"));
+    cleanup();
+
+    read.reject(new Error("boom"));
+    await settle();
+    expect(download).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("reads the sessions once for both formats on the same visit (S4, D7)", async () => {
+    const { readAll, download } = renderIn("es");
+    fireEvent.click(button("Descargar CSV"));
+    await settle();
+    fireEvent.click(button("Descargar JSON"));
+    await settle();
+    expect(readAll).toHaveBeenCalledTimes(1);
+    expect(download.mock.calls).toEqual([
+      [
+        "sportime-2026-12-10.csv",
+        buildHistoryCsv(entries, "es", LABELS.es),
+        "text/csv;charset=utf-8",
+      ],
+      ["sportime-2026-12-10.json", buildHistoryJson(entries, NOW), "application/json"],
+    ]);
+    expect(screen.getByRole("status")).toHaveTextContent("Se exportaron 2 sesiones.");
+    expect(button("Descargar CSV")).toBeEnabled();
+  });
+
+  it("reads again after a failed read (D7)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const offline = Object.assign(new Error("offline"), { code: "unavailable" });
+    let calls = 0;
+    const { readAll, download } = renderIn("es", () =>
+      ++calls === 1 ? Promise.reject(offline) : Promise.resolve(entries),
+    );
+    fireEvent.click(button("Descargar CSV"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(MESSAGES.es.failureOffline);
+    expect(download).not.toHaveBeenCalled();
+
+    fireEvent.click(button("Descargar CSV"));
+    await settle();
+    expect(readAll).toHaveBeenCalledTimes(2);
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Se exportaron 2 sesiones.");
+  });
+
+  it("reads again when the page is opened again (S4)", async () => {
+    const listAll = vi.fn(() => Promise.resolve(entries));
+    renderIn("es", listAll);
+    fireEvent.click(button("Descargar CSV"));
+    await settle();
+    cleanup();
+
+    const { download } = renderIn("es", listAll);
+    fireEvent.click(button("Descargar JSON"));
+    await settle();
+    expect(listAll).toHaveBeenCalledTimes(2);
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      "sportime-2026-12-10.json",
+      buildHistoryJson(entries, NOW),
+      "application/json",
+    );
+  });
+
   it("goes back with the Back button", () => {
     const { onBack } = renderIn("en");
     fireEvent.click(button("Back"));
