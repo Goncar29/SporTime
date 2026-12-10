@@ -1,6 +1,7 @@
 import type { ContactRefusal } from "../../contacts/domain/contact";
 import type { DeliveryOutcome } from "../../sharing/application/ports";
 import type { ShareProblem } from "../../sharing/domain/sharedCopy";
+import type { ExportColumn } from "../../history/domain/export";
 import type { RecordKind } from "../../history/domain/records";
 import type { SoundSettings } from "../../timer/domain/soundSettings";
 import type { PhaseKind } from "../../workouts/domain/timeline";
@@ -160,6 +161,21 @@ export interface Messages {
   privacyContactHeading: string;
   /** Shown before the contact email, which is not translated. */
   privacyContactBody: string;
+  /** Downloading the session history (data export T3, S5, D7): the Profile item and its page. */
+  exportData: string;
+  exportIntro: string;
+  downloadCsv: string;
+  downloadJson: string;
+  /** While every session is read from the server. */
+  exporting: string;
+  exportedSessions(sessions: number): string;
+  exportNothing: string;
+  /** When the read fails for a reason nothing more specific explains. */
+  exportFailed: string;
+  /** The CSV's column headers and type words, in the app's language (S6, D2). */
+  exportColumns: Record<ExportColumn, string>;
+  exportRoutine: string;
+  exportTimer: string;
   shareApp: string;
   shareAppHint: string;
   /** The QR code's accessible name, with the text it holds. */

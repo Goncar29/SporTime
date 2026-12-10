@@ -13,6 +13,8 @@ interface ProfileScreenProps {
   deletion: AccountDeletion;
   onOpenSettings: () => void;
   onOpenPrivacy: () => void;
+  /** Without it, exporting the history is not offered. */
+  onOpenExport?: () => void;
   onOpenShareApp: () => void;
   /** Without it, no contact QR is offered. */
   onOpenShareContact?: () => void;
@@ -34,6 +36,7 @@ export function ProfileScreen({
   deletion,
   onOpenSettings,
   onOpenPrivacy,
+  onOpenExport,
   onOpenShareApp,
   onOpenShareContact,
   onOpenRoutines,
@@ -98,6 +101,12 @@ export function ProfileScreen({
           {t.privacy}
           <Chevron />
         </button>
+        {onOpenExport && (
+          <button className={profile.item} onClick={onOpenExport}>
+            {t.exportData}
+            <Chevron />
+          </button>
+        )}
         <InstallOption className={profile.item} />
       </div>
 
