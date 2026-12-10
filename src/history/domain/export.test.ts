@@ -1,0 +1,442 @@
+// @vitest-environment node
+import { describe, expect, it } from "vite-plus/test";
+import { defaultConfig, type WorkoutMode } from "../../workouts/domain/workout";
+import {
+  buildHistoryCsv,
+  buildHistoryJson,
+  exportFileName,
+  localIsoWithOffset,
+  type ExportLabels,
+} from "./export";
+import type { HistoryEntry } from "./historyEntry";
+
+// Local-time constructors only, and offsets computed from the same instant, so every case
+// holds in any timezone.
+const at = (year: number, month: number, date: number, hour = 18, minute = 30, ms = 0) =>
+  new Date(year, month, date, hour, minute, 0, ms).getTime();
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** The offset the machine had at that instant, like `-03:00`. */
+function offsetOf(ms: number): string {
+  const minutes = -new Date(ms).getTimezoneOffset();
+  const sign = minutes < 0 ? "-" : "+";
+  const abs = Math.abs(minutes);
+  return `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+const MODE_LABELS: Record<WorkoutMode, string> = {
+  stopwatch: "Cronómetro",
+  forTime: "For Time",
+  amrap: "AMRAP",
+  emom: "EMOM",
+  tabata: "Tabata",
+  intervals: "Intervalos",
+};
+
+const LABELS: ExportLabels = {
+  columns: {
+    date: "Fecha",
+    type: "Tipo",
+    name: "Nombre",
+    exercise: "Ejercicio",
+    set: "Serie",
+    reps: "Reps",
+    weight: "Peso",
+    unit: "Unidad",
+    duration: "Duración (s)",
+  },
+  routine: "Rutina",
+  timer: "Temporizador",
+  mode: (mode) => MODE_LABELS[mode],
+};
+
+const BOM = "\uFEFF";
+const HEADER_ES = "Fecha;Tipo;Nombre;Ejercicio;Serie;Reps;Peso;Unidad;Duración (s)";
+
+const routineEntry = (
+  id: string,
+  finishedAt: number,
+  overrides: Partial<Extract<HistoryEntry, { routine: string }>> = {},
+): HistoryEntry => ({
+  id,
+  routine: "Día A",
+  exercises: [{ name: "Sentadilla", sets: [{ reps: 10, weight: 62.5, weightUnit: "kg" }] }],
+  finishedAt,
+  activeMs: 1_800_400,
+  ...overrides,
+});
+
+const timerEntry = (
+  id: string,
+  finishedAt: number,
+  mode: WorkoutMode = "tabata",
+): HistoryEntry => ({
+  id,
+  config: defaultConfig(mode),
+  finishedAt,
+  activeMs: 239_600,
+  marks: 3,
+});
+
+/** The data rows, without the BOM, the header or the final line end. */
+function rows(csv: string): string[] {
+  expect(csv.startsWith(BOM)).toBe(true);
+  expect(csv.endsWith("\r\n")).toBe(true);
+  const lines = csv.slice(BOM.length, -2).split("\r\n");
+  return lines.slice(1);
+}
+
+describe("localIsoWithOffset", () => {
+  it("writes the local date and time with the machine's offset at that instant (D2)", () => {
+    const ms = at(2026, 11, 9, 18, 30);
+    expect(localIsoWithOffset(ms)).toBe(`2026-12-09T18:30:00${offsetOf(ms)}`);
+  });
+
+  it("adds milliseconds when asked (D3)", () => {
+    const ms = at(2026, 0, 5, 7, 4, 9);
+    expect(localIsoWithOffset(ms, { milliseconds: true })).toBe(
+      `2026-01-05T07:04:00.009${offsetOf(ms)}`,
+    );
+  });
+
+  it("keeps the local wall time on both sides of a clock change", () => {
+    // Europe moves its clocks on 29 March 2026, the US on 8 March 2026.
+    for (const date of [8, 29]) {
+      for (const hour of [0, 23]) {
+        const ms = at(2026, 2, date, hour, 30);
+        expect(localIsoWithOffset(ms)).toBe(
+          `2026-03-${pad(date)}T${pad(hour)}:30:00${offsetOf(ms)}`,
+        );
+      }
+    }
+  });
+
+  it("names the offset in the ±HH:MM form, whatever the instant", () => {
+    expect(localIsoWithOffset(at(2026, 6, 1))).toMatch(/[+-]\d{2}:\d{2}$/);
+  });
+});
+
+describe("buildHistoryCsv", () => {
+  it("starts with a BOM and the translated headers, ends lines with CRLF (S6, D1)", () => {
+    const csv = buildHistoryCsv([], "es", LABELS);
+    expect(csv).toBe(`${BOM}${HEADER_ES}\r\n`);
+  });
+
+  it("uses ';' and a decimal comma in Spanish (D1)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const csv = buildHistoryCsv([routineEntry("r1", finishedAt)], "es", LABELS);
+    expect(rows(csv)).toEqual([
+      `2026-12-09T18:30:00${offsetOf(finishedAt)};Rutina;Día A;Sentadilla;1;10;62,5;kg;1800`,
+    ]);
+  });
+
+  it("uses ',' and a decimal point in English (D1)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const labels = {
+      ...LABELS,
+      columns: { ...LABELS.columns, duration: "Duration (s)" },
+      routine: "Routine",
+    };
+    const csv = buildHistoryCsv([routineEntry("r1", finishedAt)], "en", labels);
+    const [header, ...data] = csv.slice(BOM.length, -2).split("\r\n");
+    expect(header).toBe("Fecha,Tipo,Nombre,Ejercicio,Serie,Reps,Peso,Unidad,Duration (s)");
+    expect(data).toEqual([
+      `2026-12-09T18:30:00${offsetOf(finishedAt)},Routine,Día A,Sentadilla,1,10,62.5,kg,1800`,
+    ]);
+  });
+
+  it("gives one row per set, numbered from 1, with each set's unit (S3, D2)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const entry = routineEntry("r1", finishedAt, {
+      exercises: [
+        {
+          name: "Press",
+          sets: [
+            { reps: 8, weight: 40, weightUnit: "kg" },
+            { reps: 6, weight: 95, weightUnit: "lb" },
+          ],
+        },
+        { name: "Dominadas", sets: [{ reps: 12 }] },
+      ],
+    });
+    const date = `2026-12-09T18:30:00${offsetOf(finishedAt)}`;
+    expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
+      `${date};Rutina;Día A;Press;1;8;40;kg;1800`,
+      `${date};Rutina;Día A;Press;2;6;95;lb;1800`,
+      `${date};Rutina;Día A;Dominadas;1;12;;;1800`,
+    ]);
+  });
+
+  it("keeps a set with nothing logged as a row with empty reps and weight (D2)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const entry = routineEntry("r1", finishedAt, {
+      exercises: [{ name: "Remo", sets: [{}, { weight: 20, weightUnit: "kg" }] }],
+    });
+    const date = `2026-12-09T18:30:00${offsetOf(finishedAt)}`;
+    expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
+      `${date};Rutina;Día A;Remo;1;;;;1800`,
+      `${date};Rutina;Día A;Remo;2;;20;kg;1800`,
+    ]);
+  });
+
+  it("gives an exercise without sets one row with empty set columns (D2)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const entry = routineEntry("r1", finishedAt, { exercises: [{ name: "Plancha", sets: [] }] });
+    expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
+      `2026-12-09T18:30:00${offsetOf(finishedAt)};Rutina;Día A;Plancha;;;;;1800`,
+    ]);
+  });
+
+  it("leaves the exercise column empty for an exercise without a name", () => {
+    const finishedAt = at(2026, 11, 9);
+    const entry = routineEntry("r1", finishedAt, { exercises: [{ sets: [{ reps: 5 }] }] });
+    expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
+      `2026-12-09T18:30:00${offsetOf(finishedAt)};Rutina;Día A;;1;5;;;1800`,
+    ]);
+  });
+
+  it("gives a timer session one row named by its mode, with empty exercise columns (D2)", () => {
+    const finishedAt = at(2026, 11, 9, 7, 5);
+    expect(rows(buildHistoryCsv([timerEntry("t1", finishedAt)], "es", LABELS))).toEqual([
+      `2026-12-09T07:05:00${offsetOf(finishedAt)};Temporizador;Tabata;;;;;;240`,
+    ]);
+  });
+
+  it("asks the labels for each timer mode's name (S6)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const csv = buildHistoryCsv([timerEntry("t1", finishedAt, "intervals")], "es", LABELS);
+    expect(rows(csv)[0]?.split(";")[2]).toBe("Intervalos");
+  });
+
+  it("writes the duration in whole seconds, rounded (D2)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const durations = [0, 499, 500, 1_499, 61_500].map((activeMs) =>
+      rows(buildHistoryCsv([routineEntry("r", finishedAt, { activeMs })], "es", LABELS))[0]
+        ?.split(";")
+        .at(-1),
+    );
+    expect(durations).toEqual(["0", "0", "1", "1", "62"]);
+  });
+
+  it("lists sessions newest first, whatever the given order (D2)", () => {
+    const old = at(2026, 0, 1);
+    const mid = at(2026, 5, 1);
+    const recent = at(2026, 11, 1);
+    const csv = buildHistoryCsv(
+      [
+        routineEntry("a", mid, { routine: "Mid" }),
+        timerEntry("b", old),
+        routineEntry("c", recent, { routine: "Recent" }),
+      ],
+      "es",
+      LABELS,
+    );
+    expect(rows(csv).map((row) => row.split(";")[2])).toEqual(["Recent", "Mid", "Tabata"]);
+  });
+
+  it("does not reorder the caller's list", () => {
+    const entries = [routineEntry("a", at(2026, 0, 1)), routineEntry("b", at(2026, 5, 1))];
+    buildHistoryCsv(entries, "es", LABELS);
+    expect(entries.map(({ id }) => id)).toEqual(["a", "b"]);
+  });
+
+  it("quotes fields holding ';', ',', '\"' or a line end, doubling quotes (D1)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const entry = routineEntry("r1", finishedAt, {
+      routine: 'Día "A"; fuerza',
+      exercises: [
+        { name: "Press, banca", sets: [{ reps: 1 }] },
+        { name: "Línea\nnueva", sets: [{ reps: 1 }] },
+        { name: "Retorno\rcarro", sets: [{ reps: 1 }] },
+      ],
+    });
+    const csv = buildHistoryCsv([entry], "es", LABELS);
+    const date = `2026-12-09T18:30:00${offsetOf(finishedAt)}`;
+    const name = '"Día ""A""; fuerza"';
+    expect(csv.slice(BOM.length + HEADER_ES.length + 2)).toBe(
+      [
+        `${date};Rutina;${name};"Press, banca";1;1;;;1800`,
+        `${date};Rutina;${name};"Línea\nnueva";1;1;;;1800`,
+        `${date};Rutina;${name};"Retorno\rcarro";1;1;;;1800`,
+        "",
+      ].join("\r\n"),
+    );
+  });
+
+  it("quotes a decimal weight in English only if it held the separator, which it never does", () => {
+    const finishedAt = at(2026, 11, 9);
+    const csv = buildHistoryCsv([routineEntry("r1", finishedAt)], "en", LABELS);
+    expect(rows(csv)[0]).toContain(",62.5,kg,");
+  });
+
+  it("quotes translated headers and labels that hold a separator", () => {
+    const labels: ExportLabels = {
+      ...LABELS,
+      columns: { ...LABELS.columns, duration: "Duración; s" },
+      timer: 'Timer "x"',
+    };
+    const finishedAt = at(2026, 11, 9);
+    const csv = buildHistoryCsv([timerEntry("t1", finishedAt)], "es", labels);
+    const [header, row] = csv.slice(BOM.length, -2).split("\r\n");
+    expect(header?.endsWith(';"Duración; s"')).toBe(true);
+    expect(row).toBe(`2026-12-09T18:30:00${offsetOf(finishedAt)};"Timer ""x""";Tabata;;;;;;240`);
+  });
+
+  it("prefixes user text that starts with =, +, -, @, tab or CR with an apostrophe (D1)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const starts = ["=SUM(A1)", "+1", "-2", "@cmd", "\tTab", "\rCR"];
+    const entries = starts.map((name, index) =>
+      routineEntry(`r${index}`, finishedAt - index, {
+        routine: name,
+        exercises: [{ name, sets: [{ reps: 1 }] }],
+      }),
+    );
+    const csv = buildHistoryCsv(entries, "es", LABELS);
+    const body = csv.slice(BOM.length + HEADER_ES.length + 2);
+    const date = `2026-12-09T18:30:00${offsetOf(finishedAt)}`;
+    expect(body.startsWith(`${date};Rutina;'=SUM(A1);'=SUM(A1);1;1;;;1800\r\n`)).toBe(true);
+    expect(body).toContain(";Rutina;'+1;'+1;1;");
+    expect(body).toContain(";Rutina;'-2;'-2;1;");
+    expect(body).toContain(";Rutina;'@cmd;'@cmd;1;");
+    expect(body).toContain(";Rutina;'\tTab;'\tTab;1;");
+    expect(body).toContain(';Rutina;"\'\rCR";"\'\rCR";1;');
+  });
+
+  it("leaves user text starting with other characters, and app text, unguarded (D1)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const labels: ExportLabels = { ...LABELS, timer: "-Timer", mode: () => "=Mode" };
+    const csv = buildHistoryCsv(
+      [
+        routineEntry("r1", finishedAt, {
+          routine: "a=b",
+          exercises: [{ name: "Peso -10", sets: [{ reps: 1 }] }],
+        }),
+        timerEntry("t1", finishedAt - 1),
+      ],
+      "es",
+      labels,
+    );
+    const [first, second] = rows(csv);
+    expect(first?.split(";").slice(1, 4)).toEqual(["Rutina", "a=b", "Peso -10"]);
+    expect(second?.split(";").slice(1, 3)).toEqual(["-Timer", "=Mode"]);
+  });
+});
+
+describe("buildHistoryJson", () => {
+  it("wraps sessions with the app, version and export time, pretty-printed (D3)", () => {
+    const exportedAt = at(2026, 11, 10, 9, 15, 42);
+    const json = buildHistoryJson([], exportedAt);
+    expect(json).toBe(
+      JSON.stringify(
+        {
+          app: "SporTime",
+          version: 1,
+          exportedAt: `2026-12-10T09:15:00.042${offsetOf(exportedAt)}`,
+          sessions: [],
+        },
+        null,
+        2,
+      ),
+    );
+  });
+
+  it("writes a timer session with its config and round names as a list (D3)", () => {
+    const finishedAt = at(2026, 11, 9, 18, 30, 5);
+    const entry: HistoryEntry = {
+      id: "t1",
+      config: { ...defaultConfig("tabata"), rounds: 3, roundNames: ["Burpees", "", "Saltos"] },
+      finishedAt,
+      activeMs: 239_600,
+      marks: 0,
+    };
+    const parsed = JSON.parse(buildHistoryJson([entry], at(2026, 11, 10))) as {
+      sessions: unknown[];
+    };
+    expect(parsed.sessions).toEqual([
+      {
+        id: "t1",
+        type: "timer",
+        finishedAt: `2026-12-09T18:30:00.005${offsetOf(finishedAt)}`,
+        finishedAtMs: finishedAt,
+        activeMs: 239_600,
+        marks: 0,
+        config: {
+          mode: "tabata",
+          prepareSeconds: 10,
+          workSeconds: 20,
+          restSeconds: 10,
+          rounds: 3,
+          sets: 1,
+          setRestSeconds: 60,
+          roundNames: ["Burpees", "", "Saltos"],
+        },
+      },
+    ]);
+  });
+
+  it("writes a routine session with its routine and exercises (D3)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const entry = routineEntry("r1", finishedAt, {
+      exercises: [
+        { name: "Press", sets: [{ reps: 8, weight: 40, weightUnit: "kg" }, {}] },
+        { sets: [{ weight: 95, weightUnit: "lb" }] },
+      ],
+    });
+    const parsed = JSON.parse(buildHistoryJson([entry], at(2026, 11, 10))) as {
+      sessions: unknown[];
+    };
+    expect(parsed.sessions).toEqual([
+      {
+        id: "r1",
+        type: "routine",
+        finishedAt: `2026-12-09T18:30:00.000${offsetOf(finishedAt)}`,
+        finishedAtMs: finishedAt,
+        activeMs: 1_800_400,
+        routine: "Día A",
+        exercises: [
+          { name: "Press", sets: [{ reps: 8, weight: 40, weightUnit: "kg" }, {}] },
+          { sets: [{ weight: 95, weightUnit: "lb" }] },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps the documented key order", () => {
+    const json = buildHistoryJson(
+      [routineEntry("r1", at(2026, 11, 9)), timerEntry("t1", at(2026, 11, 8))],
+      at(2026, 11, 10),
+    );
+    const parsed = JSON.parse(json) as { sessions: object[] };
+    expect(Object.keys(parsed)).toEqual(["app", "version", "exportedAt", "sessions"]);
+    expect(parsed.sessions.map((session) => Object.keys(session))).toEqual([
+      ["id", "type", "finishedAt", "finishedAtMs", "activeMs", "routine", "exercises"],
+      ["id", "type", "finishedAt", "finishedAtMs", "activeMs", "marks", "config"],
+    ]);
+  });
+
+  it("lists sessions newest first (D3)", () => {
+    const json = buildHistoryJson(
+      [
+        timerEntry("old", at(2026, 0, 1)),
+        routineEntry("new", at(2026, 11, 1)),
+        timerEntry("mid", at(2026, 5, 1)),
+      ],
+      at(2026, 11, 10),
+    );
+    const parsed = JSON.parse(json) as { sessions: { id: string }[] };
+    expect(parsed.sessions.map(({ id }) => id)).toEqual(["new", "mid", "old"]);
+  });
+
+  it("indents with 2 spaces (D3)", () => {
+    const json = buildHistoryJson([], at(2026, 11, 10));
+    expect(json.split("\n")[1]).toBe('  "app": "SporTime",');
+  });
+});
+
+describe("exportFileName", () => {
+  it("names the file after the local date of the export (D4)", () => {
+    expect(exportFileName(new Date(2026, 11, 9, 23, 59), "csv")).toBe("sportime-2026-12-09.csv");
+    expect(exportFileName(new Date(2026, 0, 5, 0, 1), "json")).toBe("sportime-2026-01-05.json");
+  });
+});
