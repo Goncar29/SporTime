@@ -17,6 +17,14 @@ export const openCalendar = (page: Page) =>
     .getByRole("button", { name: /^(Calendar|Calendario)$/ })
     .click();
 
+/** Opens Profile's "Export my data" page, in either language. */
+export async function openExport(page: Page, language: "en" | "es") {
+  await openTab(page, language === "en" ? "Profile" : "Perfil");
+  await page
+    .getByRole("button", { name: language === "en" ? /^Export my data/ : /^Exportar mis datos/ })
+    .click();
+}
+
 /** Opens a section from the bottom tab bar, named in either language. */
 export const openTab = (page: Page, name: TabName) =>
   page
