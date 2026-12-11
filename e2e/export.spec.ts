@@ -111,12 +111,12 @@ test.describe("en español", () => {
     expect(csv.bytes.toString("utf8")).toBe(
       "\uFEFF" +
         [
-          "Fecha;Tipo;Nombre;Ejercicio;Serie;Repeticiones;Peso;Unidad;Duración (s)",
-          `2026-12-09T10:30:00-03:00;Rutina;"'=SUMA(1;2) ""Pecho""";Press banca;1;8;62,5;kg;1800`,
-          `2026-12-09T10:30:00-03:00;Rutina;"'=SUMA(1;2) ""Pecho""";Press banca;2;10;135;lb;1800`,
-          `2026-12-09T10:30:00-03:00;Rutina;"'=SUMA(1;2) ""Pecho""";Dominadas;1;12;;;1800`,
-          `2026-12-09T10:30:00-03:00;Rutina;"'=SUMA(1;2) ""Pecho""";Dominadas;2;;;;1800`,
-          "2026-12-09T08:00:00-03:00;Timer;Tabata;;;;;;240",
+          "Fecha,Tipo,Nombre,Ejercicio,Serie,Repeticiones,Peso,Unidad,Duración (s)",
+          `2026-12-09T10:30:00-03:00,Rutina,"'=SUMA(1;2) ""Pecho""",Press banca,1,8,"62,5",kg,1800`,
+          `2026-12-09T10:30:00-03:00,Rutina,"'=SUMA(1;2) ""Pecho""",Press banca,2,10,135,lb,1800`,
+          `2026-12-09T10:30:00-03:00,Rutina,"'=SUMA(1;2) ""Pecho""",Dominadas,1,12,,,1800`,
+          `2026-12-09T10:30:00-03:00,Rutina,"'=SUMA(1;2) ""Pecho""",Dominadas,2,,,,1800`,
+          "2026-12-09T08:00:00-03:00,Timer,Tabata,,,,,,240",
         ].join("\r\n") +
         "\r\n",
     );

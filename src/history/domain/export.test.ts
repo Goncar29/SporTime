@@ -52,7 +52,7 @@ const LABELS: ExportLabels = {
 };
 
 const BOM = "\uFEFF";
-const HEADER_ES = "Fecha;Tipo;Nombre;Ejercicio;Serie;Reps;Peso;Unidad;Duración (s)";
+const HEADER_ES = "Fecha,Tipo,Nombre,Ejercicio,Serie,Reps,Peso,Unidad,Duración (s)";
 
 const routineEntry = (
   id: string,
@@ -123,11 +123,33 @@ describe("buildHistoryCsv", () => {
     expect(csv).toBe(`${BOM}${HEADER_ES}\r\n`);
   });
 
-  it("uses ';' and a decimal comma in Spanish (D1)", () => {
+  it("separates columns with ',' in Spanish too, so every spreadsheet app splits them (D1)", () => {
     const finishedAt = at(2026, 11, 9);
-    const csv = buildHistoryCsv([routineEntry("r1", finishedAt)], "es", LABELS);
-    expect(rows(csv)).toEqual([
-      `2026-12-09T18:30:00${offsetOf(finishedAt)};Rutina;Día A;Sentadilla;1;10;62,5;kg;1800`,
+    const entry = routineEntry("r1", finishedAt, {
+      exercises: [{ name: "Sentadilla", sets: [{ reps: 10, weight: 60, weightUnit: "kg" }] }],
+    });
+    expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
+      `2026-12-09T18:30:00${offsetOf(finishedAt)},Rutina,Día A,Sentadilla,1,10,60,kg,1800`,
+    ]);
+  });
+
+  it("quotes a Spanish decimal comma weight and leaves whole numbers bare (D1)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const entry = routineEntry("r1", finishedAt, {
+      exercises: [
+        {
+          name: "Sentadilla",
+          sets: [
+            { reps: 10, weight: 62.5, weightUnit: "kg" },
+            { reps: 8, weight: 135, weightUnit: "lb" },
+          ],
+        },
+      ],
+    });
+    const date = `2026-12-09T18:30:00${offsetOf(finishedAt)}`;
+    expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
+      `${date},Rutina,Día A,Sentadilla,1,10,"62,5",kg,1800`,
+      `${date},Rutina,Día A,Sentadilla,2,8,135,lb,1800`,
     ]);
   });
 
@@ -162,9 +184,9 @@ describe("buildHistoryCsv", () => {
     });
     const date = `2026-12-09T18:30:00${offsetOf(finishedAt)}`;
     expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
-      `${date};Rutina;Día A;Press;1;8;40;kg;1800`,
-      `${date};Rutina;Día A;Press;2;6;95;lb;1800`,
-      `${date};Rutina;Día A;Dominadas;1;12;;;1800`,
+      `${date},Rutina,Día A,Press,1,8,40,kg,1800`,
+      `${date},Rutina,Día A,Press,2,6,95,lb,1800`,
+      `${date},Rutina,Día A,Dominadas,1,12,,,1800`,
     ]);
   });
 
@@ -175,8 +197,8 @@ describe("buildHistoryCsv", () => {
     });
     const date = `2026-12-09T18:30:00${offsetOf(finishedAt)}`;
     expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
-      `${date};Rutina;Día A;Remo;1;;;;1800`,
-      `${date};Rutina;Día A;Remo;2;;20;kg;1800`,
+      `${date},Rutina,Día A,Remo,1,,,,1800`,
+      `${date},Rutina,Día A,Remo,2,,20,kg,1800`,
     ]);
   });
 
@@ -184,7 +206,7 @@ describe("buildHistoryCsv", () => {
     const finishedAt = at(2026, 11, 9);
     const entry = routineEntry("r1", finishedAt, { exercises: [{ name: "Plancha", sets: [] }] });
     expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
-      `2026-12-09T18:30:00${offsetOf(finishedAt)};Rutina;Día A;Plancha;;;;;1800`,
+      `2026-12-09T18:30:00${offsetOf(finishedAt)},Rutina,Día A,Plancha,,,,,1800`,
     ]);
   });
 
@@ -192,28 +214,28 @@ describe("buildHistoryCsv", () => {
     const finishedAt = at(2026, 11, 9);
     const entry = routineEntry("r1", finishedAt, { exercises: [{ sets: [{ reps: 5 }] }] });
     expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
-      `2026-12-09T18:30:00${offsetOf(finishedAt)};Rutina;Día A;;1;5;;;1800`,
+      `2026-12-09T18:30:00${offsetOf(finishedAt)},Rutina,Día A,,1,5,,,1800`,
     ]);
   });
 
   it("gives a timer session one row named by its mode, with empty exercise columns (D2)", () => {
     const finishedAt = at(2026, 11, 9, 7, 5);
     expect(rows(buildHistoryCsv([timerEntry("t1", finishedAt)], "es", LABELS))).toEqual([
-      `2026-12-09T07:05:00${offsetOf(finishedAt)};Temporizador;Tabata;;;;;;240`,
+      `2026-12-09T07:05:00${offsetOf(finishedAt)},Temporizador,Tabata,,,,,,240`,
     ]);
   });
 
   it("asks the labels for each timer mode's name (S6)", () => {
     const finishedAt = at(2026, 11, 9);
     const csv = buildHistoryCsv([timerEntry("t1", finishedAt, "intervals")], "es", LABELS);
-    expect(rows(csv)[0]?.split(";")[2]).toBe("Intervalos");
+    expect(rows(csv)[0]?.split(",")[2]).toBe("Intervalos");
   });
 
   it("writes the duration in whole seconds, rounded (D2)", () => {
     const finishedAt = at(2026, 11, 9);
     const durations = [0, 499, 500, 1_499, 61_500].map((activeMs) =>
       rows(buildHistoryCsv([routineEntry("r", finishedAt, { activeMs })], "es", LABELS))[0]
-        ?.split(";")
+        ?.split(",")
         .at(-1),
     );
     expect(durations).toEqual(["0", "0", "1", "1", "62"]);
@@ -232,7 +254,7 @@ describe("buildHistoryCsv", () => {
       "es",
       LABELS,
     );
-    expect(rows(csv).map((row) => row.split(";")[2])).toEqual(["Recent", "Mid", "Tabata"]);
+    expect(rows(csv).map((row) => row.split(",")[2])).toEqual(["Recent", "Mid", "Tabata"]);
   });
 
   it("does not reorder the caller's list", () => {
@@ -256,12 +278,23 @@ describe("buildHistoryCsv", () => {
     const name = '"Día ""A""; fuerza"';
     expect(csv.slice(BOM.length + HEADER_ES.length + 2)).toBe(
       [
-        `${date};Rutina;${name};"Press, banca";1;1;;;1800`,
-        `${date};Rutina;${name};"Línea\nnueva";1;1;;;1800`,
-        `${date};Rutina;${name};"Retorno\rcarro";1;1;;;1800`,
+        `${date},Rutina,${name},"Press, banca",1,1,,,1800`,
+        `${date},Rutina,${name},"Línea\nnueva",1,1,,,1800`,
+        `${date},Rutina,${name},"Retorno\rcarro",1,1,,,1800`,
         "",
       ].join("\r\n"),
     );
+  });
+
+  it("still quotes text holding ';', so a reader guessing ';' keeps the field whole (D1)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const entry = routineEntry("r1", finishedAt, {
+      routine: "Día A; fuerza",
+      exercises: [{ name: "Press; banca", sets: [{ reps: 1 }] }],
+    });
+    expect(rows(buildHistoryCsv([entry], "es", LABELS))).toEqual([
+      `2026-12-09T18:30:00${offsetOf(finishedAt)},Rutina,"Día A; fuerza","Press; banca",1,1,,,1800`,
+    ]);
   });
 
   it("quotes a decimal weight in English only if it held the separator, which it never does", () => {
@@ -279,8 +312,8 @@ describe("buildHistoryCsv", () => {
     const finishedAt = at(2026, 11, 9);
     const csv = buildHistoryCsv([timerEntry("t1", finishedAt)], "es", labels);
     const [header, row] = csv.slice(BOM.length, -2).split("\r\n");
-    expect(header?.endsWith(';"Duración; s"')).toBe(true);
-    expect(row).toBe(`2026-12-09T18:30:00${offsetOf(finishedAt)};"Timer ""x""";Tabata;;;;;;240`);
+    expect(header?.endsWith(',"Duración; s"')).toBe(true);
+    expect(row).toBe(`2026-12-09T18:30:00${offsetOf(finishedAt)},"Timer ""x""",Tabata,,,,,,240`);
   });
 
   it("prefixes user text that starts with =, +, -, @, tab or CR with an apostrophe (D1)", () => {
@@ -295,12 +328,12 @@ describe("buildHistoryCsv", () => {
     const csv = buildHistoryCsv(entries, "es", LABELS);
     const body = csv.slice(BOM.length + HEADER_ES.length + 2);
     const date = `2026-12-09T18:30:00${offsetOf(finishedAt)}`;
-    expect(body.startsWith(`${date};Rutina;'=SUM(A1);'=SUM(A1);1;1;;;1800\r\n`)).toBe(true);
-    expect(body).toContain(";Rutina;'+1;'+1;1;");
-    expect(body).toContain(";Rutina;'-2;'-2;1;");
-    expect(body).toContain(";Rutina;'@cmd;'@cmd;1;");
-    expect(body).toContain(";Rutina;'\tTab;'\tTab;1;");
-    expect(body).toContain(';Rutina;"\'\rCR";"\'\rCR";1;');
+    expect(body.startsWith(`${date},Rutina,'=SUM(A1),'=SUM(A1),1,1,,,1800\r\n`)).toBe(true);
+    expect(body).toContain(",Rutina,'+1,'+1,1,");
+    expect(body).toContain(",Rutina,'-2,'-2,1,");
+    expect(body).toContain(",Rutina,'@cmd,'@cmd,1,");
+    expect(body).toContain(",Rutina,'\tTab,'\tTab,1,");
+    expect(body).toContain(',Rutina,"\'\rCR","\'\rCR",1,');
   });
 
   it("leaves user text starting with other characters, and app text, unguarded (D1)", () => {
@@ -318,8 +351,8 @@ describe("buildHistoryCsv", () => {
       labels,
     );
     const [first, second] = rows(csv);
-    expect(first?.split(";").slice(1, 4)).toEqual(["Rutina", "a=b", "Peso -10"]);
-    expect(second?.split(";").slice(1, 3)).toEqual(["-Timer", "=Mode"]);
+    expect(first?.split(",").slice(1, 4)).toEqual(["Rutina", "a=b", "Peso -10"]);
+    expect(second?.split(",").slice(1, 3)).toEqual(["-Timer", "=Mode"]);
   });
 });
 

@@ -128,9 +128,9 @@ describe("ExportScreen", () => {
       "text/csv;charset=utf-8",
     );
     expect(download.mock.calls[0]![1]).toContain(
-      "Fecha;Tipo;Nombre;Ejercicio;Serie;Repeticiones;Peso;Unidad;Duración (s)\r\n",
+      "Fecha,Tipo,Nombre,Ejercicio,Serie,Repeticiones,Peso,Unidad,Duración (s)\r\n",
     );
-    expect(download.mock.calls[0]![1]).toContain(";Timer;Tabata;");
+    expect(download.mock.calls[0]![1]).toContain(",Timer,Tabata,");
   });
 
   it("downloads the CSV with English headers and words in English (S6)", async () => {

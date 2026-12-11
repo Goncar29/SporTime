@@ -61,8 +61,8 @@ function guardFormula(text: string): string {
 }
 
 /**
- * RFC 4180 quoting; both separators count, so either reading of the file keeps the field.
- * Numbers never pass through it: a Spanish decimal comma is not a separator there.
+ * RFC 4180 quoting. `;` counts too, so an app that guesses `;` as the separator still keeps
+ * the field whole. A Spanish decimal comma passes through it and comes out quoted (`"62,5"`).
  */
 function quote(field: string): string {
   return /[;,"\r\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field;
@@ -70,16 +70,16 @@ function quote(field: string): string {
 
 /**
  * The history as CSV for spreadsheets (S1, S3, D1, D2): one row per set, newest session first,
- * headers and words in the app's language. Spanish uses `;` and a decimal comma.
+ * headers and words in the app's language. Columns are split by `,` in both languages, since
+ * Google Sheets and most apps only split on commas; Spanish keeps its decimal comma, quoted.
  */
 export function buildHistoryCsv(
   entries: readonly HistoryEntry[],
   language: Language,
   labels: ExportLabels,
 ): string {
-  const separator = language === "es" ? ";" : ",";
   const decimal = (value: number) =>
-    language === "es" ? String(value).replace(".", ",") : String(value);
+    quote(language === "es" ? String(value).replace(".", ",") : String(value));
   const lines = [EXPORT_COLUMNS.map((column) => quote(labels.columns[column]))];
 
   for (const entry of newestFirst(entries)) {
@@ -114,7 +114,7 @@ export function buildHistoryCsv(
     }
   }
 
-  return `\uFEFF${lines.map((fields) => fields.join(separator)).join("\r\n")}\r\n`;
+  return `\uFEFF${lines.map((fields) => fields.join(",")).join("\r\n")}\r\n`;
 }
 
 /**
