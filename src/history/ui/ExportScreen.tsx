@@ -42,13 +42,12 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
   const reading = state.kind === "reading";
   /** Whether the page is still open; a read that ends after leaving it is ignored. */
   const open = useRef(true);
-  /** The sessions read on this visit, so the other format does not read them again. */
-  const read = useRef<HistoryEntry[] | null>(null);
-
-  useEffect(() => {
-    // Another history (another account) must be read, never served from the previous one.
-    read.current = null;
-  }, [log]);
+  /**
+   * The sessions read on this visit, so the other format does not read them again; kept with
+   * the history they came from, so another history (another account) is always read anew,
+   * even when a read of the previous one ends after the change.
+   */
+  const read = useRef<{ log: typeof log; entries: HistoryEntry[] } | null>(null);
 
   useEffect(() => {
     open.current = true;
@@ -60,9 +59,10 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
   const exportAs = async (extension: ExportExtension) => {
     setState({ kind: "reading" });
     try {
-      const entries = read.current ?? (await log.listAll());
+      const source = log;
+      const entries = read.current?.log === source ? read.current.entries : await source.listAll();
       if (!open.current) return;
-      read.current = entries;
+      read.current = { log: source, entries };
       if (entries.length > 0) {
         const at = now();
         const text =
