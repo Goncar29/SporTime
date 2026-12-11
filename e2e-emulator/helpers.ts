@@ -59,6 +59,68 @@ export async function writeStored(path: string, fields: Record<string, string>) 
   if (!response.ok) throw new Error(`Firestore emulator answered ${response.status}`);
 }
 
+/** A value in Firestore's REST encoding: strings, whole numbers and maps of them. */
+export type WritableValue = string | number | { [key: string]: WritableValue };
+
+const encode = (value: WritableValue): StoredValue =>
+  typeof value === "string"
+    ? { stringValue: value }
+    : typeof value === "number"
+      ? { integerValue: String(value) }
+      : { mapValue: { fields: encodeFields(value) } };
+
+const encodeFields = (fields: { [key: string]: WritableValue }) =>
+  Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, encode(value)]));
+
+/** The server's own limit on writes per commit. */
+const WRITES_PER_COMMIT = 500;
+
+/**
+ * Writes many documents of a user's collection at once, bypassing the rules and the page, in
+ * commits of 500: thousands of documents take seconds, not one request each.
+ */
+export async function writeStoredMany(
+  uid: string,
+  kind: "history",
+  documents: readonly { id: string; fields: { [key: string]: WritableValue } }[],
+) {
+  for (let start = 0; start < documents.length; start += WRITES_PER_COMMIT) {
+    const writes = documents.slice(start, start + WRITES_PER_COMMIT).map(({ id, fields }) => ({
+      update: {
+        name: `projects/demo-sportime/databases/(default)/documents/users/${uid}/${kind}/${id}`,
+        fields: encodeFields(fields),
+      },
+    }));
+    const response = await fetch(`http://${DOCUMENTS}:commit`, {
+      method: "POST",
+      headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+      body: JSON.stringify({ writes }),
+    });
+    if (!response.ok) throw new Error(`Firestore emulator answered ${response.status}`);
+  }
+}
+
+/** The ids of every document the server holds in a user's collection, through all its pages. */
+export async function storedIds(uid: string, kind: "history"): Promise<string[]> {
+  const ids: string[] = [];
+  let pageToken = "";
+  do {
+    const response = await fetch(
+      `http://${DOCUMENTS}/users/${uid}/${kind}?pageSize=300&mask.fieldPaths=finishedAt` +
+        (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""),
+      { headers: { Authorization: "Bearer owner" } },
+    );
+    if (!response.ok) throw new Error(`Firestore emulator answered ${response.status}`);
+    const body = (await response.json()) as {
+      documents?: StoredDocument[];
+      nextPageToken?: string;
+    };
+    ids.push(...(body.documents ?? []).map(({ name }) => name.split("/").pop() ?? ""));
+    pageToken = body.nextPageToken ?? "";
+  } while (pageToken);
+  return ids;
+}
+
 /** Deletes a stored document as another device would, bypassing the rules and the page. */
 export async function deleteStored(documentName: string) {
   const response = await fetch(`http://127.0.0.1:8080/v1/${documentName}`, {

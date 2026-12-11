@@ -1,0 +1,153 @@
+import type { Language } from "../../i18n/domain/language";
+import type { WorkoutMode } from "../../workouts/domain/workout";
+import { isRoutineSession, type HistoryEntry } from "./historyEntry";
+
+/** The CSV columns, in order (D2). */
+export const EXPORT_COLUMNS = [
+  "date",
+  "type",
+  "name",
+  "exercise",
+  "set",
+  "reps",
+  "weight",
+  "unit",
+  "duration",
+] as const;
+
+export type ExportColumn = (typeof EXPORT_COLUMNS)[number];
+
+/** App text for the CSV, in the app's language (S6); the caller takes it from i18n. */
+export interface ExportLabels {
+  columns: Record<ExportColumn, string>;
+  /** The type column's word for a routine session. */
+  routine: string;
+  /** The type column's word for a timer session. */
+  timer: string;
+  /** A timer session's name: its mode's label. */
+  mode: (mode: WorkoutMode) => string;
+}
+
+export type ExportExtension = "csv" | "json";
+
+const pad = (value: number, length = 2) => String(value).padStart(length, "0");
+
+function localDay(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * The local date and time with the offset of that instant, like `2026-12-09T18:30:00-03:00`.
+ * Built from local date parts, so a session keeps its wall-clock time across clock changes.
+ */
+export function localIsoWithOffset(ms: number, { milliseconds = false } = {}): string {
+  const date = new Date(ms);
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  const fraction = milliseconds ? `.${pad(date.getMilliseconds(), 3)}` : "";
+  const offset = -date.getTimezoneOffset();
+  const sign = offset < 0 ? "-" : "+";
+  const abs = Math.abs(offset);
+  return `${localDay(date)}T${time}${fraction}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+}
+
+/** Newest session first, without touching the caller's list (D2, D3). */
+function newestFirst(entries: readonly HistoryEntry[]): HistoryEntry[] {
+  return [...entries].sort((a, b) => b.finishedAt - a.finishedAt);
+}
+
+/** Text a spreadsheet would run as a formula gets an apostrophe in front (D1). */
+function guardFormula(text: string): string {
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+/**
+ * RFC 4180 quoting; both separators count, so either reading of the file keeps the field.
+ * Numbers never pass through it: a Spanish decimal comma is not a separator there.
+ */
+function quote(field: string): string {
+  return /[;,"\r\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field;
+}
+
+/**
+ * The history as CSV for spreadsheets (S1, S3, D1, D2): one row per set, newest session first,
+ * headers and words in the app's language. Spanish uses `;` and a decimal comma.
+ */
+export function buildHistoryCsv(
+  entries: readonly HistoryEntry[],
+  language: Language,
+  labels: ExportLabels,
+): string {
+  const separator = language === "es" ? ";" : ",";
+  const decimal = (value: number) =>
+    language === "es" ? String(value).replace(".", ",") : String(value);
+  const lines = [EXPORT_COLUMNS.map((column) => quote(labels.columns[column]))];
+
+  for (const entry of newestFirst(entries)) {
+    const date = localIsoWithOffset(entry.finishedAt);
+    const duration = String(Math.round(entry.activeMs / 1000));
+    if (!isRoutineSession(entry)) {
+      lines.push(
+        [date, labels.timer, labels.mode(entry.config.mode), "", "", "", "", "", duration].map(
+          quote,
+        ),
+      );
+      continue;
+    }
+    const routine = quote(guardFormula(entry.routine));
+    for (const exercise of entry.exercises) {
+      const name = quote(guardFormula(exercise.name ?? ""));
+      const sets = exercise.sets.length > 0 ? exercise.sets : [null];
+      sets.forEach((set, index) => {
+        const weight = set?.weight;
+        lines.push([
+          date,
+          quote(labels.routine),
+          routine,
+          name,
+          set ? String(index + 1) : "",
+          set?.reps === undefined ? "" : String(set.reps),
+          weight === undefined ? "" : decimal(weight),
+          weight === undefined ? "" : (set?.weightUnit ?? "kg"),
+          duration,
+        ]);
+      });
+    }
+  }
+
+  return `\uFEFF${lines.map((fields) => fields.join(separator)).join("\r\n")}\r\n`;
+}
+
+/**
+ * The history as JSON (S1, D3): every session newest first, with its full data. Times carry
+ * the local offset and milliseconds; `finishedAtMs` keeps the exact instant.
+ */
+export function buildHistoryJson(entries: readonly HistoryEntry[], exportedAt: number): string {
+  const sessions = newestFirst(entries).map((entry) => {
+    const common = {
+      id: entry.id,
+      type: isRoutineSession(entry) ? "routine" : "timer",
+      finishedAt: localIsoWithOffset(entry.finishedAt, { milliseconds: true }),
+      finishedAtMs: entry.finishedAt,
+      activeMs: entry.activeMs,
+    };
+    if (isRoutineSession(entry)) {
+      return { ...common, routine: entry.routine, exercises: entry.exercises };
+    }
+    return { ...common, marks: entry.marks, config: entry.config };
+  });
+  return JSON.stringify(
+    {
+      app: "SporTime",
+      version: 1,
+      exportedAt: localIsoWithOffset(exportedAt, { milliseconds: true }),
+      sessions,
+    },
+    null,
+    2,
+  );
+}
+
+/** `sportime-YYYY-MM-DD.csv` or `.json`, after the local date of the export (D4). */
+export function exportFileName(date: Date, extension: ExportExtension): string {
+  return `sportime-${localDay(date)}.${extension}`;
+}
