@@ -306,6 +306,40 @@ describe("ExportScreen", () => {
     );
   });
 
+  it("reads the new history when the page is handed another one (D7)", async () => {
+    const secondRead = vi.fn(() => Promise.resolve(entries.slice(1)));
+    const logOf = (listAll: HistoryLog["listAll"]): HistoryLog => ({
+      subscribe: () => () => undefined,
+      add: () => Promise.resolve(),
+      remove: () => Promise.resolve(),
+      countFinishedBetween: () => Promise.resolve(0),
+      listAll,
+    });
+    const first = logOf(() => Promise.resolve(entries));
+    const second = logOf(secondRead);
+    const download = vi.fn();
+    const store = { get: () => "es" as const, set: () => undefined };
+    const page = (log: HistoryLog) => (
+      <I18nProvider store={store} browserLanguages={["es"]}>
+        <ExportScreen log={log} download={download} now={() => NOW} onBack={() => undefined} />
+      </I18nProvider>
+    );
+    const { rerender } = render(page(first));
+    fireEvent.click(button("Descargar CSV"));
+    await settle();
+
+    rerender(page(second));
+    fireEvent.click(button("Descargar JSON"));
+    await settle();
+    expect(secondRead).toHaveBeenCalledTimes(1);
+    expect(download).toHaveBeenLastCalledWith(
+      "sportime-2026-12-10.json",
+      buildHistoryJson(entries.slice(1), NOW),
+      "application/json",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Se exportó 1 sesión.");
+  });
+
   it("goes back with the Back button", () => {
     const { onBack } = renderIn("en");
     fireEvent.click(button("Back"));

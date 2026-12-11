@@ -46,6 +46,11 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
   const read = useRef<HistoryEntry[] | null>(null);
 
   useEffect(() => {
+    // Another history (another account) must be read, never served from the previous one.
+    read.current = null;
+  }, [log]);
+
+  useEffect(() => {
     open.current = true;
     return () => {
       open.current = false;
