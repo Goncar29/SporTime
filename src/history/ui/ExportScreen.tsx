@@ -49,6 +49,12 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
    */
   const read = useRef<{ log: typeof log; entries: HistoryEntry[] } | null>(null);
 
+  /** The history the page shows now; a read of an earlier one is never downloaded. */
+  const latest = useRef(log);
+  useEffect(() => {
+    latest.current = log;
+  }, [log]);
+
   useEffect(() => {
     open.current = true;
     return () => {
@@ -62,6 +68,11 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
       const source = log;
       const entries = read.current?.log === source ? read.current.entries : await source.listAll();
       if (!open.current) return;
+      if (latest.current !== source) {
+        // The history changed (another account) while reading: nothing of the old one is saved.
+        setState({ kind: "idle" });
+        return;
+      }
       read.current = { log: source, entries };
       if (entries.length > 0) {
         const at = now();
@@ -78,8 +89,9 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
       }
       setState({ kind: "done", sessions: entries.length });
     } catch (error) {
-      if (!open.current) return;
+      // Logged even after leaving the page: slow, abandoned reads are the ones worth knowing.
       const kind = reportStoreFailure("Exporting the history", error);
+      if (!open.current) return;
       setState({ kind: "failed", message: storeFailureMessage(t, kind, t.exportFailed) });
     }
   };

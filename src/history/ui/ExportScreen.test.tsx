@@ -236,7 +236,7 @@ describe("ExportScreen", () => {
     expect(download).not.toHaveBeenCalled();
   });
 
-  it("ignores a read that fails after the page is left (D7)", async () => {
+  it("still logs a read that fails after the page is left, without showing it (D7)", async () => {
     const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const read = deferred<HistoryEntry[]>();
     const { download } = renderIn("es", () => read.promise);
@@ -246,7 +246,7 @@ describe("ExportScreen", () => {
     read.reject(new Error("boom"));
     await settle();
     expect(download).not.toHaveBeenCalled();
-    expect(failed).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalled();
   });
 
   it("reads the sessions once for both formats on the same visit (S4, D7)", async () => {
@@ -363,11 +363,14 @@ describe("ExportScreen", () => {
     rerender(page(second));
     pending.resolve(entries);
     await settle();
+    expect(download).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(button("Descargar JSON")).toBeEnabled();
 
     fireEvent.click(button("Descargar JSON"));
     await settle();
     expect(secondRead).toHaveBeenCalledTimes(1);
-    expect(download).toHaveBeenLastCalledWith(
+    expect(download).toHaveBeenCalledExactlyOnceWith(
       "sportime-2026-12-10.json",
       buildHistoryJson(entries.slice(1), NOW),
       "application/json",
