@@ -79,13 +79,74 @@ const timerEntry = (
   marks: 3,
 });
 
-/** The data rows, without the BOM, the header or the final line end. */
+/**
+ * The data rows as raw text, without the BOM, the header or the final line end. Only for exact
+ * text checks on fixtures with no line end inside a field; read columns with `cells`.
+ */
 function rows(csv: string): string[] {
   expect(csv.startsWith(BOM)).toBe(true);
   expect(csv.endsWith("\r\n")).toBe(true);
   const lines = csv.slice(BOM.length, -2).split("\r\n");
   return lines.slice(1);
 }
+
+/**
+ * RFC 4180 records: `,` between fields, CRLF between records, quoted fields with `""` for
+ * a quote and line ends kept inside quotes. A bare `split(",")` would cut `"62,5"` in two.
+ */
+function parseCsv(text: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (quoted) {
+      if (char !== '"') field += char;
+      else if (text[index + 1] === '"') {
+        field += '"';
+        index++;
+      } else quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === ",") {
+      record.push(field);
+      field = "";
+    } else if (char === "\r" && text[index + 1] === "\n") {
+      record.push(field);
+      records.push(record);
+      record = [];
+      field = "";
+      index++;
+    } else field += char;
+  }
+  record.push(field);
+  records.push(record);
+  return records;
+}
+
+/** The data rows split into fields, without the BOM, the header or the final line end. */
+function cells(csv: string): string[][] {
+  expect(csv.startsWith(BOM)).toBe(true);
+  expect(csv.endsWith("\r\n")).toBe(true);
+  return parseCsv(csv.slice(BOM.length, -2)).slice(1);
+}
+
+describe("parseCsv (test helper)", () => {
+  it("keeps a quoted decimal comma, doubled quotes and an empty quoted field whole", () => {
+    const row = 'd,Rutina,"Día ""A""","",1,10,"62,5",kg,1800';
+    expect(row.split(",")).toHaveLength(10);
+    expect(parseCsv(row)).toEqual([
+      ["d", "Rutina", 'Día "A"', "", "1", "10", "62,5", "kg", "1800"],
+    ]);
+  });
+
+  it("splits records on CRLF but keeps line ends inside quotes", () => {
+    expect(parseCsv('a,"b\r\nc"\r\n"d\ne",f')).toEqual([
+      ["a", "b\r\nc"],
+      ["d\ne", "f"],
+    ]);
+  });
+});
 
 describe("localIsoWithOffset", () => {
   it("writes the local date and time with the machine's offset at that instant (D2)", () => {
@@ -151,6 +212,13 @@ describe("buildHistoryCsv", () => {
       `${date},Rutina,Día A,Sentadilla,1,10,"62,5",kg,1800`,
       `${date},Rutina,Día A,Sentadilla,2,8,135,lb,1800`,
     ]);
+  });
+
+  it("keeps a Spanish decimal weight whole in the weight column (D1)", () => {
+    const csv = buildHistoryCsv([routineEntry("r1", at(2026, 11, 9))], "es", LABELS);
+    const row = cells(csv)[0];
+    expect(row?.[6]).toBe("62,5");
+    expect(row?.[7]).toBe("kg");
   });
 
   it("uses ',' and a decimal point in English (D1)", () => {
@@ -228,15 +296,15 @@ describe("buildHistoryCsv", () => {
   it("asks the labels for each timer mode's name (S6)", () => {
     const finishedAt = at(2026, 11, 9);
     const csv = buildHistoryCsv([timerEntry("t1", finishedAt, "intervals")], "es", LABELS);
-    expect(rows(csv)[0]?.split(",")[2]).toBe("Intervalos");
+    expect(cells(csv)[0]?.[2]).toBe("Intervalos");
   });
 
   it("writes the duration in whole seconds, rounded (D2)", () => {
     const finishedAt = at(2026, 11, 9);
     const durations = [0, 499, 500, 1_499, 61_500].map((activeMs) =>
-      rows(buildHistoryCsv([routineEntry("r", finishedAt, { activeMs })], "es", LABELS))[0]
-        ?.split(",")
-        .at(-1),
+      cells(buildHistoryCsv([routineEntry("r", finishedAt, { activeMs })], "es", LABELS))[0]?.at(
+        -1,
+      ),
     );
     expect(durations).toEqual(["0", "0", "1", "1", "62"]);
   });
@@ -254,7 +322,7 @@ describe("buildHistoryCsv", () => {
       "es",
       LABELS,
     );
-    expect(rows(csv).map((row) => row.split(",")[2])).toEqual(["Recent", "Mid", "Tabata"]);
+    expect(cells(csv).map((row) => row[2])).toEqual(["Recent", "Mid", "Tabata"]);
   });
 
   it("does not reorder the caller's list", () => {
@@ -350,9 +418,9 @@ describe("buildHistoryCsv", () => {
       "es",
       labels,
     );
-    const [first, second] = rows(csv);
-    expect(first?.split(",").slice(1, 4)).toEqual(["Rutina", "a=b", "Peso -10"]);
-    expect(second?.split(",").slice(1, 3)).toEqual(["-Timer", "=Mode"]);
+    const [first, second] = cells(csv);
+    expect(first?.slice(1, 4)).toEqual(["Rutina", "a=b", "Peso -10"]);
+    expect(second?.slice(1, 3)).toEqual(["-Timer", "=Mode"]);
   });
 });
 

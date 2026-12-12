@@ -78,7 +78,8 @@ export function buildHistoryCsv(
   language: Language,
   labels: ExportLabels,
 ): string {
-  const decimal = (value: number) =>
+  // Returns a finished CSV field, already quoted when it holds the Spanish decimal comma.
+  const weightField = (value: number) =>
     quote(language === "es" ? String(value).replace(".", ",") : String(value));
   const lines = [EXPORT_COLUMNS.map((column) => quote(labels.columns[column]))];
 
@@ -106,7 +107,7 @@ export function buildHistoryCsv(
           name,
           set ? String(index + 1) : "",
           set?.reps === undefined ? "" : String(set.reps),
-          weight === undefined ? "" : decimal(weight),
+          weight === undefined ? "" : weightField(weight),
           weight === undefined ? "" : (set?.weightUnit ?? "kg"),
           duration,
         ]);
