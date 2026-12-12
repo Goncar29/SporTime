@@ -33,6 +33,8 @@ Decisions (agent, presented before the form; not user requirements):
 
 - [x] T6 (S1, S6, D1) CSV separator `,` in both languages (Spanish decimals quoted), tests, e2e and README follow; user retests in Google Sheets on sportime-pruebas. Route: worker (context backstop), test-first. Commit: 997ef48
 
+- [x] T7 (S1, D1) T6 review follow-ups (L19): README drops the Excel claim, export.test parses CSV rows with an RFC 4180-aware helper, `decimal` renamed to `weightField`. Route: worker (context backstop). Commit: 18b9cc9
+
 ## Log
 
 - L1 (2026-12-10): User: "en que quedamos?" -> next is feature 3 (export CSV/JSON); "hazlo" (start exploration).
@@ -53,3 +55,5 @@ Decisions (agent, presented before the form; not user requirements):
 - L16 (2026-12-11): User opened the CSV in Google Sheets. Agent decision: `,` separator for both languages, Spanish decimal comma quoted (D1 revised), T6.
 - L17 (2026-12-11): T6 worker: `,` separator in both languages, Spanish decimals quoted (`"62,5"`), text with `;` still quoted; RED 17 failing then GREEN; e2e Spanish CSV now `Fecha,Tipo,Nombre,...` and `...,1,8,"62,5",kg,1800`. Parent rerun: vp check clean, vp test 1424/1424; stale preview on :4173 (pid 5484, from this session) stopped. Pending: push to PR #36, deploy to sportime-pruebas, user retests in Google Sheets (also whether "62,5" reads as a number).
 - L18 (2026-12-11): Native review review-94cdb379305c61d1 (readability, reliability) of T6 approved and closed; findings pending for the next session (not fixed): R2-decimal-helper-now-returns-csv-field (rename `decimal` to e.g. `weightField` or note it is already quoted), R2-naive-comma-split-over-quoted-decimal (export.test.ts:238 splits on bare `,`; use an RFC 4180-aware parser or whole-number fixtures), R3-readme-excel-split-claim-unproved (README.md:21 says Excel splits the comma CSV; Excel es-AR/es-ES on double-click splits on `;`, so drop the Excel claim). User paused: "guarda en engram, seguimos en otra sesion".
+- L19 (2026-12-11): User: "seguimos"; chose to fix all three T6 findings (README Excel claim, RFC 4180 parser in export.test, rename `decimal` to `weightField`) -> T7.
+- L20 (2026-12-11): T7 worker: README no longer claims Excel splits the CSV (mentions Data > From Text/CSV); export.test uses an RFC 4180 `parseCsv`/`cells` helper (RED: bare split gave `"62` for the weight column; GREEN 33/33); `decimal` renamed `weightField`. Parent rerun: vp check clean, vp test 1427/1427; worker e2e export 4/4.
