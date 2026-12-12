@@ -116,6 +116,14 @@ describe("ExportScreen", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("says how to open the CSV in Excel, in each language (D1)", () => {
+    renderIn("es");
+    expect(screen.getByText("En Excel: Datos → Desde texto/CSV.")).toBeVisible();
+    cleanup();
+    renderIn("en");
+    expect(screen.getByText("In Excel: Data → From Text/CSV.")).toBeVisible();
+  });
+
   it("downloads every session as CSV in Spanish, read from the server (S1, S4, S6, D1, D4, D6)", async () => {
     const { readAll, download } = renderIn("es");
     fireEvent.click(button("Descargar CSV"));

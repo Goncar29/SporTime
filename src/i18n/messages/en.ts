@@ -238,6 +238,7 @@ export const en: Messages = {
   exportData: "Export my data",
   exportIntro:
     "Save a copy of all your sessions from History. CSV opens in a spreadsheet; JSON keeps every detail. They are read from the server, so you need a connection.",
+  exportExcelHint: "In Excel: Data → From Text/CSV.",
   downloadCsv: "Download CSV",
   downloadJson: "Download JSON",
   exporting: "Reading your history…",

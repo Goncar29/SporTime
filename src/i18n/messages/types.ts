@@ -164,6 +164,8 @@ export interface Messages {
   /** Downloading the session history (data export T3, S5, D7): the Profile item and its page. */
   exportData: string;
   exportIntro: string;
+  /** How to open the comma-separated CSV in Excel, which a double click splits on `;` in Spanish. */
+  exportExcelHint: string;
   downloadCsv: string;
   downloadJson: string;
   /** While every session is read from the server. */

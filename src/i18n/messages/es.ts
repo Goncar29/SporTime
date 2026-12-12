@@ -245,6 +245,7 @@ export const es: Messages = {
   exportData: "Exportar mis datos",
   exportIntro:
     "Guarda una copia de todas tus sesiones del Historial. El CSV se abre en una planilla; el JSON tiene todos los detalles. Se leen desde el servidor, así que necesitas conexión.",
+  exportExcelHint: "En Excel: Datos → Desde texto/CSV.",
   downloadCsv: "Descargar CSV",
   downloadJson: "Descargar JSON",
   exporting: "Leyendo tu historial…",

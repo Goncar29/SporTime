@@ -106,6 +106,7 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
       </header>
       <section className={accountStyles.section}>
         <p className={accountStyles.body}>{t.exportIntro}</p>
+        <p className={accountStyles.body}>{t.exportExcelHint}</p>
       </section>
       <div className={styles.actions}>
         {(["csv", "json"] as const).map((extension) => (
