@@ -38,6 +38,7 @@ const logOf = (
   add: () => Promise.resolve(),
   remove: () => Promise.resolve(),
   countFinishedBetween,
+  listAll: () => Promise.resolve(list),
 });
 
 /** Thursday 2026-12-10, local time: the week of Monday 7 December. */

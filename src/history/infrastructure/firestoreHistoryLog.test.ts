@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { OutboxStore } from "../../shared/application/outbox";
-import { defaultConfig } from "../../workouts/domain/workout";
+import { HISTORY_WINDOW } from "../application/ports";
+import { defaultConfig, toStoredConfig } from "../../workouts/domain/workout";
 import type { HistoryDraft, HistoryEntry } from "../domain/historyEntry";
 import type { RoutineSessionDraft } from "../domain/routineSession";
 import { createFirestoreHistoryLog } from "./firestoreHistoryLog";
@@ -16,6 +17,13 @@ const firestore = vi.hoisted(() => ({
   getCountFromServer: vi.fn((_query: unknown) => Promise.resolve({ data: () => ({ count: 3 }) })),
   /** The ids new documents get, in order; then "new-id". */
   ids: [] as string[],
+  /** What the server holds under users/u1/history, newest first, as getDocsFromServer reads it. */
+  server: [] as { id: string; data: unknown }[],
+  /** The queries getDocsFromServer was asked, in order. */
+  serverQueries: [] as { path: string; constraints: Record<string, unknown>[] }[],
+  /** The queries onSnapshot listens to. */
+  listened: [] as unknown[],
+  offline: false,
 }));
 
 vi.mock("firebase/firestore", () => ({
@@ -28,9 +36,26 @@ vi.mock("firebase/firestore", () => ({
     firestore.calls.push(`cacheRead ${ref.path}`);
     return Promise.resolve({ exists: () => firestore.cached.has(ref.path) });
   },
-  limit: () => ({}),
-  onSnapshot: () => () => undefined,
-  orderBy: () => ({}),
+  getDocsFromServer: (q: { path: string; constraints: Record<string, unknown>[] }) => {
+    firestore.serverQueries.push(q);
+    if (firestore.offline) return Promise.reject(new Error("Failed to get documents from server"));
+    const after = q.constraints.find((item) => "startAfter" in item)?.startAfter as
+      | { id: string }
+      | undefined;
+    const size = q.constraints.find((item) => "limit" in item)?.limit as number;
+    const from = after ? firestore.server.findIndex(({ id }) => id === after.id) + 1 : 0;
+    const docs = firestore.server
+      .slice(from, from + size)
+      .map(({ id, data }) => ({ id, data: () => data }));
+    return Promise.resolve({ docs, empty: docs.length === 0 });
+  },
+  limit: (count: number) => ({ limit: count }),
+  onSnapshot: (q: unknown) => {
+    firestore.listened.push(q);
+    return () => undefined;
+  },
+  orderBy: (field: string, direction: string) => ({ orderBy: [field, direction] }),
+  startAfter: (cursor: unknown) => ({ startAfter: cursor }),
   query: (ref: { path: string }, ...constraints: unknown[]) => ({ path: ref.path, constraints }),
   where: (field: string, op: string, value: unknown) => ({ where: [field, op, value] }),
   getCountFromServer: firestore.getCountFromServer,
@@ -242,6 +267,105 @@ describe("history writes", () => {
       outboxes.routineStore.put?.({ id: "r1", draft: routine });
       outboxes.discard();
       expect(keys()).toEqual([]);
+    });
+  });
+
+  describe("listing every session for an export (T2, S4, D5)", () => {
+    const stored = (finishedAt: number) => ({
+      config: toStoredConfig(defaultConfig("stopwatch")),
+      finishedAt,
+      activeMs: 60_000,
+      marks: 0,
+    });
+
+    beforeEach(() => {
+      localStorage.clear();
+      firestore.server.length = 0;
+      firestore.serverQueries.length = 0;
+      firestore.listened.length = 0;
+      firestore.offline = false;
+    });
+
+    it("reads every session from the server in pages, newest first, skipping invalid ones", async () => {
+      const total = 1_201;
+      for (let index = 0; index < total; index++) {
+        firestore.server.push({ id: `s${index}`, data: stored(10_000 - index) });
+      }
+      firestore.server.splice(5, 0, { id: "broken", data: { finishedAt: "yesterday" } });
+      const { log } = setup();
+      const listed = await log.listAll();
+
+      expect(listed).toHaveLength(total);
+      expect(listed[0]).toMatchObject({ id: "s0", finishedAt: 10_000 });
+      expect(listed.at(-1)).toMatchObject({ id: `s${total - 1}`, finishedAt: 10_000 - total + 1 });
+      expect(new Set(listed.map(({ id }) => id)).size).toBe(total);
+      expect(listed.some(({ id }) => id === "broken")).toBe(false);
+      // Several pages, each ordered by finishedAt desc with a limit, each after the last one read.
+      expect(firestore.serverQueries.length).toBeGreaterThan(1);
+      firestore.serverQueries.forEach((q, index) => {
+        expect(q.path).toBe("users/u1/history");
+        expect(q.constraints).toContainEqual({ orderBy: ["finishedAt", "desc"] });
+        expect(q.constraints.some((item) => "limit" in item)).toBe(true);
+        expect(q.constraints.some((item) => "startAfter" in item)).toBe(index > 0);
+      });
+    });
+
+    it("adds the sessions still held on this device, without duplicates, newest first", async () => {
+      firestore.server.push(
+        { id: "s2", data: stored(300) },
+        { id: "both", data: stored(200) },
+        { id: "s1", data: stored(100) },
+      );
+      const { log, store } = setup();
+      store.save([
+        { id: "held", draft: { ...draft, finishedAt: 250 } },
+        { id: "both", draft: { ...draft, finishedAt: 200 } },
+        { id: "bad", draft: { finishedAt: 1 } as unknown as HistoryDraft },
+      ]);
+      const listed = await log.listAll();
+      expect(listed.map(({ id }) => id)).toEqual(["s2", "held", "both", "s1"]);
+    });
+
+    it("adds held routine sessions too", async () => {
+      firestore.server.push({ id: "s1", data: stored(100) });
+      const outboxes = createLocalStorageHistoryOutboxes("u1");
+      outboxes.routineStore.put?.({
+        id: "r1",
+        draft: {
+          routine: "Día A",
+          exercises: [{ name: "Press banca", sets: [{ reps: 10, weight: 60, weightUnit: "kg" }] }],
+          finishedAt: 500,
+          activeMs: 1,
+        },
+      });
+      const log = createFirestoreHistoryLog({} as never, "u1", {
+        store: outboxes.store,
+        routineStore: outboxes.routineStore,
+        whenReady: () => new Promise<boolean>(() => undefined),
+      });
+      const listed = await log.listAll();
+      expect(listed.map(({ id }) => id)).toEqual(["r1", "s1"]);
+    });
+
+    it("fails when the server cannot be reached", async () => {
+      firestore.offline = true;
+      const { log } = setup();
+      await expect(log.listAll()).rejects.toThrow("Failed to get documents from server");
+    });
+
+    it("still listens only to the newest HISTORY_WINDOW sessions", () => {
+      const { log } = setup();
+      const stop = log.subscribe(
+        () => undefined,
+        () => undefined,
+      );
+      expect(firestore.listened).toEqual([
+        {
+          path: "users/u1/history",
+          constraints: [{ orderBy: ["finishedAt", "desc"] }, { limit: HISTORY_WINDOW }],
+        },
+      ]);
+      stop();
     });
   });
 

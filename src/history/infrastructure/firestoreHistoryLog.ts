@@ -4,13 +4,16 @@ import {
   doc,
   getCountFromServer,
   getDocFromCache,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
   query,
   setDoc,
+  startAfter,
   where,
   type Firestore,
+  type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { withOutbox, type HeldWrites, type OutboxStore } from "../../shared/application/outbox";
 import { isInLocalCache } from "../../shared/firebase/localCache";
@@ -42,6 +45,11 @@ interface Durability {
   guard?: <T>(write: () => Promise<T>) => Promise<T>;
 }
 
+/** Sessions read per request when listing them all; the reads billed are one per session anyway. */
+const LIST_PAGE = 500;
+
+const newestFirst = (a: HistoryEntry, b: HistoryEntry) => b.finishedAt - a.finishedAt;
+
 const runAtOnce = <T>(write: () => Promise<T>) => write();
 
 /** The server's answer, kept apart so the guard does not wait for it. */
@@ -59,11 +67,12 @@ export function createFirestoreHistoryLog(
   const history = collection(db, "users", userId, "history");
 
   // One outbox over both stores: it lists, sends and counts every held session, whatever its kind.
+  const held = routineStore ? routeHistoryDrafts({ store, routineStore }) : store;
   const outbox = withOutbox<HistoryEntry, HistoryDraft>({
-    store: routineStore ? routeHistoryDrafts({ store, routineStore }) : store,
+    store: held,
     whenReady,
     parse: parseHistoryEntry,
-    newestFirst: (a, b) => b.finishedAt - a.finishedAt,
+    newestFirst,
     collection: {
       subscribe(onData, onError) {
         return onSnapshot(
@@ -117,6 +126,36 @@ export function createFirestoreHistoryLog(
         query(history, where("finishedAt", ">=", from), where("finishedAt", "<", to)),
       );
       return snapshot.data().count;
+    },
+    async listAll() {
+      // Read before and after the server: a session handed to Firestore meanwhile is still listed.
+      const heldBefore = held.load();
+      const read: HistoryEntry[] = [];
+      let last: QueryDocumentSnapshot | undefined;
+      for (;;) {
+        // Only from the server, so it fails offline instead of exporting a partial cache.
+        const page = await getDocsFromServer(
+          query(
+            history,
+            orderBy("finishedAt", "desc"),
+            ...(last ? [startAfter(last)] : []),
+            limit(LIST_PAGE),
+          ),
+        );
+        // Invalid documents are skipped, as the live list does.
+        read.push(...page.docs.flatMap((item) => parseHistoryEntry(item.id, item.data()) ?? []));
+        if (page.docs.length < LIST_PAGE) break;
+        last = page.docs.at(-1);
+      }
+      // Like the live list: what the server has wins over the same session still held here.
+      const ids = new Set(read.map(({ id }) => id));
+      const pending = [...heldBefore, ...held.load()].flatMap(({ id, draft }) => {
+        const entry = ids.has(id) ? null : parseHistoryEntry(id, draft);
+        if (!entry) return [];
+        ids.add(id);
+        return [entry];
+      });
+      return [...pending, ...read].sort(newestFirst);
     },
   };
 }

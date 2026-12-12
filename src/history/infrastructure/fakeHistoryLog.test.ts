@@ -37,4 +37,20 @@ describe("createFakeHistoryLog", () => {
     expect(listed.at(-1)?.finishedAt).toBe(2);
     await expect(log.countFinishedBetween(0, 1_000)).resolves.toBe(101);
   });
+
+  it("lists every session, beyond the newest 100, newest first (T2, S4, D5)", async () => {
+    const log = createFakeHistoryLog("u1");
+    for (let time = 1; time <= 150; time++) await log.add(at(time === 75 ? 150 : time));
+    const listed = await log.listAll();
+    expect(listed).toHaveLength(150);
+    const times = listed.map(({ finishedAt }) => finishedAt);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(listed[0]?.finishedAt).toBe(150);
+    expect(listed.at(-1)?.finishedAt).toBe(1);
+    expect(new Set(listed.map(({ id }) => id)).size).toBe(150);
+  });
+
+  it("lists nothing for a user with no sessions", async () => {
+    await expect(createFakeHistoryLog("nobody").listAll()).resolves.toEqual([]);
+  });
 });

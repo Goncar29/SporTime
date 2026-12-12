@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { deleteAccount as deleteAccountOf } from "../account/application/deleteAccount";
 import type { OtherTabsStatus } from "../account/application/ports";
 import type { HistoryLog } from "../history/application/ports";
+import { buildHistoryJson, exportFileName } from "../history/domain/export";
 import type { HistoryDraft } from "../history/domain/historyEntry";
+import type { DownloadFile } from "../shared/ui/downloadFile";
 import { AuthFailure } from "../auth/domain/user";
 import type { AddedContact, ContactStore } from "../contacts/application/ports";
 import { CONTACT_LIMITS, type Contact } from "../contacts/domain/contact";
@@ -74,6 +76,8 @@ interface Stores {
   pendingAdd?: PendingAdd;
   /** Without it, no training is kept on the device. */
   trainingInProgress?: TrainingInProgressStore;
+  /** Saves exported files; the browser's own when missing. */
+  download?: DownloadFile;
 }
 
 function setup({
@@ -93,6 +97,7 @@ function setup({
   ownEmail,
   pendingAdd,
   trainingInProgress,
+  download,
 }: Stores = {}) {
   let now = 0;
   const timer = {
@@ -124,6 +129,7 @@ function setup({
           ownEmail={ownEmail}
           pendingAdd={pendingAdd}
           trainingInProgress={trainingInProgress}
+          download={download}
         />
       </UpdateProvider>
     </I18nProvider>
@@ -627,6 +633,29 @@ describe("tab navigation", () => {
 
     click("Privacy");
     expect(heading("Privacy")).toBeInTheDocument();
+    click("Back");
+    expect(heading("Profile")).toBeInTheDocument();
+  });
+
+  it("opens Export my data from Profile, downloads the history and returns there (S5, D7)", async () => {
+    const session = { config: defaultConfig("tabata"), finishedAt: 0, activeMs: 1000, marks: 0 };
+    localStorage.setItem("sportime.fakeHistory.test", JSON.stringify([{ ...session, id: "t" }]));
+    const download = vi.fn<DownloadFile>();
+    setup({ download });
+    click("Profile");
+    click("Export my data");
+    expect(heading("Export my data")).toBeInTheDocument();
+    expect(tab("Profile")).toHaveAttribute("aria-current", "page");
+
+    click("Download JSON");
+    expect(await screen.findByText("Exported 1 session.")).toHaveAttribute("role", "status");
+    // The test clock reads 0, so the file is named and stamped after that instant.
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      exportFileName(new Date(0), "json"),
+      buildHistoryJson([{ ...session, id: "t" }], 0),
+      "application/json",
+    );
+
     click("Back");
     expect(heading("Profile")).toBeInTheDocument();
   });

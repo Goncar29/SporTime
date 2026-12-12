@@ -7,6 +7,7 @@ import { PrivacyScreen } from "../account/ui/PrivacyScreen";
 import { SettingsScreen } from "../settings/ui/SettingsScreen";
 import type { HistoryLog } from "../history/application/ports";
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
+import { ExportScreen } from "../history/ui/ExportScreen";
 import { HistoryScreen } from "../history/ui/HistoryScreen";
 import type { ContactStore } from "../contacts/application/ports";
 import type { Contact } from "../contacts/domain/contact";
@@ -40,6 +41,7 @@ import { BlockedScreen } from "../sharing/ui/BlockedScreen";
 import { ShareRoutineScreen } from "../sharing/ui/ShareRoutineScreen";
 import type { SubscribeToList, SubscribeToNewest } from "../shared/application/liveList";
 import type { StoreFailureKind } from "../shared/domain/storeFailure";
+import { downloadInBrowser, type DownloadFile } from "../shared/ui/downloadFile";
 import { LazyLoadBoundary, retryableLazy } from "../shared/ui/LazyLoadBoundary";
 import { reportStoreFailure, storeFailureMessage } from "../shared/ui/storeFailure";
 import { useLiveList } from "../shared/ui/useLiveList";
@@ -151,10 +153,12 @@ interface AppProps {
    * it ends; or it did so while a change made here waited, so that change was not saved.
    */
   otherTabs?: OtherTabsStatus;
+  /** Saves an exported history (D6); the browser's own download when missing. */
+  download?: DownloadFile;
 }
 
 /**
- * Settings, Privacy, the two QR codes, Contacts, with the blocked list, and Routines, with its view
+ * Settings, Privacy, Export my data, the two QR codes, Contacts, with the blocked list, and Routines, with its view
  * and editor, open from Profile, so its tab stays marked while they are shown. So does adding the
  * person a contact QR stands for.
  */
@@ -162,6 +166,7 @@ type Screen =
   | Tab
   | "settings"
   | "privacy"
+  | "export"
   | "shareApp"
   | "shareContact"
   | "addContact"
@@ -175,6 +180,7 @@ type Screen =
 const tabOf = (screen: Screen): Tab =>
   screen === "settings" ||
   screen === "privacy" ||
+  screen === "export" ||
   screen === "shareApp" ||
   screen === "shareContact" ||
   screen === "addContact" ||
@@ -232,6 +238,7 @@ export function App({
   account,
   signingOut = false,
   otherTabs = "idle",
+  download = downloadInBrowser,
 }: AppProps) {
   const { t, language } = useI18n();
   const [sound, setSound] = useState(() => parseSoundSettings(timer.soundStore.get()));
@@ -717,6 +724,9 @@ export function App({
             onOpenPrivacy={() => {
               setScreen("privacy");
             }}
+            onOpenExport={() => {
+              setScreen("export");
+            }}
             onOpenShareApp={() => {
               setScreen("shareApp");
             }}
@@ -974,6 +984,15 @@ export function App({
         );
       case "privacy":
         return <PrivacyScreen onBack={openProfile} />;
+      case "export":
+        return (
+          <ExportScreen
+            log={history}
+            download={download}
+            now={() => timer.clock.now()}
+            onBack={openProfile}
+          />
+        );
       case "timer":
         return (
           <WorkoutSetup

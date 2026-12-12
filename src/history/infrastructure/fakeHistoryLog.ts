@@ -4,20 +4,20 @@ import type { HistoryDraft, HistoryEntry } from "../domain/historyEntry";
 
 export function createFakeHistoryLog(userId: string): HistoryLog {
   const key = `sportime.fakeHistory.${userId}`;
-  const list = createFakeStoredList<HistoryDraft, HistoryEntry>(
-    key,
-    (a, b) => b.finishedAt - a.finishedAt,
-  );
+  const newestFirst = (a: HistoryEntry, b: HistoryEntry) => b.finishedAt - a.finishedAt;
+  const list = createFakeStoredList<HistoryDraft, HistoryEntry>(key, newestFirst);
+  const stored = () => JSON.parse(localStorage.getItem(key) ?? "[]") as HistoryEntry[];
   return {
     // Only the newest, like the Firestore query.
     subscribe: (onData, onError) => list.subscribe(onData, onError, HISTORY_WINDOW),
     add: list.add,
     remove: list.remove,
     countFinishedBetween(from, to) {
-      const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as HistoryEntry[];
       return Promise.resolve(
-        stored.filter(({ finishedAt }) => finishedAt >= from && finishedAt < to).length,
+        stored().filter(({ finishedAt }) => finishedAt >= from && finishedAt < to).length,
       );
     },
+    // Every session, not only the newest; the fake has no server to be offline from.
+    listAll: () => Promise.resolve(stored().sort(newestFirst)),
   };
 }

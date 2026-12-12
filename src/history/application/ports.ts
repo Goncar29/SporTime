@@ -17,4 +17,9 @@ export interface HistoryLog {
    * server: fails offline. Read only, about one read per call.
    */
   countFinishedBetween(from: number, to: number): Promise<number>;
+  /**
+   * Every session, newest first (T2, S4, D5): read from the server in pages, one read per
+   * session, plus those still held on this device. Fails offline, unlike `subscribe`.
+   */
+  listAll(): Promise<HistoryEntry[]>;
 }
