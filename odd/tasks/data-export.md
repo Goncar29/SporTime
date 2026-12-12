@@ -35,6 +35,8 @@ Decisions (agent, presented before the form; not user requirements):
 
 - [x] T7 (S1, D1) T6 review follow-ups (L19): README drops the Excel claim, export.test parses CSV rows with an RFC 4180-aware helper, `decimal` renamed to `weightField`. Route: worker (context backstop). Commit: 18b9cc9
 
+- [x] T8 (S1, D1) Export page hint "En Excel: Datos → Desde texto/CSV." / "In Excel: Data → From Text/CSV." (L22). Route: inline, test-first. Commit: 3ea3d25
+
 ## Log
 
 - L1 (2026-12-10): User: "en que quedamos?" -> next is feature 3 (export CSV/JSON); "hazlo" (start exploration).
@@ -57,3 +59,5 @@ Decisions (agent, presented before the form; not user requirements):
 - L18 (2026-12-11): Native review review-94cdb379305c61d1 (readability, reliability) of T6 approved and closed; findings pending for the next session (not fixed): R2-decimal-helper-now-returns-csv-field (rename `decimal` to e.g. `weightField` or note it is already quoted), R2-naive-comma-split-over-quoted-decimal (export.test.ts:238 splits on bare `,`; use an RFC 4180-aware parser or whole-number fixtures), R3-readme-excel-split-claim-unproved (README.md:21 says Excel splits the comma CSV; Excel es-AR/es-ES on double-click splits on `;`, so drop the Excel claim). User paused: "guarda en engram, seguimos en otra sesion".
 - L19 (2026-12-11): User: "seguimos"; chose to fix all three T6 findings (README Excel claim, RFC 4180 parser in export.test, rename `decimal` to `weightField`) -> T7.
 - L20 (2026-12-11): T7 worker: README no longer claims Excel splits the CSV (mentions Data > From Text/CSV); export.test uses an RFC 4180 `parseCsv`/`cells` helper (RED: bare split gave `"62` for the weight column; GREEN 33/33); `decimal` renamed `weightField`. Parent rerun: vp check clean, vp test 1427/1427; worker e2e export 4/4.
+- L21 (2026-12-11): Native review review-a291c9bec6f59416 (readability, reliability) of T7 approved and closed with no findings.
+- L22 (2026-12-12): User on sportime-pruebas: "asi se ve en excel y se ve todo junto las celdas, pero en google sheet se ve muy bien que es usando el celulcar, ahora en el formato json se ve bien" (Excel desktop in Spanish puts each row in column A on double click; Sheets and JSON fine). Options shown (hint, extra "CSV para Excel" with `;`, .xlsx); user chose "Dejarlo así y explicarlo en la app" -> T8: Export page hint. RED (text not found) then GREEN; vp check clean, vp test 1428/1428, e2e export 4/4 (320 px fit included).
