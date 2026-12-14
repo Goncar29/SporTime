@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
-import { STANDARD_PLATES, solvePlates } from "../domain/plates";
+import { DEFAULT_BAR, STANDARD_PLATES, solvePlates } from "../domain/plates";
 import { PlateLoadResult } from "./PlateLoadResult";
 
 function renderIn(language: "en" | "es", ui: ReactNode) {
@@ -15,7 +15,7 @@ function renderIn(language: "en" | "es", ui: ReactNode) {
 }
 
 const kg = (target: number, plates: readonly number[] = STANDARD_PLATES.kg) =>
-  solvePlates({ target, bar: 20, plates });
+  solvePlates({ target, bar: DEFAULT_BAR.kg, plates });
 
 describe("PlateLoadResult", () => {
   it("lists the plates per side and draws the loaded bar with a text alternative", () => {
@@ -59,8 +59,11 @@ describe("PlateLoadResult", () => {
       ["kg", 70],
       ["lb", 135],
     ] as const) {
-      const bar = unit === "kg" ? 20 : 45;
-      const result = solvePlates({ target: total, bar, plates: STANDARD_PLATES[unit] });
+      const result = solvePlates({
+        target: total,
+        bar: DEFAULT_BAR[unit],
+        plates: STANDARD_PLATES[unit],
+      });
       renderIn("en", <PlateLoadResult result={result} unit={unit} />);
       const drawing = screen.getByRole("img", {
         name: new RegExp(`^Bar loaded to ${total} ${unit}`),

@@ -38,6 +38,7 @@ export function PlateDialog({ title, weight, unit, store, onUse, onCancel }: Pla
   const targetRef = useRef<HTMLInputElement>(null);
   const [{ bar, plates }] = useState(() => parsePlateSettings(store.get())[unit]);
   const [text, setText] = useState(weight);
+  // parseWeightInput: a number is a valid weight, undefined is empty (not an error), null is invalid.
   const target = parseWeightInput(text);
   const result = useMemo(
     () => (typeof target === "number" ? solvePlates({ target, bar, plates }) : null),

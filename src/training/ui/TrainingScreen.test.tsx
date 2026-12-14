@@ -423,6 +423,18 @@ describe("the plates for a set (plate calculator T3, S1, S2, S7, D4)", () => {
     expect(unitField()).toHaveValue("kg");
   });
 
+  it("fills the heaviest weight, 1000 kg, without digit grouping", () => {
+    setup({ plateStore: emptyStore() });
+    fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
+    fireEvent.change(screen.getByLabelText("Total weight"), { target: { value: "1000" } });
+    expect(screen.getByRole("dialog")).toHaveTextContent("Per side: 25 + 25");
+    fireEvent.click(screen.getByRole("button", { name: "Use 1000 kg" }));
+
+    expect(weightField()).toHaveValue("1000");
+    expect(weightField()).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByRole("button", { name: "Set done" })).toBeEnabled();
+  });
+
   it("lets the target change in the dialog before using it", () => {
     setup({ plateStore: emptyStore() });
     typeWeight("100");

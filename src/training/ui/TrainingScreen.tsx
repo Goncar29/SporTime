@@ -97,7 +97,7 @@ export function TrainingScreen({
   const [typed, setTyped] = useState<Inputs | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [confirmingFinish, setConfirmingFinish] = useState(false);
-  const [loadingPlates, setLoadingPlates] = useState(false);
+  const [platesOpen, setPlatesOpen] = useState(false);
   /** Said once in a polite live region when the exercise shown changes (JD-A-008). */
   const [shownNote, setShownNote] = useState("");
   /** The records the last set done beat, and what that set holds, until the next set or move. */
@@ -461,7 +461,7 @@ export function TrainingScreen({
             className={`${styles.secondary} ${styles.platesButton}`}
             aria-label={platesLabel}
             onClick={() => {
-              setLoadingPlates(true);
+              setPlatesOpen(true);
             }}
           >
             {t.plates}
@@ -579,7 +579,7 @@ export function TrainingScreen({
           />
         ))}
 
-      {loadingPlates && plateStore && (
+      {platesOpen && plateStore && (
         <PlateDialog
           title={platesLabel}
           weight={inputs.weight}
@@ -587,10 +587,10 @@ export function TrainingScreen({
           store={plateStore}
           onUse={(total) => {
             change({ weight: number.format(total) });
-            setLoadingPlates(false);
+            setPlatesOpen(false);
           }}
           onCancel={() => {
-            setLoadingPlates(false);
+            setPlatesOpen(false);
           }}
         />
       )}
