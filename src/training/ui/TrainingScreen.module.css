@@ -166,6 +166,11 @@
   flex: 0 0 auto;
 }
 
+/* Beside the weight, level with the fields rather than their labels. */
+.platesButton {
+  align-self: flex-end;
+}
+
 .label {
   color: var(--muted);
   font-size: 1rem;

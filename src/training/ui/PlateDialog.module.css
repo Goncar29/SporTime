@@ -1,0 +1,5 @@
+/* The result and its drawing can be taller than a phone held sideways: the dialog scrolls. */
+.scroll {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}

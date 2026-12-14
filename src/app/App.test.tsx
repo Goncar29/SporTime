@@ -4836,6 +4836,18 @@ describe("training a routine (T2, T3, S1-S4, S6)", () => {
     expect(screen.queryByRole("timer")).not.toBeInTheDocument();
   });
 
+  it("offers the plates for the set with the device's plate store, and Use fills its weight (plate calculator T3)", async () => {
+    await train();
+    type("Weight", "61");
+    click("Plates for set 1 of \u2068Bench press\u2069");
+    expect(
+      screen.getByRole("dialog", { name: "Plates for set 1 of \u2068Bench press\u2069" }),
+    ).toBeInTheDocument();
+    click("Use 62.5 kg");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(field("Weight").value).toBe("62.5");
+  });
+
   it("Set done logs the set and starts the rest, which ends by itself with the timer's cue", async () => {
     const { advance, timer } = await train();
     type("Reps", "10");

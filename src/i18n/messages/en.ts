@@ -259,6 +259,9 @@ export const en: Messages = {
   plateDrawing: (total, plates) => `Bar loaded to ${total}: ${plates} per side`,
   plateDrawingBarOnly: (total) => `Bar only: ${total}`,
   applyLoad: (weight) => `Use ${weight}`,
+  plates: "Plates",
+  platesForSet: (set, exercise) => `Plates for set ${set} of ${exercise}`,
+  plateBarUsed: (bar) => `Bar: ${bar}. You can change it and your plates in Profile.`,
   exportFailed: "We couldn't read your history to export it. Try again.",
   exportColumns: {
     date: "Date",

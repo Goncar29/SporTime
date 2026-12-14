@@ -266,6 +266,9 @@ export const es: Messages = {
   plateDrawing: (total, plates) => `Barra cargada con ${total}: ${plates} por lado`,
   plateDrawingBarOnly: (total) => `Barra sola: ${total}`,
   applyLoad: (weight) => `Usar ${weight}`,
+  plates: "Discos",
+  platesForSet: (set, exercise) => `Discos para la serie ${set} de ${exercise}`,
+  plateBarUsed: (bar) => `Barra: ${bar}. Puedes cambiarla, y tus discos, en Perfil.`,
   exportFailed: "No pudimos leer tu historial para exportarlo. Inténtalo de nuevo.",
   exportColumns: {
     date: "Fecha",

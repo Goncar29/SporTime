@@ -194,6 +194,12 @@ export interface Messages {
   plateDrawingBarOnly(total: string): string;
   /** Fills the set with a load (T3); `weight` like "60 kg". */
   applyLoad(weight: string): string;
+  /** The button beside a set's weight that opens the plate calculator (T3). */
+  plates: string;
+  /** Its accessible name and the dialog's title; `exercise` already isolated or numbered. */
+  platesForSet(set: number, exercise: string): string;
+  /** The bar the dialog uses; `bar` like "20 kg". */
+  plateBarUsed(bar: string): string;
   /** When the read fails for a reason nothing more specific explains. */
   exportFailed: string;
   /** The CSV's column headers and type words, in the app's language (S6, D2). */

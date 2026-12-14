@@ -580,6 +580,7 @@ export function App({
             startRest={startRest}
             onFinish={finishTrainingSession}
             onExit={leaveTraining}
+            plateStore={timer.plateStore}
           />
         </div>
         {overlay}
