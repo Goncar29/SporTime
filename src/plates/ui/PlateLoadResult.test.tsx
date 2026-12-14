@@ -54,6 +54,31 @@ describe("PlateLoadResult", () => {
     }
   });
 
+  it("keeps the tallest plate of each unit inside the drawing's height", () => {
+    for (const [unit, total] of [
+      ["kg", 70],
+      ["lb", 135],
+    ] as const) {
+      const bar = unit === "kg" ? 20 : 45;
+      const result = solvePlates({ target: total, bar, plates: STANDARD_PLATES[unit] });
+      renderIn("en", <PlateLoadResult result={result} unit={unit} />);
+      const drawing = screen.getByRole("img", {
+        name: new RegExp(`^Bar loaded to ${total} ${unit}`),
+      });
+      const viewHeight = Number(drawing.getAttribute("viewBox")?.split(" ")[3]);
+      const plates = [...drawing.querySelectorAll("rect[data-plate]")];
+      expect(plates.map((plate) => plate.getAttribute("data-plate"))).toEqual(
+        Array(2).fill(String(STANDARD_PLATES[unit][0])),
+      );
+      for (const plate of plates) {
+        const y = Number(plate.getAttribute("y"));
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y + Number(plate.getAttribute("height"))).toBeLessThanOrEqual(viewHeight);
+      }
+      cleanup();
+    }
+  });
+
   it("says the bar goes alone when no plate is needed", () => {
     renderIn("es", <PlateLoadResult result={kg(20)} unit="kg" />);
     expect(screen.getByText("Por lado: nada, solo la barra")).toBeInTheDocument();

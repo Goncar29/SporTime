@@ -79,7 +79,7 @@ function LoadView({
             onUse(load.total);
           }}
         >
-          {t.useLoad(total)}
+          {t.applyLoad(total)}
         </button>
       )}
     </div>
@@ -95,6 +95,14 @@ const GRIP = 50;
 const SLEEVE = CENTER - GRIP - 4;
 /** The widest a plate is drawn, with the gap after it. */
 const STEP = 16;
+/** The share of its step a plate fills; the rest is the gap to the next plate. */
+const PLATE_FILL = 0.85;
+/** The empty room above and below the tallest plate. */
+const PLATE_MARGIN = 2;
+/** The tallest plate (the heaviest standard one), derived from HEIGHT so it always fits the drawing. */
+const PLATE_MAX_HEIGHT = HEIGHT - 2 * PLATE_MARGIN;
+/** The lightest plate is never drawn shorter than this, so it stays visible. */
+const PLATE_MIN_HEIGHT = 24;
 
 /** The bar seen from the front: the same plates on both sleeves, heaviest inside, taller when heavier. */
 function BarDrawing({
@@ -110,8 +118,9 @@ function BarDrawing({
   const count = perSide.length;
   // Many small plates share the sleeve, thinner, so they never run past the bar's ends.
   const step = count === 0 ? 0 : Math.min(STEP, SLEEVE / count);
-  const plateWidth = step * 0.85;
-  const heightOf = (plate: number) => 24 + 72 * Math.min(1, plate / heaviest);
+  const plateWidth = step * PLATE_FILL;
+  const heightOf = (plate: number) =>
+    PLATE_MIN_HEIGHT + (PLATE_MAX_HEIGHT - PLATE_MIN_HEIGHT) * Math.min(1, plate / heaviest);
   const rect = (plate: number, x: number, key: string) => {
     const height = heightOf(plate);
     return (

@@ -74,7 +74,12 @@ describe("PlateCalculatorScreen", () => {
       expect(box).toBeChecked();
       expect(box).toBeEnabled();
     });
-    expect(screen.getByRole("textbox", { name: "Peso total" })).toHaveValue("");
+    const target = screen.getByRole("textbox", { name: "Peso total" });
+    expect(target).toHaveValue("");
+    // An empty field is not an error: no message and not marked invalid before typing.
+    expect(screen.queryByText("Escribe un número como 62,5.")).toBeNull();
+    expect(target).not.toHaveAttribute("aria-invalid", "true");
+    expect(target).not.toHaveAttribute("aria-describedby");
     expect(screen.queryByText(/Por lado/)).toBeNull();
   });
 

@@ -7,12 +7,12 @@ export const STANDARD_PLATES: Record<WeightUnit, readonly number[]> = {
 };
 
 /** The bars offered per unit, the default first. */
-export const BARS: Record<WeightUnit, readonly number[]> = {
+export const BARS: Record<WeightUnit, readonly [number, ...number[]]> = {
   kg: [20, 15, 10],
   lb: [45, 35, 25],
 };
 
-export const DEFAULT_BAR: Record<WeightUnit, number> = { kg: 20, lb: 45 };
+export const DEFAULT_BAR: Record<WeightUnit, number> = { kg: BARS.kg[0], lb: BARS.lb[0] };
 
 /** No load heavier than the heaviest weight a set can store is ever offered. */
 export const MAX_LOAD = ROUTINE_LIMITS.weight.max;
@@ -61,11 +61,12 @@ export function solvePlates({ target, bar, plates }: PlateRequest): PlateResult 
   const targetH = toHundredths(target);
   const sizes = [...new Set(plates.map(toHundredths))].sort((a, b) => b - a);
   const maxSide = Math.floor((toHundredths(MAX_LOAD) - barH) / 2);
-  const sideTwice = targetH - barH;
+  // Plates on both sides together, in hundredths; odd means no even split, so never exact.
+  const bothSides = targetH - barH;
   // The nearest load above is at most one plate past the largest reachable side up to the target's,
   // so the table stops there; each entry depends only on smaller sides, so no result changes.
   const largest = sizes[0] ?? 0;
-  const lastSide = Math.max(0, Math.min(maxSide, Math.floor(sideTwice / 2) + largest));
+  const lastSide = Math.max(0, Math.min(maxSide, Math.floor(bothSides / 2) + largest));
 
   // count[side] is the fewest plates for that side, first[side] the heaviest plate that achieves it.
   const count = Array.from({ length: lastSide + 1 }, () => Number.POSITIVE_INFINITY);
@@ -96,21 +97,21 @@ export function solvePlates({ target, bar, plates }: PlateRequest): PlateResult 
   if (targetH < barH) return { kind: "belowBar", above: loadFor(0) };
 
   if (
-    sideTwice % 2 === 0 &&
-    sideTwice / 2 <= lastSide &&
-    fewest(sideTwice / 2) !== Number.POSITIVE_INFINITY
+    bothSides % 2 === 0 &&
+    bothSides / 2 <= lastSide &&
+    fewest(bothSides / 2) !== Number.POSITIVE_INFINITY
   ) {
-    return { kind: "exact", load: loadFor(sideTwice / 2) };
+    return { kind: "exact", load: loadFor(bothSides / 2) };
   }
 
   const result: { kind: "notExact"; below?: Load; above?: Load } = { kind: "notExact" };
-  for (let side = Math.min(Math.ceil(sideTwice / 2) - 1, lastSide); side >= 0; side--) {
+  for (let side = Math.min(Math.ceil(bothSides / 2) - 1, lastSide); side >= 0; side--) {
     if (fewest(side) !== Number.POSITIVE_INFINITY) {
       result.below = loadFor(side);
       break;
     }
   }
-  for (let side = Math.floor(sideTwice / 2) + 1; side <= lastSide; side++) {
+  for (let side = Math.floor(bothSides / 2) + 1; side <= lastSide; side++) {
     if (fewest(side) !== Number.POSITIVE_INFINITY) {
       result.above = loadFor(side);
       break;

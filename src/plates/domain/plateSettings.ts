@@ -1,4 +1,4 @@
-import { WEIGHT_UNITS, type WeightUnit } from "../../routines/domain/routine";
+import type { WeightUnit } from "../../routines/domain/routine";
 import { BARS, DEFAULT_BAR, STANDARD_PLATES } from "./plates";
 
 export interface UnitPlateSettings {
@@ -46,8 +46,8 @@ export function parsePlateSettings(stored: string | null): PlateSettings {
       ? (parsed as Record<string, unknown>)
       : {};
   return {
-    kg: parseUnit(WEIGHT_UNITS[0], values.kg),
-    lb: parseUnit(WEIGHT_UNITS[1], values.lb),
+    kg: parseUnit("kg", values.kg),
+    lb: parseUnit("lb", values.lb),
   };
 }
 

@@ -258,7 +258,7 @@ export const en: Messages = {
   plateBelowBar: (bar) => `That weight is less than the bar alone (${bar}).`,
   plateDrawing: (total, plates) => `Bar loaded to ${total}: ${plates} per side`,
   plateDrawingBarOnly: (total) => `Bar only: ${total}`,
-  useLoad: (weight) => `Use ${weight}`,
+  applyLoad: (weight) => `Use ${weight}`,
   exportFailed: "We couldn't read your history to export it. Try again.",
   exportColumns: {
     date: "Date",

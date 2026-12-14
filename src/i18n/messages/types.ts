@@ -193,7 +193,7 @@ export interface Messages {
   plateDrawing(total: string, plates: string): string;
   plateDrawingBarOnly(total: string): string;
   /** Fills the set with a load (T3); `weight` like "60 kg". */
-  useLoad(weight: string): string;
+  applyLoad(weight: string): string;
   /** When the read fails for a reason nothing more specific explains. */
   exportFailed: string;
   /** The CSV's column headers and type words, in the app's language (S6, D2). */
