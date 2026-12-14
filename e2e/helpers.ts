@@ -25,6 +25,16 @@ export async function openExport(page: Page, language: "en" | "es") {
     .click();
 }
 
+/** Opens Profile's "Plate calculator" page, in either language. */
+export async function openPlates(page: Page, language: "en" | "es") {
+  await openTab(page, language === "en" ? "Profile" : "Perfil");
+  await page
+    .getByRole("button", {
+      name: language === "en" ? /^Plate calculator/ : /^Calculadora de discos/,
+    })
+    .click();
+}
+
 /** Opens a section from the bottom tab bar, named in either language. */
 export const openTab = (page: Page, name: TabName) =>
   page
