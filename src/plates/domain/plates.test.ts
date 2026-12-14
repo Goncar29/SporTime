@@ -184,6 +184,20 @@ describe("solvePlates (adversarial)", () => {
     },
   );
 
+  it("keeps the nearest load above exactly one plate past the target's side (the table's bound)", () => {
+    // 70.01 on a 20 kg bar with only 25s: 25 per side is below, 50 per side (one plate more) above.
+    expect(solvePlates({ target: 70.01, bar: 20, plates: [25] })).toEqual({
+      kind: "notExact",
+      below: { total: 70, perSide: [25] },
+      above: { total: 120, perSide: [25, 25] },
+    });
+    // Just below the maximum, the bound is capped there and nothing above it is offered.
+    expect(solvePlates({ target: 999, bar: 20, plates: [25] })).toEqual({
+      kind: "notExact",
+      below: { total: 970, perSide: Array.from({ length: 19 }, () => 25) },
+    });
+  });
+
   it("prefers one plate over several of the same total", () => {
     // 20 per side: one 20, not 15 + 5 or 10 + 10.
     expect(solvePlates({ target: 60, bar: 20, plates: KG })).toEqual({

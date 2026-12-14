@@ -61,13 +61,18 @@ export function solvePlates({ target, bar, plates }: PlateRequest): PlateResult 
   const targetH = toHundredths(target);
   const sizes = [...new Set(plates.map(toHundredths))].sort((a, b) => b - a);
   const maxSide = Math.floor((toHundredths(MAX_LOAD) - barH) / 2);
+  const sideTwice = targetH - barH;
+  // The nearest load above is at most one plate past the largest reachable side up to the target's,
+  // so the table stops there; each entry depends only on smaller sides, so no result changes.
+  const largest = sizes[0] ?? 0;
+  const lastSide = Math.max(0, Math.min(maxSide, Math.floor(sideTwice / 2) + largest));
 
   // count[side] is the fewest plates for that side, first[side] the heaviest plate that achieves it.
-  const count = Array.from({ length: maxSide + 1 }, () => Number.POSITIVE_INFINITY);
-  const first = Array.from({ length: maxSide + 1 }, () => 0);
+  const count = Array.from({ length: lastSide + 1 }, () => Number.POSITIVE_INFINITY);
+  const first = Array.from({ length: lastSide + 1 }, () => 0);
   count[0] = 0;
   const fewest = (side: number) => count[side] ?? Number.POSITIVE_INFINITY;
-  for (let side = 1; side <= maxSide; side++) {
+  for (let side = 1; side <= lastSide; side++) {
     for (const size of sizes) {
       if (size <= side && fewest(side - size) + 1 < fewest(side)) {
         count[side] = fewest(side - size) + 1;
@@ -90,23 +95,22 @@ export function solvePlates({ target, bar, plates }: PlateRequest): PlateResult 
 
   if (targetH < barH) return { kind: "belowBar", above: loadFor(0) };
 
-  const sideTwice = targetH - barH;
   if (
     sideTwice % 2 === 0 &&
-    sideTwice / 2 <= maxSide &&
+    sideTwice / 2 <= lastSide &&
     fewest(sideTwice / 2) !== Number.POSITIVE_INFINITY
   ) {
     return { kind: "exact", load: loadFor(sideTwice / 2) };
   }
 
   const result: { kind: "notExact"; below?: Load; above?: Load } = { kind: "notExact" };
-  for (let side = Math.min(Math.ceil(sideTwice / 2) - 1, maxSide); side >= 0; side--) {
+  for (let side = Math.min(Math.ceil(sideTwice / 2) - 1, lastSide); side >= 0; side--) {
     if (fewest(side) !== Number.POSITIVE_INFINITY) {
       result.below = loadFor(side);
       break;
     }
   }
-  for (let side = Math.floor(sideTwice / 2) + 1; side <= maxSide; side++) {
+  for (let side = Math.floor(sideTwice / 2) + 1; side <= lastSide; side++) {
     if (fewest(side) !== Number.POSITIVE_INFINITY) {
       result.above = loadFor(side);
       break;
