@@ -172,6 +172,34 @@ export interface Messages {
   exporting: string;
   exportedSessions(sessions: number): string;
   exportNothing: string;
+  /** The plate calculator (plate calculator T2, S1-S4, S8, D4, D5): the Profile item and its page. */
+  plateCalculator: string;
+  /** The target weight field; the unit is chosen next to it. */
+  plateTarget: string;
+  plateBar: string;
+  plateOptions: string;
+  /** Why the last marked plate cannot be unmarked. */
+  lastPlateNote: string;
+  /** `plates` already written like "25 + 15". */
+  perSide(plates: string): string;
+  perSideNone: string;
+  plateNotExact: string;
+  /** `weight` already written like "60 kg". */
+  nearestBelow(weight: string): string;
+  nearestAbove(weight: string): string;
+  /** `bar` already written like "20 kg". */
+  plateBelowBar(bar: string): string;
+  /** The drawing's text alternative; `total` like "100 kg", `plates` like "25 + 15". */
+  plateDrawing(total: string, plates: string): string;
+  plateDrawingBarOnly(total: string): string;
+  /** Fills the set with a load (T3); `weight` like "60 kg". */
+  applyLoad(weight: string): string;
+  /** The button beside a set's weight that opens the plate calculator (T3). */
+  plates: string;
+  /** Its accessible name and the dialog's title; `exercise` already isolated or numbered. */
+  platesForSet(set: number, exercise: string): string;
+  /** The bar the dialog uses; `bar` like "20 kg". */
+  plateBarUsed(bar: string): string;
   /** When the read fails for a reason nothing more specific explains. */
   exportFailed: string;
   /** The CSV's column headers and type words, in the app's language (S6, D2). */

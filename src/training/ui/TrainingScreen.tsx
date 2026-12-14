@@ -17,6 +17,7 @@ import {
 import { isolate } from "../../i18n/messages/isolate";
 import { focusIsLost } from "../../shared/ui/useHeadingFocus";
 import { useI18n } from "../../i18n/ui/I18nProvider";
+import type { PlateSettingsStore } from "../../plates/application/ports";
 import {
   ROUTINE_LIMITS,
   WEIGHT_UNITS,
@@ -33,6 +34,7 @@ import { formatClock } from "../../timer/domain/format";
 import { useTimerView } from "../../timer/ui/useTimerView";
 import { finishTraining, logSet, moveTo, removeLastSet, type Training } from "../domain/training";
 import { FinishDialog } from "./FinishDialog";
+import { PlateDialog } from "./PlateDialog";
 import styles from "./TrainingScreen.module.css";
 
 interface TrainingScreenProps {
@@ -53,6 +55,8 @@ interface TrainingScreenProps {
   onFinish: (draft: RoutineSessionDraft | null) => void;
   /** Leaves without keeping anything. */
   onExit: () => void;
+  /** The saved bar and plates; without it no plate calculator is offered (plate calculator T3). */
+  plateStore?: PlateSettingsStore;
 }
 
 /** What the inputs hold, as typed. */
@@ -84,6 +88,7 @@ export function TrainingScreen({
   startRest,
   onFinish,
   onExit,
+  plateStore,
 }: TrainingScreenProps) {
   const { t, language } = useI18n();
   const id = useId();
@@ -92,6 +97,7 @@ export function TrainingScreen({
   const [typed, setTyped] = useState<Inputs | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [confirmingFinish, setConfirmingFinish] = useState(false);
+  const [platesOpen, setPlatesOpen] = useState(false);
   /** Said once in a polite live region when the exercise shown changes (JD-A-008). */
   const [shownNote, setShownNote] = useState("");
   /** The records the last set done beat, and what that set holds, until the next set or move. */
@@ -294,6 +300,11 @@ export function TrainingScreen({
   }
 
   const { exercise, stage, position } = current;
+  /** Names the set being typed, so the plate calculator says which one it fills. */
+  const platesLabel = t.platesForSet(
+    doneHere.length + 1,
+    exercise.name === undefined ? t.exerciseNumber(position) : isolate(exercise.name),
+  );
 
   return (
     <main className={styles.page}>
@@ -444,6 +455,18 @@ export function TrainingScreen({
             </p>
           )}
         </div>
+        {plateStore && (
+          <button
+            type="button"
+            className={`${styles.secondary} ${styles.platesButton}`}
+            aria-label={platesLabel}
+            onClick={() => {
+              setPlatesOpen(true);
+            }}
+          >
+            {t.plates}
+          </button>
+        )}
         <div className={styles.unitField}>
           <label className={styles.label} htmlFor={`${id}-unit`}>
             {t.weightUnit}
@@ -555,6 +578,22 @@ export function TrainingScreen({
             }}
           />
         ))}
+
+      {platesOpen && plateStore && (
+        <PlateDialog
+          title={platesLabel}
+          weight={inputs.weight}
+          unit={inputs.unit}
+          store={plateStore}
+          onUse={(total) => {
+            change({ weight: number.format(total) });
+            setPlatesOpen(false);
+          }}
+          onCancel={() => {
+            setPlatesOpen(false);
+          }}
+        />
+      )}
 
       {confirmingDiscard && (
         <ConfirmDialog

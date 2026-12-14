@@ -34,6 +34,7 @@ import { startBrowserUpdates } from "./update/infrastructure/browserUpdates";
 import { UpdateProvider } from "./update/ui/UpdateProvider";
 import type { SavedWorkoutDraft } from "./workouts/domain/savedWorkout";
 import { localStorageSoundSettingsStore } from "./timer/infrastructure/localStorageSoundSettingsStore";
+import { localStoragePlateSettingsStore } from "./plates/infrastructure/localStoragePlateSettingsStore";
 import {
   createSystemVoice,
   createWakeLockScreenAwake,
@@ -58,6 +59,7 @@ const timer = {
   cues: createWebAudioCuePlayer(),
   voice: createSystemVoice(),
   soundStore: localStorageSoundSettingsStore,
+  plateStore: localStoragePlateSettingsStore,
   screenAwake: createWakeLockScreenAwake(),
 };
 

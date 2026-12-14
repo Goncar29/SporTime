@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { HistoryEntry } from "../../history/domain/historyEntry";
 import type { LoggedSet } from "../../history/domain/routineSession";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
+import type { PlateSettingsStore } from "../../plates/application/ports";
 import type { Routine } from "../../routines/domain/routine";
 import {
   createTimerController,
@@ -28,6 +29,8 @@ interface SetupOptions {
   languages?: string[];
   /** The history never arrives, as while it is still loading. */
   loading?: boolean;
+  /** Where the bar and plates are kept; without it there is no plate calculator. */
+  plateStore?: PlateSettingsStore;
 }
 
 /** A training whose rests run on a clock the test moves. */
@@ -36,6 +39,7 @@ function setup({
   entries = [],
   languages = ["en-US"],
   loading = false,
+  plateStore,
 }: SetupOptions = {}) {
   let now = 0;
   let rest: TimerController | null = null;
@@ -64,6 +68,7 @@ function setup({
         startRest={startRest}
         onFinish={vi.fn()}
         onExit={vi.fn()}
+        plateStore={plateStore}
       />
     </I18nProvider>,
   );
@@ -321,5 +326,200 @@ describe("celebrating a new record (S4)", () => {
     doSet("16");
     fireEvent.click(screen.getByRole("button", { name: "Next exercise" }));
     expect(celebration()).not.toBeInTheDocument();
+  });
+});
+
+describe("the plates for a set (plate calculator T3, S1, S2, S7, D4)", () => {
+  const squat: Routine = {
+    id: "legs",
+    name: "Legs",
+    createdAt: 1,
+    stages: [{ exercises: [{ name: "Sentadilla", repsMin: 5 }] }],
+  };
+  /** A store with nothing saved yet: the default bars and every plate. */
+  const emptyStore = (): PlateSettingsStore => ({ get: () => null, set: vi.fn() });
+  const weightField = () => screen.getByLabelText(/^(Weight|Peso)$/);
+  const unitField = () => screen.getByLabelText(/^(Weight unit|Unidad de peso)$/);
+  const typeWeight = (value: string) => {
+    fireEvent.change(weightField(), { target: { value } });
+  };
+
+  it("offers no plates without a place to keep them", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: /^Plates/ })).not.toBeInTheDocument();
+  });
+
+  it("names the set and exercise it is for, and follows the next set", () => {
+    setup({ plateStore: emptyStore() });
+    const plates = screen.getByRole("button", { name: "Plates for set 1 of ⁨Bench press⁩" });
+    expect(plates).toHaveTextContent("Plates");
+    doSet("8", "60");
+    expect(screen.getByRole("button", { name: "Plates for set 2 of ⁨Bench press⁩" })).toBe(
+      screen.getByRole("button", { name: /^Plates/ }),
+    );
+  });
+
+  it("names it in Spanish too", () => {
+    setup({ trained: squat, plateStore: emptyStore(), languages: ["es-AR"] });
+    doSet("5", "60");
+    const plates = screen.getByRole("button", { name: "Discos para la serie 2 de ⁨Sentadilla⁩" });
+    expect(plates).toHaveTextContent("Discos");
+  });
+
+  it("opens with the set's weight in kg and the saved bar, and Use fills the weight", () => {
+    const save = vi.fn();
+    setup({ plateStore: { get: () => null, set: save } });
+    typeWeight("100");
+    const plates = screen.getByRole("button", { name: /^Plates for set 1/ });
+    plates.focus();
+    fireEvent.click(plates);
+
+    const dialog = screen.getByRole("dialog", { name: "Plates for set 1 of ⁨Bench press⁩" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByLabelText("Total weight")).toHaveValue("100");
+    expect(dialog).toHaveTextContent("Bar: 20 kg. You can change it and your plates in Profile.");
+    expect(dialog).toHaveTextContent("Per side: 25 + 15");
+    fireEvent.click(screen.getByRole("button", { name: "Use 100 kg" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(weightField()).toHaveValue("100");
+    expect(unitField()).toHaveValue("kg");
+    expect(plates).toHaveFocus();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("opens with the set's weight in lb with the lb bar and plates saved", () => {
+    const store: PlateSettingsStore = {
+      get: () => JSON.stringify({ lb: { bar: 35, plates: [45, 5] } }),
+      set: vi.fn(),
+    };
+    setup({ plateStore: store });
+    fireEvent.change(unitField(), { target: { value: "lb" } });
+    typeWeight("135");
+    fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByLabelText("Total weight")).toHaveValue("135");
+    expect(dialog).toHaveTextContent("Bar: 35 lb.");
+    expect(dialog).toHaveTextContent("Per side: 45 + 5");
+    fireEvent.click(screen.getByRole("button", { name: "Use 135 lb" }));
+
+    expect(weightField()).toHaveValue("135");
+    expect(unitField()).toHaveValue("lb");
+  });
+
+  it("fills the nearest load above with a decimal comma in Spanish", () => {
+    setup({ trained: squat, plateStore: emptyStore(), languages: ["es-AR"] });
+    typeWeight("61");
+    fireEvent.click(screen.getByRole("button", { name: /^Discos para la serie 1/ }));
+
+    const dialog = screen.getByRole("dialog", { name: "Discos para la serie 1 de ⁨Sentadilla⁩" });
+    expect(screen.getByLabelText("Peso total")).toHaveValue("61");
+    expect(dialog).toHaveTextContent("Barra: 20 kg. Puedes cambiarla, y tus discos, en Perfil.");
+    expect(dialog).toHaveTextContent("Ese peso no se puede cargar exacto con tus discos.");
+    fireEvent.click(screen.getByRole("button", { name: "Usar 62,5 kg" }));
+
+    expect(weightField()).toHaveValue("62,5");
+    expect(unitField()).toHaveValue("kg");
+  });
+
+  it("fills the heaviest weight, 1000 kg, without digit grouping", () => {
+    setup({ plateStore: emptyStore() });
+    fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
+    fireEvent.change(screen.getByLabelText("Total weight"), { target: { value: "1000" } });
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      `Per side: ${Array(19).fill("25").join(" + ")} + 15`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Use 1000 kg" }));
+
+    expect(weightField()).toHaveValue("1000");
+    expect(weightField()).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByRole("button", { name: "Set done" })).toBeEnabled();
+  });
+
+  it("lets the target change in the dialog before using it", () => {
+    setup({ plateStore: emptyStore() });
+    typeWeight("100");
+    fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
+    fireEvent.change(screen.getByLabelText("Total weight"), { target: { value: "82.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use 82.5 kg" }));
+    expect(weightField()).toHaveValue("82.5");
+  });
+
+  it("starts empty with no weight typed, and says when the target is not a weight", () => {
+    setup({ plateStore: emptyStore() });
+    fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
+    const target = screen.getByLabelText("Total weight");
+    expect(target).toHaveValue("");
+    expect(screen.queryByRole("button", { name: /^Use / })).not.toBeInTheDocument();
+    fireEvent.change(target, { target: { value: "abc" } });
+    expect(target).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Use a number like 62.5.");
+  });
+
+  it("stays open when a press starts in the field and ends outside, like selecting its text", () => {
+    setup({ plateStore: emptyStore() });
+    fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
+    const target = screen.getByLabelText("Total weight");
+    fireEvent.change(target, { target: { value: "100" } });
+    fireEvent.pointerDown(target);
+    fireEvent.click(screen.getByRole("dialog").parentElement as HTMLElement);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Total weight")).toHaveValue("100");
+  });
+
+  it("leaves the set as it was on Cancel, Escape or a click outside, and gives focus back", () => {
+    setup({ plateStore: emptyStore() });
+    typeWeight("61");
+    const plates = screen.getByRole("button", { name: /^Plates for set 1/ });
+
+    for (const close of [
+      () => {
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      },
+      () => {
+        fireEvent.keyDown(document, { key: "Escape" });
+      },
+      () => {
+        const backdrop = screen.getByRole("dialog").parentElement as HTMLElement;
+        fireEvent.pointerDown(backdrop);
+        fireEvent.click(backdrop);
+      },
+    ]) {
+      plates.focus();
+      fireEvent.click(plates);
+      fireEvent.change(screen.getByLabelText("Total weight"), { target: { value: "100" } });
+      close();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(weightField()).toHaveValue("61");
+      expect(unitField()).toHaveValue("kg");
+      expect(plates).toHaveFocus();
+    }
+  });
+
+  it("keeps Tab inside the dialog", () => {
+    setup({ plateStore: emptyStore() });
+    typeWeight("100");
+    fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
+    const target = screen.getByLabelText("Total weight");
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(target).toHaveFocus();
+    fireEvent.keyDown(target, { key: "Tab", shiftKey: true });
+    expect(cancel).toHaveFocus();
+    fireEvent.keyDown(cancel, { key: "Tab" });
+    expect(target).toHaveFocus();
+  });
+
+  it("keeps the weight entry and its check as before", () => {
+    setup({ plateStore: emptyStore() });
+    typeWeight("abc");
+    expect(weightField()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Use a number like 62.5.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set done" })).toBeDisabled();
+    typeWeight("62,5");
+    expect(weightField()).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByText("Use a number like 62.5.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set done" }));
+    expect(screen.getByRole("list", { name: "Sets done" })).toHaveTextContent("8 × 62.5 kg");
   });
 });

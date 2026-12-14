@@ -7,6 +7,7 @@ const HISTORY_KEY = "sportime.outbox.history.u1";
 const DEVICE_SETTINGS = {
   "sportime.language": "es",
   "sportime.soundSettings": '{"voice":true}',
+  "sportime.plateSettings": '{"kg":{"bar":15,"plates":[10]}}',
   "sportime.installDismissedAt": "1000",
 };
 

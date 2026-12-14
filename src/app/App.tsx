@@ -5,6 +5,8 @@ import { useAccountDeletion } from "../account/ui/useAccountDeletion";
 import screenStyles from "../account/ui/AccountScreens.module.css";
 import { PrivacyScreen } from "../account/ui/PrivacyScreen";
 import { SettingsScreen } from "../settings/ui/SettingsScreen";
+import type { PlateSettingsStore } from "../plates/application/ports";
+import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
 import type { HistoryLog } from "../history/application/ports";
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
@@ -87,6 +89,8 @@ export interface TimerDependencies {
   cues: CuePlayer;
   voice: VoicePlayer;
   soundStore: SoundSettingsStore;
+  /** Where the plate calculator keeps the bar and plates on this device; without it, none is offered. */
+  plateStore?: PlateSettingsStore;
   screenAwake: ScreenAwake;
 }
 
@@ -158,7 +162,7 @@ interface AppProps {
 }
 
 /**
- * Settings, Privacy, Export my data, the two QR codes, Contacts, with the blocked list, and Routines, with its view
+ * Settings, Privacy, Export my data, the plate calculator, the two QR codes, Contacts, with the blocked list, and Routines, with its view
  * and editor, open from Profile, so its tab stays marked while they are shown. So does adding the
  * person a contact QR stands for.
  */
@@ -167,6 +171,7 @@ type Screen =
   | "settings"
   | "privacy"
   | "export"
+  | "plates"
   | "shareApp"
   | "shareContact"
   | "addContact"
@@ -181,6 +186,7 @@ const tabOf = (screen: Screen): Tab =>
   screen === "settings" ||
   screen === "privacy" ||
   screen === "export" ||
+  screen === "plates" ||
   screen === "shareApp" ||
   screen === "shareContact" ||
   screen === "addContact" ||
@@ -574,6 +580,7 @@ export function App({
             startRest={startRest}
             onFinish={finishTrainingSession}
             onExit={leaveTraining}
+            plateStore={timer.plateStore}
           />
         </div>
         {overlay}
@@ -727,6 +734,12 @@ export function App({
             onOpenExport={() => {
               setScreen("export");
             }}
+            onOpenPlates={
+              timer.plateStore &&
+              (() => {
+                setScreen("plates");
+              })
+            }
             onOpenShareApp={() => {
               setScreen("shareApp");
             }}
@@ -992,6 +1005,12 @@ export function App({
             now={() => timer.clock.now()}
             onBack={openProfile}
           />
+        );
+      case "plates":
+        return (
+          timer.plateStore && (
+            <PlateCalculatorScreen store={timer.plateStore} onBack={openProfile} />
+          )
         );
       case "timer":
         return (
