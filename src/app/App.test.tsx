@@ -105,6 +105,7 @@ function setup({
     cues: { unlock: vi.fn(), play: vi.fn(), vibrate: vi.fn() },
     voice: { unlock: vi.fn(), canSpeak: () => false, say: vi.fn() },
     soundStore: { get: () => null, set: vi.fn() },
+    plateStore: { get: () => null, set: vi.fn() },
     screenAwake: { acquire: vi.fn(), release: vi.fn() },
   };
   const store = { get: () => null, set: vi.fn() };
@@ -656,6 +657,24 @@ describe("tab navigation", () => {
       "application/json",
     );
 
+    click("Back");
+    expect(heading("Profile")).toBeInTheDocument();
+  });
+
+  it("opens the plate calculator from Profile, keeps the choice on the device and returns there (S1, D3, D4)", () => {
+    const { timer } = setup();
+    click("Profile");
+    click("Plate calculator");
+    expect(heading("Plate calculator")).toBeInTheDocument();
+    expect(tab("Profile")).toHaveAttribute("aria-current", "page");
+    fireEvent.change(screen.getByRole("textbox", { name: "Total weight" }), {
+      target: { value: "100" },
+    });
+    expect(screen.getByText("Per side: 25 + 15")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "15 kg" }));
+    expect(timer.plateStore.set).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kg: { bar: 15, plates: [25, 20, 15, 10, 5, 2.5, 1.25] } }),
+    );
     click("Back");
     expect(heading("Profile")).toBeInTheDocument();
   });

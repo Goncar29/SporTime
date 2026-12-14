@@ -49,13 +49,35 @@ describe("ProfileScreen", () => {
     expect(screen.queryByRole("button", { name: "Export my data" })).not.toBeInTheDocument();
   });
 
+  it("offers the plate calculator right after Export my data and opens it (S1, D4)", () => {
+    const onOpenPlates = vi.fn();
+    renderIn("en", { onOpenExport: vi.fn(), onOpenPlates });
+    const names = items();
+    expect(names.indexOf("Plate calculator")).toBe(names.indexOf("Export my data") + 1);
+    fireEvent.click(screen.getByRole("button", { name: "Plate calculator" }));
+    expect(onOpenPlates).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the plate calculator in Spanish", () => {
+    renderIn("es", { onOpenPlates: vi.fn() });
+    expect(screen.getByRole("button", { name: "Calculadora de discos" })).toBeInTheDocument();
+  });
+
+  it("offers no plate calculator without a way to open it", () => {
+    renderIn("en", { onOpenExport: vi.fn() });
+    expect(screen.queryByRole("button", { name: "Plate calculator" })).not.toBeInTheDocument();
+  });
+
   it("still opens Share SporTime, Settings and Privacy", () => {
-    const handlers = renderIn("en", { onOpenExport: vi.fn() });
+    const onOpenExport = vi.fn();
+    const handlers = renderIn("en", { onOpenExport, onOpenPlates: vi.fn() });
     fireEvent.click(screen.getByRole("button", { name: "Share SporTime" }));
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Privacy" }));
     expect(handlers.onOpenShareApp).toHaveBeenCalledTimes(1);
     expect(handlers.onOpenSettings).toHaveBeenCalledTimes(1);
     expect(handlers.onOpenPrivacy).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Export my data" }));
+    expect(onOpenExport).toHaveBeenCalledTimes(1);
   });
 });
