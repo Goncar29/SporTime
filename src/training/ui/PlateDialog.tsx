@@ -53,6 +53,9 @@ export function PlateDialog({ title, weight, unit, store, onUse, onCancel }: Pla
     };
   }, []);
 
+  /** Whether the current press began on the backdrop, so only a whole click outside closes. */
+  const pressedOutside = useRef(false);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onCancel();
@@ -64,16 +67,22 @@ export function PlateDialog({ title, weight, unit, store, onUse, onCancel }: Pla
   }, [onCancel]);
 
   return (
-    <div className={dialogStyles.backdrop} onClick={onCancel}>
+    <div
+      className={dialogStyles.backdrop}
+      onPointerDown={(event) => {
+        pressedOutside.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        // Only a press that also began outside closes: dragging out of the field keeps the dialog.
+        if (event.target === event.currentTarget && pressedOutside.current) onCancel();
+      }}
+    >
       <div
         ref={dialogRef}
         className={`${dialogStyles.dialog} ${styles.scroll}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onClick={(event) => {
-          event.stopPropagation();
-        }}
         onKeyDown={(event) => {
           if (event.key !== "Tab") return;
           // The Use buttons come and go with the target, so the ends are looked up each time.

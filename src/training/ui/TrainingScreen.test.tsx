@@ -427,7 +427,9 @@ describe("the plates for a set (plate calculator T3, S1, S2, S7, D4)", () => {
     setup({ plateStore: emptyStore() });
     fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
     fireEvent.change(screen.getByLabelText("Total weight"), { target: { value: "1000" } });
-    expect(screen.getByRole("dialog")).toHaveTextContent("Per side: 25 + 25");
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      `Per side: ${Array(19).fill("25").join(" + ")} + 15`,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Use 1000 kg" }));
 
     expect(weightField()).toHaveValue("1000");
@@ -455,6 +457,17 @@ describe("the plates for a set (plate calculator T3, S1, S2, S7, D4)", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Use a number like 62.5.");
   });
 
+  it("stays open when a press starts in the field and ends outside, like selecting its text", () => {
+    setup({ plateStore: emptyStore() });
+    fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
+    const target = screen.getByLabelText("Total weight");
+    fireEvent.change(target, { target: { value: "100" } });
+    fireEvent.pointerDown(target);
+    fireEvent.click(screen.getByRole("dialog").parentElement as HTMLElement);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Total weight")).toHaveValue("100");
+  });
+
   it("leaves the set as it was on Cancel, Escape or a click outside, and gives focus back", () => {
     setup({ plateStore: emptyStore() });
     typeWeight("61");
@@ -468,7 +481,9 @@ describe("the plates for a set (plate calculator T3, S1, S2, S7, D4)", () => {
         fireEvent.keyDown(document, { key: "Escape" });
       },
       () => {
-        fireEvent.click(screen.getByRole("dialog").parentElement as HTMLElement);
+        const backdrop = screen.getByRole("dialog").parentElement as HTMLElement;
+        fireEvent.pointerDown(backdrop);
+        fireEvent.click(backdrop);
       },
     ]) {
       plates.focus();
