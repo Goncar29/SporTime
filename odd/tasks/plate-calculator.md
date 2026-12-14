@@ -26,7 +26,7 @@ Decisions (agent, not user requirements):
 ## Tasks
 
 - [x] T1 (S2-S6, D1, D2) Domain src/plates/domain: standard sets, bars, solver (exact / nearest below and above / below bar / out of range), settings parse with defaults. Route: worker, test-first. Commit: 43e8b1e
-- [ ] T2 (S1-S4, S8, D3-D5) Settings store, Profile page "Calculadora de discos" with result list and bar drawing, i18n, App wiring. Route: worker, test-first. Commit:
+- [x] T2 (S1-S4, S8, D3-D5) Settings store, Profile page "Calculadora de discos" with result list and bar drawing, i18n, App wiring. Route: worker, test-first. Commit: 1194963 (solver perf), 2098d86
 - [ ] T3 (S1, S2, S7, D4) Training: "Discos" button next to the weight, dialog with the set's weight/unit, "Usar" fills the set. Route: worker, test-first. Commit:
 - [ ] T4 (S1-S9) e2e (Profile page and training dialog, 320 px), README, ego lite check with evidence. Route: worker + parent browser check. Commit:
 
@@ -36,3 +36,4 @@ Decisions (agent, not user requirements):
 - L2 (2026-12-12): Exploration (gentle-ai-explore): no plate/bar code; per-set units kg/lb, default kg; weights 0-1000, one decimal, `parseWeightInput` accepts `.` or `,`; set row TrainingScreen.tsx:405-466 with ConfirmDialog/FinishDialog patterns; Profile `onOpenX` items; SettingsScreen page shape; sound settings store pattern (`sportime.soundSettings`, parse with defaults, tests for null/bad JSON); numbers via Intl.NumberFormat(language, maxFractionDigits 1).
 - L3 (2026-12-12): User submitted the design form with every recommended option and no notes (S1-S8).
 - L4 (2026-12-12): T1 worker: src/plates/domain (solvePlates, STANDARD_PLATES, BARS, DEFAULT_BAR, MAX_LOAD, parsePlateSettings, togglePlate keeps at least one plate); 29 tests incl. adversarial sweep. Parent evidence (scratch script, deleted): 100->25+15; 60 with {15,10}->10+10; 61->below 60 [20], above 62,5 [20,1.25]; 15->belowBar; 135 lb->45; 1001->below 1000 only; 57,5 with {20}->below 20, above 60; -5 invalid. Perf: ~7-8.5 ms per solve on desktop for any target (the table always reaches 1000); to bound it to the target in T2. vp check clean, vp test 1457/1457.
+- L5 (2026-12-14): T2 worker: solver table bounded to target side + largest plate (100 kg 7.3 -> 0.9 ms, 999 kg 14.5 -> 7 ms, results unchanged); PlateSettingsStore `sportime.plateSettings` (kept on sign-out like soundSettings: localAccountData has no erase list, so the D3 erase clause does not apply); PlateLoadResult({result, unit, onUse?}) with list + SVG role=img; PlateCalculatorScreen in Profile after Exportar mis datos; store wired via optional `TimerDependencies.plateStore` (SignedInApp was outside the surfaces). Parent rerun: vp check clean, vp test 1484/1484. Browser check at 320 px pending (T4).
