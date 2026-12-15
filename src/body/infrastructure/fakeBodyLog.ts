@@ -1,6 +1,6 @@
 import { createFakeStoredList } from "../../shared/infrastructure/fakeStoredList";
 import type { BodyLog } from "../application/ports";
-import { newestFirst, type BodyEntry } from "../domain/bodyEntry";
+import { newestFirst, storableBodyEntry, type BodyEntry } from "../domain/bodyEntry";
 
 type StoredBodyEntry = BodyEntry & { id: string };
 
@@ -19,6 +19,11 @@ export function createFakeBodyLog(userId: string): BodyLog {
       }, onError),
     // One entry per day: saving a day again replaces it whole (S3, D2).
     save(entry) {
+      try {
+        storableBodyEntry(entry);
+      } catch (error) {
+        return Promise.reject(error as Error);
+      }
       const current = storedOn(entry.date);
       return current ? list.update({ ...entry, id: current.id }) : list.add(entry);
     },

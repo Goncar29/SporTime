@@ -23,7 +23,12 @@ import {
   type Pending,
 } from "../../shared/application/outbox";
 import type { BodyLog } from "../application/ports";
-import { newestFirst, parseStoredBodyEntry, type BodyEntry } from "../domain/bodyEntry";
+import {
+  newestFirst,
+  parseStoredBodyEntry,
+  storableBodyEntry,
+  type BodyEntry,
+} from "../domain/bodyEntry";
 
 interface Durability {
   /** Days saved on this device and not yet handed to Firestore. */
@@ -87,6 +92,8 @@ export function createFirestoreBodyLog(
 ): BodyLog & HeldWrites {
   const days = collection(db, "users", userId, "bodyLog");
   const heldDraft = (id: string) => store.load().find((item) => item.id === id)?.draft;
+  /** The version of each day this page handed to Firestore and has not yet seen stored. */
+  const written = new Map<string, BodyEntry>();
   /** The server's answer to the save of each day still on its way, so a later save can wait for it. */
   const answers = new Map<string, Promise<void>>();
 
@@ -109,15 +116,22 @@ export function createFirestoreBodyLog(
         throw new Error("A day is always saved under its date");
       },
       async put(id, entry) {
+        written.set(id, entry);
         // No merge: the day is replaced whole.
         await setDoc(doc(days, id), {
           ...parseStoredBodyEntry(entry),
           updatedAt: serverTimestamp(),
         });
       },
-      // Unlike other collections, a day the cache holds may be an older version: it counts as
-      // stored only once the cache holds the values held here.
+      // Unlike other collections, a day the cache holds may be an older version, or one another
+      // device has changed since: what the cache holds never stands for a held day. A held day
+      // counts as stored only once this page has written that very version and the cache, which
+      // answers in order, has it. Sending a day again is harmless: it replaces the whole day.
       async has(id) {
+        const sent = written.get(id);
+        const held = heldDraft(id);
+        if (sent === undefined || held === undefined) return false;
+        if (!sameEntry(parseStoredBodyEntry(sent), parseStoredBodyEntry(held))) return false;
         let cached: DocumentSnapshot;
         try {
           cached = await getDocFromCache(doc(days, id));
@@ -127,11 +141,8 @@ export function createFirestoreBodyLog(
           throw error;
         }
         if (!cached.exists()) return false;
-        const held = heldDraft(id);
-        return (
-          held === undefined ||
-          sameEntry(parseStoredBodyEntry(cached.data()), parseStoredBodyEntry(held))
-        );
+        written.delete(id);
+        return true;
       },
     },
   });
@@ -142,7 +153,9 @@ export function createFirestoreBodyLog(
         onData(withHeld(items, store.load()));
       }, onError),
     flushNow: outbox.flushNow,
-    async save(entry) {
+    async save(given) {
+      // Before anything is held or written: a broken entry is refused, never queued.
+      const entry = storableBodyEntry(given);
       const id = entry.date;
       const { answer } = await guard(async () => {
         // A save of this day still held here sends this version instead, and answers for both.
@@ -168,6 +181,7 @@ export function createFirestoreBodyLog(
       const ref = doc(days, date);
       const { answer } = await guard(async () => {
         outbox.cancel(date);
+        written.delete(date);
         // Also covers a write that was already on its way when it was cancelled.
         const removed = answerLater(deleteDoc(ref));
         // Firestore answers in order, so once this read answers, the removal is in the cache.

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { FirebaseError } from "firebase/app";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { OutboxStore, Pending } from "../../shared/application/outbox";
-import type { BodyEntry } from "../domain/bodyEntry";
+import { INVALID_BODY_ENTRY, type BodyEntry } from "../domain/bodyEntry";
 import { createFirestoreBodyLog } from "./firestoreBodyLog";
 
 const SERVER_TIME = { serverTimestamp: true };
@@ -24,6 +25,8 @@ const firestore = vi.hoisted(() => ({
     onData: (snapshot: { docs: { id: string; data: () => unknown }[] }) => void;
   }[],
   offline: false,
+  /** When set, every cache read fails with it. */
+  cacheFailure: null as unknown,
 }));
 
 vi.mock("firebase/firestore", () => ({
@@ -31,6 +34,7 @@ vi.mock("firebase/firestore", () => ({
   doc: (parent: { path: string }, id: string) => ({ path: `${parent.path}/${id}`, id }),
   getDocFromCache: (ref: { path: string }) => {
     firestore.calls.push(`cacheRead ${ref.path}`);
+    if (firestore.cacheFailure !== null) return Promise.reject(firestore.cacheFailure);
     const data = firestore.cache.get(ref.path);
     return Promise.resolve({ exists: () => data !== undefined, data: () => data });
   },
@@ -153,6 +157,7 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
     firestore.serverQueries.length = 0;
     firestore.listened.length = 0;
     firestore.offline = false;
+    firestore.cacheFailure = null;
     firestore.setDoc.mockReset();
     firestore.deleteDoc.mockReset();
     cachingWrites();
@@ -214,13 +219,95 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
       expect(store.items()).toEqual([]);
     });
 
-    it("does not send a held day again once the cache holds the same values", async () => {
+    // The cache may be stale: another device may have changed the day since (T2b, R4).
+    it("sends a held day even when the cache holds the same values", async () => {
       firestore.cache.set(PATH, { date: DAY, weightG: 80_000, updatedAt: SERVER_TIME });
       const { log, store, ready } = setup({ ready: false });
       store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
       ready();
       await expect(log.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc.mock.calls.map(([ref, data]) => [ref, data])).toEqual([
+        [
+          { path: PATH, id: DAY },
+          { date: DAY, weightG: 80_000, updatedAt: SERVER_TIME },
+        ],
+      ]);
+      expect(store.items()).toEqual([]);
+    });
+
+    it("sends a held day when the cache holds other values", async () => {
+      firestore.cache.set(PATH, { date: DAY, weightG: 90_000, updatedAt: SERVER_TIME });
+      const { log, store, ready } = setup({ ready: false });
+      store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+      ready();
+      await expect(log.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc.mock.calls.map(([, data]) => data)).toEqual([
+        { date: DAY, weightG: 80_000, updatedAt: SERVER_TIME },
+      ]);
+      expect(store.items()).toEqual([]);
+    });
+
+    it("sends a day saved again with the same values as its last save", async () => {
+      const { log } = setup();
+      await log.save({ date: DAY, weightG: 80_000 });
+      await log.save({ date: DAY, weightG: 80_000 });
+      expect(firestore.setDoc).toHaveBeenCalledTimes(2);
+    });
+
+    describe("when the cache cannot be read after the write", () => {
+      let errors: ReturnType<typeof vi.spyOn>;
+      beforeEach(() => {
+        errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      });
+      afterEach(() => {
+        errors.mockRestore();
+      });
+
+      it("counts a day the cache reports `unavailable` as not stored yet, and keeps it held", async () => {
+        firestore.cacheFailure = new FirebaseError("unavailable", "not in the cache");
+        const { log, store, ready } = setup({ ready: false });
+        store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+        ready();
+        await expect(log.flushNow()).resolves.toBe(1);
+        // Each try sends it again, which is harmless: the day is replaced whole.
+        const sent = firestore.setDoc.mock.calls.length;
+        expect(sent).toBeGreaterThan(0);
+        expect(errors).not.toHaveBeenCalled();
+        expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+
+        // Once the cache answers, the write sent above counts as stored.
+        firestore.cacheFailure = null;
+        await expect(log.flushNow()).resolves.toBe(0);
+        expect(firestore.setDoc).toHaveBeenCalledTimes(sent);
+        expect(store.items()).toEqual([]);
+      });
+
+      it("passes on any other cache failure, keeping the day held", async () => {
+        const failure = new FirebaseError("internal", "the cache is broken");
+        firestore.cacheFailure = failure;
+        const { log, store, ready } = setup({ ready: false });
+        store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+        ready();
+        await expect(log.flushNow()).resolves.toBe(1);
+        expect(firestore.setDoc).toHaveBeenCalledOnce();
+        expect(errors).toHaveBeenCalledWith("A pending write could not be stored", failure);
+        expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+      });
+    });
+
+    it("refuses an entry with no valid value or a date that is not a real day, writing and holding nothing (T2b)", async () => {
+      const { log, store } = setup({ guard: recordingGuard() });
+      for (const entry of [
+        { date: DAY },
+        { date: DAY, weightG: 1 },
+        { date: "2025-02-30", weightG: 80_000 },
+        { date: "2025-13-01", weightG: 80_000 },
+      ]) {
+        await expect(log.save(entry)).rejects.toThrow(INVALID_BODY_ENTRY);
+      }
+      await log.flushNow();
       expect(firestore.setDoc).not.toHaveBeenCalled();
+      expect(firestore.calls).toEqual([]);
       expect(store.items()).toEqual([]);
     });
 

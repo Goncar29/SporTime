@@ -6,7 +6,9 @@ import {
   bodyDayId,
   dayTime,
   parseEntryInput,
+  INVALID_BODY_ENTRY,
   parseStoredBodyEntry,
+  storableBodyEntry,
   validateDay,
 } from "./bodyEntry";
 
@@ -192,5 +194,26 @@ describe("parseStoredBodyEntry (D1, D2)", () => {
       date: "2999-01-01",
       weightG: 80_000,
     });
+  });
+});
+
+describe("storableBodyEntry (T2b, D1, D2)", () => {
+  it("gives back the entry's own fields when it has a real date and a valid value", () => {
+    expect(storableBodyEntry({ date: "2025-06-15", weightG: 80_000, note: "x" } as never)).toEqual({
+      date: "2025-06-15",
+      weightG: 80_000,
+    });
+  });
+
+  it("throws a clear error for no valid value or a date that is not a real day", () => {
+    for (const entry of [
+      { date: "2025-06-15" },
+      { date: "2025-06-15", weightG: 1 },
+      { date: "2025-02-30", weightG: 80_000 },
+      { date: "2025-13-01", weightG: 80_000 },
+      { date: "x", weightG: 80_000 },
+    ]) {
+      expect(() => storableBodyEntry(entry)).toThrow(INVALID_BODY_ENTRY);
+    }
   });
 });

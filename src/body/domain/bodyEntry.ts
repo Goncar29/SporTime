@@ -132,3 +132,13 @@ export function parseStoredBodyEntry(data: unknown): BodyEntry | null {
   }
   return values === 0 ? null : entry;
 }
+
+export const INVALID_BODY_ENTRY =
+  "A body entry needs a real YYYY-MM-DD date and at least one valid value";
+
+/** The entry as stored: its own valid fields only; throws when it has no real date or valid value. */
+export function storableBodyEntry(entry: BodyEntry): BodyEntry {
+  const stored = parseStoredBodyEntry(entry);
+  if (stored === null) throw new Error(INVALID_BODY_ENTRY);
+  return stored;
+}

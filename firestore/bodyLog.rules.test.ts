@@ -129,6 +129,13 @@ describe("the body log (T2, D4)", () => {
     }
   });
 
+  it("accepts the first and last day of the year and every month's 01 to 31 shape (T2b)", async () => {
+    const db = dbFor("alice");
+    for (const day of ["2026-01-01", "2026-12-31", "2026-10-29", "2026-09-19"]) {
+      await assertSucceeds(setDoc(dayRef(db, day), entry({ weightG: 80_500 }, day)));
+    }
+  });
+
   it("lets nobody else read, list, create, replace, update or delete the owner's days", async () => {
     await seed(`users/alice/bodyLog/${DAY}`, {
       date: DAY,
@@ -191,6 +198,12 @@ describe("the body log (T2, D4)", () => {
 
     it("a date not shaped YYYY-MM-DD", async () => {
       for (const day of ["2025-3-1", "01-03-2025", "2025-03-01T00", "x2025-03-01"]) {
+        await refused(entry({ weightG: 80_500 }, day), day);
+      }
+    });
+
+    it("a date whose month or day cannot exist (T2b)", async () => {
+      for (const day of ["2025-00-15", "2025-13-15", "2025-03-00", "2025-03-32"]) {
         await refused(entry({ weightG: 80_500 }, day), day);
       }
     });

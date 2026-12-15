@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
-import type { BodyEntry } from "../domain/bodyEntry";
+import { INVALID_BODY_ENTRY, type BodyEntry } from "../domain/bodyEntry";
 import { createFakeBodyLog } from "./fakeBodyLog";
 
 const watch = (log: ReturnType<typeof createFakeBodyLog>) => {
@@ -48,6 +48,21 @@ describe("createFakeBodyLog", () => {
     expect(seen.at(-1)).toEqual([{ date: "2025-03-02", weightG: 81_000 }]);
     await log.remove("2025-01-01");
     await expect(log.listAll()).resolves.toEqual([{ date: "2025-03-02", weightG: 81_000 }]);
+  });
+
+  it("refuses an entry with no valid value or a date that is not a real day, storing nothing (T2b)", async () => {
+    const log = createFakeBodyLog("u1");
+    const seen = watch(log);
+    for (const entry of [
+      { date: "2025-03-01" },
+      { date: "2025-03-01", weightG: 1 },
+      { date: "2025-02-30", weightG: 80_000 },
+    ]) {
+      await expect(log.save(entry)).rejects.toThrow(INVALID_BODY_ENTRY);
+    }
+    expect(localStorage.getItem("sportime.fakeBody.u1")).toBeNull();
+    expect(seen).toEqual([[]]);
+    await expect(log.listAll()).resolves.toEqual([]);
   });
 
   it("keeps each user's entries under its own key", async () => {
