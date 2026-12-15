@@ -26,6 +26,57 @@ describe("PlateLoadResult", () => {
     ).toBeInTheDocument();
   });
 
+  it("groups 3 or more equal plates in the list and the drawing's label, and draws every plate", () => {
+    renderIn("es", <PlateLoadResult result={kg(1000)} unit="kg" />);
+    expect(screen.getByText("Por lado: 19 × 25 + 15")).toBeInTheDocument();
+    const drawing = screen.getByRole("img", {
+      name: "Barra cargada con 1000 kg: 19 × 25 + 15 por lado",
+    });
+    expect(drawing.querySelectorAll('rect[data-plate="25"]')).toHaveLength(2 * 19);
+    expect(drawing.querySelectorAll('rect[data-plate="15"]')).toHaveLength(2);
+    expect(drawing.querySelectorAll("rect[data-plate]")).toHaveLength(2 * 20);
+  });
+
+  it("groups each run of 3 or more on its own in a mixed list, still drawing every plate", () => {
+    renderIn("es", <PlateLoadResult result={kg(197.5, [20, 5, 1.25])} unit="kg" />);
+    expect(screen.getByText("Por lado: 4 × 20 + 5 + 3 × 1,25")).toBeInTheDocument();
+    const drawing = screen.getByRole("img", {
+      name: "Barra cargada con 197,5 kg: 4 × 20 + 5 + 3 × 1,25 por lado",
+    });
+    expect(drawing.querySelectorAll('rect[data-plate="20"]')).toHaveLength(2 * 4);
+    expect(drawing.querySelectorAll('rect[data-plate="5"]')).toHaveLength(2);
+    expect(drawing.querySelectorAll('rect[data-plate="1.25"]')).toHaveLength(2 * 3);
+  });
+
+  it("keeps a run of exactly 2 ungrouped and groups a run of exactly 3", () => {
+    renderIn("es", <PlateLoadResult result={kg(150)} unit="kg" />);
+    expect(screen.getByText("Por lado: 25 + 25 + 15")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Barra cargada con 150 kg: 25 + 25 + 15 por lado" }),
+    ).toBeInTheDocument();
+    cleanup();
+    renderIn("es", <PlateLoadResult result={kg(27.5, [1.25])} unit="kg" />);
+    expect(screen.getByText("Por lado: 3 × 1,25")).toBeInTheDocument();
+    const drawing = screen.getByRole("img", {
+      name: "Barra cargada con 27,5 kg: 3 × 1,25 por lado",
+    });
+    expect(drawing.querySelectorAll('rect[data-plate="1.25"]')).toHaveLength(2 * 3);
+  });
+
+  it("groups in English with a decimal point", () => {
+    renderIn("en", <PlateLoadResult result={kg(190, [20, 5])} unit="kg" />);
+    expect(screen.getByText("Per side: 4 × 20 + 5")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Bar loaded to 190 kg: 4 × 20 + 5 per side" }),
+    ).toBeInTheDocument();
+    cleanup();
+    renderIn("en", <PlateLoadResult result={kg(27.5, [1.25])} unit="kg" />);
+    expect(screen.getByText("Per side: 3 × 1.25")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Bar loaded to 27.5 kg: 3 × 1.25 per side" }),
+    ).toBeInTheDocument();
+  });
+
   it("draws the plates mirrored on both sides, taller for heavier plates", () => {
     renderIn("en", <PlateLoadResult result={kg(100)} unit="kg" />);
     const drawing = screen.getByRole("img", { name: "Bar loaded to 100 kg: 25 + 15 per side" });

@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef } from "react";
+import { useRef } from "react";
 import { useI18n } from "../../i18n/ui/I18nProvider";
-import dialogStyles from "../../shared/ui/ConfirmDialog.module.css";
+import { Modal, modalClass } from "../../shared/ui/Modal";
 import styles from "./FinishDialog.module.css";
 
 interface FinishDialogProps {
@@ -15,8 +15,8 @@ interface FinishDialogProps {
 
 /**
  * Asked before finishing a training with a set typed but not logged (T10, JD-B-006): log it and
- * finish, finish without it, or go back. Behaves like ConfirmDialog, which has room for one choice
- * only: focus starts on Cancel, Tab stays inside, Escape cancels, and closing gives focus back.
+ * finish, finish without it, or go back. Like ConfirmDialog, which has room for one choice only,
+ * focus starts on Cancel; the Modal shell keeps Tab inside, closes on Escape, and gives focus back.
  */
 export function FinishDialog({
   set,
@@ -25,72 +25,27 @@ export function FinishDialog({
   onCancel,
 }: FinishDialogProps) {
   const { t } = useI18n();
-  const titleId = useId();
-  const messageId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const lastRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    const opener = document.activeElement;
-    cancelRef.current?.focus();
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCancel();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onCancel]);
 
   return (
-    <div className={dialogStyles.backdrop} onClick={onCancel}>
-      <div
-        className={dialogStyles.dialog}
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={messageId}
-        onClick={(event) => {
-          event.stopPropagation();
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Tab") return;
-          const first = cancelRef.current;
-          const last = lastRef.current;
-          const active = document.activeElement;
-          if (event.shiftKey && active === first) {
-            event.preventDefault();
-            last?.focus();
-          } else if (!event.shiftKey && active === last) {
-            event.preventDefault();
-            first?.focus();
-          }
-        }}
-      >
-        <h2 id={titleId} className={dialogStyles.title}>
-          {t.finishTrainingQuestion}
-        </h2>
-        <p id={messageId} className={dialogStyles.message}>
-          {t.finishUnloggedSet(set)}
-        </p>
-        <div className={dialogStyles.actions}>
-          <button ref={cancelRef} className={dialogStyles.cancel} onClick={onCancel}>
-            {t.cancel}
-          </button>
-          <button className={dialogStyles.cancel} onClick={onFinishWithout}>
-            {t.finishWithoutIt}
-          </button>
-          <button ref={lastRef} className={styles.confirm} onClick={onLogAndFinish}>
-            {t.logAndFinish}
-          </button>
-        </div>
+    <Modal
+      role="alertdialog"
+      title={t.finishTrainingQuestion}
+      description={t.finishUnloggedSet(set)}
+      initialFocus={cancelRef}
+      onClose={onCancel}
+    >
+      <div className={modalClass.actions}>
+        <button ref={cancelRef} className={modalClass.button} onClick={onCancel}>
+          {t.cancel}
+        </button>
+        <button className={modalClass.button} onClick={onFinishWithout}>
+          {t.finishWithoutIt}
+        </button>
+        <button className={styles.confirm} onClick={onLogAndFinish}>
+          {t.logAndFinish}
+        </button>
       </div>
-    </div>
+    </Modal>
   );
 }

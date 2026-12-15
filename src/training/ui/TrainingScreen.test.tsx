@@ -427,9 +427,7 @@ describe("the plates for a set (plate calculator T3, S1, S2, S7, D4)", () => {
     setup({ plateStore: emptyStore() });
     fireEvent.click(screen.getByRole("button", { name: /^Plates for set 1/ }));
     fireEvent.change(screen.getByLabelText("Total weight"), { target: { value: "1000" } });
-    expect(screen.getByRole("dialog")).toHaveTextContent(
-      `Per side: ${Array(19).fill("25").join(" + ")} + 15`,
-    );
+    expect(screen.getByRole("dialog")).toHaveTextContent("Per side: 19 × 25 + 15");
     fireEvent.click(screen.getByRole("button", { name: "Use 1000 kg" }));
 
     expect(weightField()).toHaveValue("1000");

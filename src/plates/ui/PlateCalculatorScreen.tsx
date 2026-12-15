@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { WEIGHT_UNITS, parseWeightInput, type WeightUnit } from "../../routines/domain/routine";
+import fieldStyles from "../../shared/ui/Field.module.css";
 import type { PlateSettingsStore } from "../application/ports";
 import { BARS, STANDARD_PLATES, solvePlates } from "../domain/plates";
 import { parsePlateSettings, togglePlate, type PlateSettings } from "../domain/plateSettings";
@@ -61,10 +62,10 @@ export function PlateCalculatorScreen({ store, onBack }: PlateCalculatorScreenPr
         ))}
       </div>
 
-      <label className={styles.field}>
-        <span className={styles.label}>{t.plateTarget}</span>
+      <label className={fieldStyles.field}>
+        <span className={fieldStyles.label}>{t.plateTarget}</span>
         <input
-          className={styles.input}
+          className={fieldStyles.input}
           inputMode="decimal"
           autoComplete="off"
           value={text}
@@ -76,7 +77,7 @@ export function PlateCalculatorScreen({ store, onBack }: PlateCalculatorScreenPr
         />
       </label>
       {target === null && (
-        <p id={`${id}-target`} className={styles.fieldError}>
+        <p id={`${id}-target`} className={fieldStyles.fieldError}>
           {t.invalidWeight}
         </p>
       )}

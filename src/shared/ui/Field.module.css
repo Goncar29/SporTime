@@ -1,0 +1,41 @@
+/* A labeled text field with its error line, shared by the plate calculator and the plate dialog. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.input {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  font-size: 1.25rem;
+}
+
+.input[aria-invalid="true"] {
+  border-color: #ff8a75;
+}
+
+.input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.fieldError {
+  margin: 0;
+  color: #ffb4a8;
+  font-size: 1rem;
+  font-weight: 600;
+}

@@ -29,14 +29,19 @@ async function seedPush(page: Page) {
   );
 }
 
-/** Opens the app and trains Push, in Spanish. */
-async function trainPush(page: Page) {
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
+/** From the open app, starts training Push through Perfil > Rutinas, in Spanish (D3). */
+async function openPushTraining(page: Page) {
   await openTab(page, "Perfil");
   await page.getByRole("button", { name: "Rutinas", exact: true }).click();
   await page.getByRole("button", { name: /^\u2068Push\u2069 / }).click();
   await page.getByRole("button", { name: "Entrenar \u2068Push\u2069" }).click();
+}
+
+/** Opens the app and trains Push, in Spanish. */
+async function trainPush(page: Page) {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
+  await openPushTraining(page);
   await expect(page.getByRole("heading", { level: 2, name: "Bench press" })).toBeVisible();
 }
 
@@ -197,10 +202,7 @@ test.describe("en español", () => {
     }
     expect(await scrollWidth(page)).toBeLessThanOrEqual(320);
 
-    await openTab(page, "Perfil");
-    await page.getByRole("button", { name: "Rutinas", exact: true }).click();
-    await page.getByRole("button", { name: /^\u2068Push\u2069 / }).click();
-    await page.getByRole("button", { name: "Entrenar \u2068Push\u2069" }).click();
+    await openPushTraining(page);
     await page.getByRole("textbox", { name: "Peso", exact: true }).fill("61");
     const plates = page.getByRole("button", { name: PLATES_FOR_SET, exact: true });
     await expectWhole(plates, 320);
