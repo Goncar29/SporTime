@@ -22,6 +22,8 @@ Decisions (agent, not user requirements):
 - [x] T3 (S4, D3) e2e navigation helper in e2e/plates.spec.ts (or e2e/helpers.ts). Route: with T1's worker. Commit: 639c34a
 - [x] T4 (S5) Parent evidence: full unit + e2e suites, ego lite at 320 px for the grouped list and the dialogs (Escape, backdrop, drag-out, focus). Route: parent. Commit: (evidence only, L5)
 
+- [ ] T5 (S3, D2) Review follow-ups R2-001, R2-002, R2-003, R3-001 (L7). Route: worker. Commit:
+
 ## Log
 
 - L1 (2026-12-14): User: "hagamos los pendientes" (after the plate calculator release, PR #37, main 9114d62; pending list in Engram sportime/backlog).
@@ -30,3 +32,4 @@ Decisions (agent, not user requirements):
 - L4 (2026-12-15): T2 worker: src/shared/ui/Modal.tsx (+ Modal.module.css, 13 tests) used by ConfirmDialog, FinishDialog (alertdialog) and PlateDialog; PlateDialog no longer imports other modules (field rules copied into PlateDialog.module.css); backdrop closes unless the last pointerdown began inside (a synthetic click without pointerdown still closes, which App.test.tsx:1579 relies on). Mutation: removing the press-inside rule fails exactly that test. Differential check on App, SignedInApp, AuthGate, ProfileScreen, HistoryScreen, RoutinesScreen, RoutineView, TrainingScreen tests: base 410/410 vs change 410/410, identical per-test lists; consumer tests unedited. Parent rerun: vp check clean, vp test 1520/1520. Visual parity pending (T4).
 - L5 (2026-12-15): Parent evidence: full fake e2e 47/47; ego lite (e2e build, es-AR, 360 px): 1000 kg shows "Por lado: 19 × 25 + 15" and aria-label "Barra cargada con 1000 kg: 19 × 25 + 15 por lado" with every plate drawn (41 rects = 40 plates + bar); delete-routine ConfirmDialog (alertdialog) focuses Cancelar, fits 16-344 px, Escape closes and focus returns to "Eliminar Push"; PlateDialog focuses the field, a press in the field dragged out keeps it open, a backdrop tap closes it and the set weight stays 61; PlateDialog screenshot identical to the pre-refactor one (plate-calculator L11).
 - L6 (2026-12-15): Native review review-990a45717d9545b6 (risk, readability, reliability) approved and closed; findings: R2-001 (WARNING) Modal docs say a press must begin and end on the backdrop but a click with no pointerdown also closes (kept for App.test.tsx synthetic clicks), the reason is not in the code and PlateDialog doc wording is now inaccurate; R2-002 (WARNING) PlateDialog.module.css copies the calculator field rules verbatim (colors in two places); R2-003 ConfirmDialog .danger restates the shared .button geometry; R3-001 no PlateDialog-level test pins the backdrop rule.
+- L7 (2026-12-15): User: "Corregir todos (rec.)" -> T5.
