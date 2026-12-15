@@ -1,0 +1,29 @@
+Objective: close the three deferred follow-ups of the plate calculator (Engram `sportime/backlog`, odd/tasks/plate-calculator.md L9, L11, L12).
+Branch: feat/plate-followups, from main at 9114d62. Agent shell: binaries in `node_modules/.bin`; Playwright needs `env "PROGRAMFILES(X86)=C:\Program Files (x86)"` and `--workers=1`; stop leftover previews on :4173 before e2e.
+
+## Specs
+
+- S1. User request (L1): "hagamos los pendientes"
+- S2. Pending item (plate-calculator L11): at 1000 kg the per-side list repeats "25 +" 19 times; "could be grouped as \"19 × 25 + 15\"".
+- S3. Pending item (plate-calculator L9 R2-003, L12 R2-001/R2-002): "PlateDialog re-implements ConfirmDialog modal mechanics (focus, Escape, backdrop, Tab trap)" and "PlateDialog borrows two other CSS modules".
+- S4. Pending item (plate-calculator L12 R2-003): "e2e 320 px test repeats trainPush navigation".
+- S5. Verification (standing user rule, data-export L6): "como siempre tendremos en cuenta si es necesario realizar pruebas adversariales, a su vez no confies en los test en verdes, debes de demostrar la evidencia de que funciona correctamente"
+
+Decisions (agent, not user requirements):
+
+- D1. Plate lists group a run of 3 or more equal plates as "N × size" ("19 × 25 + 15", "3 × 20 + 5"); runs of 1 or 2 stay as they are ("25 + 25 + 15"), which reads faster at the bar. Same rule in the visible list and the drawing's accessible label, both languages; the drawing still shows every plate.
+- D2. One shared modal shell in src/shared/ui (backdrop, role="dialog", aria-modal, label, initial focus target, focus restore to the opener, Escape, Tab trap over the dialog's focusable controls, close only when the press both began and ended on the backdrop) with its own CSS module; ConfirmDialog, FinishDialog (if it is a modal) and PlateDialog use it. Every existing dialog test stays green unchanged; behavior differences are bugs, except that the press-started-inside rule now protects every dialog.
+- D3. The e2e routine navigation lives in one helper used by both the training test and the 320 px test.
+
+## Tasks
+
+- [x] T1 (S2, D1) Grouped plate lists in PlateLoadResult (text + aria-label), unit tests, update the exact 1000 kg expectations. Route: worker, test-first. Commit: 639c34a
+- [ ] T2 (S3, D2) Shared modal shell + CSS; ConfirmDialog, FinishDialog, PlateDialog on it; differential proof that existing dialog behavior is unchanged. Route: worker, test-first. Commit:
+- [x] T3 (S4, D3) e2e navigation helper in e2e/plates.spec.ts (or e2e/helpers.ts). Route: with T1's worker. Commit: 639c34a
+- [ ] T4 (S5) Parent evidence: full unit + e2e suites, ego lite at 320 px for the grouped list and the dialogs (Escape, backdrop, drag-out, focus). Route: parent. Commit:
+
+## Log
+
+- L1 (2026-12-14): User: "hagamos los pendientes" (after the plate calculator release, PR #37, main 9114d62; pending list in Engram sportime/backlog).
+- L2 (2026-12-14): User paused ("mejor deten aqui, estamos al limite"); both workers cancelled, partial T1/T3 edits left uncommitted. Then "ahora si continua".
+- L3 (2026-12-15): T1/T3 finished from the partial edits: plates formatter groups runs of 3+ ("19 × 25 + 15", "4 × 20 + 5 + 2,5 + 2,5 + 3 × 1,25"), aria-label grouped, SVG still draws every plate (1000 kg = 40 rects); e2e openPushTraining shared by trainPush and the 320 px test. Fail-then-pass: old ungrouped formatter -> 8/113 fail; ungrouped label only -> 5/113 fail; restored. Parent: vp check on the touched files clean, plates + training tests 98/98; worker: e2e plates 4/4. Stray plateFormat.ts.bak removed by the parent.
