@@ -43,34 +43,6 @@
   outline-offset: 2px;
 }
 
-.chart {
-  width: 100%;
-  max-width: 480px;
-  height: auto;
-}
-
-.axis {
-  stroke: var(--line);
-  stroke-width: 1;
-}
-
-.tick {
-  fill: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3;
-  stroke-linejoin: round;
-}
-
-.dot {
-  fill: var(--accent);
-}
-
 .last {
   margin: 0;
   color: var(--accent);

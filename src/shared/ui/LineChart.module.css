@@ -1,0 +1,28 @@
+/* The drawing of a line chart (D5), shared by History's progress and the body log. */
+.chart {
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+}
+
+.axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.tick {
+  fill: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.dot {
+  fill: var(--accent);
+}
