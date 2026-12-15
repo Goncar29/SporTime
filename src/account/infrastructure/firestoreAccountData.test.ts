@@ -207,6 +207,21 @@ describe("createFirestoreAccountData", () => {
     expect(server.get("users/u1/routines")).toEqual(["r1"]);
   });
 
+  it("erases the body log (T2, D4), and no other account's", async () => {
+    server.set("users/u1/bodyLog", ["2025-03-01", "2025-03-02"]);
+    server.set("users/u2/bodyLog", ["2025-03-01"]);
+    server.set("users/u1/inbox", ["c1"]);
+
+    await accountData(null).erase();
+
+    expect(server.get("users/u1/bodyLog")).toEqual([]);
+    expect(server.get("users/u2/bodyLog")).toEqual(["2025-03-01"]);
+    // Before the inbox, which stays last.
+    expect(directory.calls.filter((call) => call.startsWith("batch")).at(-1)).toBe(
+      "batch users/u1/inbox",
+    );
+  });
+
   it("erases the blocked list (T27), before the inbox, and no other account's", async () => {
     for (const name of ["workouts", "history", "routines", "contacts", "blocked", "inbox"]) {
       server.set(`users/u1/${name}`, [name]);

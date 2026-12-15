@@ -431,5 +431,36 @@ service cloud.firestore {
         && (isHistoryEntry(request.resource.data) || isRoutineSession(request.resource.data));
       allow update: if isOwner(uid) && isUnchanged();
     }
+
+    // One local day of body weight and measurements (T2, D2, D4), mirroring BodyEntry in
+    // src/body/domain/bodyEntry.ts: the date, equal to the id and shaped YYYY-MM-DD; at least one
+    // value, each whole and within its D1 range (canonicalRange in src/body/domain/units.ts: grams
+    // for the weight, millimetres for lengths); and updatedAt, the server's time. An absent value
+    // was not measured. Saving the day again replaces it, checked like a create.
+    // firestore/bodyLog.rules.test.ts covers each rule.
+    function isBodyLength(data, field) {
+      return !(field in data) || intBetween(data[field], 100, 3000);
+    }
+
+    function isBodyEntry(day, data) {
+      return data.keys().hasAll(['date', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'weightG', 'waistMm', 'chestMm', 'hipsMm', 'armMm', 'thighMm', 'updatedAt'])
+        && data.keys().hasAny(['weightG', 'waistMm', 'chestMm', 'hipsMm', 'armMm', 'thighMm'])
+        && data.date is string
+        && data.date == day
+        && data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && data.updatedAt == request.time
+        && (!('weightG' in data) || intBetween(data.weightG, 20000, 400000))
+        && isBodyLength(data, 'waistMm')
+        && isBodyLength(data, 'chestMm')
+        && isBodyLength(data, 'hipsMm')
+        && isBodyLength(data, 'armMm')
+        && isBodyLength(data, 'thighMm');
+    }
+
+    match /users/{uid}/bodyLog/{day} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isBodyEntry(day, request.resource.data);
+    }
   }
 }
