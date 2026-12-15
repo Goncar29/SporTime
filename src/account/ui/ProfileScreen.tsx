@@ -17,6 +17,8 @@ interface ProfileScreenProps {
   onOpenExport?: () => void;
   /** Without it, the plate calculator is not offered. */
   onOpenPlates?: () => void;
+  /** Without it, the body log (My body) is not offered. */
+  onOpenBody?: () => void;
   onOpenShareApp: () => void;
   /** Without it, no contact QR is offered. */
   onOpenShareContact?: () => void;
@@ -40,6 +42,7 @@ export function ProfileScreen({
   onOpenPrivacy,
   onOpenExport,
   onOpenPlates,
+  onOpenBody,
   onOpenShareApp,
   onOpenShareContact,
   onOpenRoutines,
@@ -113,6 +116,12 @@ export function ProfileScreen({
         {onOpenPlates && (
           <button className={profile.item} onClick={onOpenPlates}>
             {t.plateCalculator}
+            <Chevron />
+          </button>
+        )}
+        {onOpenBody && (
+          <button className={profile.item} onClick={onOpenBody}>
+            {t.myBody}
             <Chevron />
           </button>
         )}

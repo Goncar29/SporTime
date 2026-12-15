@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { deleteAccount as deleteAccountOf } from "../account/application/deleteAccount";
 import type { OtherTabsStatus } from "../account/application/ports";
+import type { BodyLog } from "../body/application/ports";
+import { createFakeBodyLog } from "../body/infrastructure/fakeBodyLog";
 import type { HistoryLog } from "../history/application/ports";
 import { buildHistoryJson, exportFileName } from "../history/domain/export";
 import type { HistoryDraft } from "../history/domain/historyEntry";
@@ -51,6 +53,8 @@ import { App } from "./App";
 interface Stores {
   workouts?: WorkoutLibrary;
   history?: HistoryLog;
+  /** Without it, Profile offers no body log. */
+  body?: BodyLog;
   /** Without it, Profile offers no Routines section. */
   routines?: RoutineLibrary;
   /** Without it, Profile offers no switch to be found by email. */
@@ -83,6 +87,7 @@ interface Stores {
 function setup({
   workouts = createFakeWorkoutLibrary("test"),
   history = createFakeHistoryLog("test"),
+  body,
   routines,
   directory,
   contacts,
@@ -106,6 +111,7 @@ function setup({
     voice: { unlock: vi.fn(), canSpeak: () => false, say: vi.fn() },
     soundStore: { get: () => null, set: vi.fn() },
     plateStore: { get: () => null, set: vi.fn() },
+    bodyUnitsStore: { get: () => null, set: vi.fn() },
     screenAwake: { acquire: vi.fn(), release: vi.fn() },
   };
   const store = { get: () => null, set: vi.fn() };
@@ -116,6 +122,7 @@ function setup({
           timer={timer}
           workouts={workouts}
           history={history}
+          body={body}
           routines={routines}
           directory={directory}
           contactStore={contacts}
@@ -679,6 +686,36 @@ describe("tab navigation", () => {
     expect(heading("Profile")).toBeInTheDocument();
   });
 
+  it("opens My body from Profile, saves an entry in the kept units and returns there (body log T3, S2, S5)", () => {
+    const { timer } = setup({ body: createFakeBodyLog("test") });
+    click("Profile");
+    click("My body");
+    expect(heading("My body")).toBeInTheDocument();
+    expect(tab("Profile")).toHaveAttribute("aria-current", "page");
+    click("lb/in");
+    expect(timer.bodyUnitsStore.set).toHaveBeenCalledExactlyOnceWith("imperial");
+    fireEvent.change(screen.getByRole("textbox", { name: "Weight (lb)" }), {
+      target: { value: "177.4" },
+    });
+    click("Save");
+    // The test clock reads 0: the entry is for that instant's local day.
+    const day = new Date(0);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    expect(JSON.parse(localStorage.getItem("sportime.fakeBody.test") ?? "[]")).toEqual([
+      expect.objectContaining({ date, weightG: 80_467 }),
+    ]);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Saved the entry for /);
+    click("Back");
+    expect(heading("Profile")).toBeInTheDocument();
+  });
+
+  it("offers no My body without a body log", () => {
+    setup();
+    click("Profile");
+    expect(screen.queryByRole("button", { name: "My body" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Plate calculator" })).toBeInTheDocument();
+  });
+
   it("shows SporTime's address as a QR code from Profile, once it loads, and returns there", async () => {
     setup();
     click("Profile");
@@ -801,7 +838,7 @@ describe("App account data", () => {
       for (const text of [
         /name, email and profile photo/,
         /Firebase/,
-        /saved workouts, routines and finished sessions/,
+        /saved workouts, routines, finished sessions and the body weight and measurements you log/,
         /erased from this device when you sign out/,
         /no analytics/i,
         /Delete account/,

@@ -8,6 +8,7 @@ import { SettingsScreen } from "../settings/ui/SettingsScreen";
 import type { PlateSettingsStore } from "../plates/application/ports";
 import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
+import { BodyScreen } from "../body/ui/BodyScreen";
 import type { HistoryLog } from "../history/application/ports";
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
@@ -167,7 +168,7 @@ interface AppProps {
 }
 
 /**
- * Settings, Privacy, Export my data, the plate calculator, the two QR codes, Contacts, with the blocked list, and Routines, with its view
+ * Settings, Privacy, Export my data, the plate calculator, My body, the two QR codes, Contacts, with the blocked list, and Routines, with its view
  * and editor, open from Profile, so its tab stays marked while they are shown. So does adding the
  * person a contact QR stands for.
  */
@@ -177,6 +178,7 @@ type Screen =
   | "privacy"
   | "export"
   | "plates"
+  | "body"
   | "shareApp"
   | "shareContact"
   | "addContact"
@@ -192,6 +194,7 @@ const tabOf = (screen: Screen): Tab =>
   screen === "privacy" ||
   screen === "export" ||
   screen === "plates" ||
+  screen === "body" ||
   screen === "shareApp" ||
   screen === "shareContact" ||
   screen === "addContact" ||
@@ -234,6 +237,7 @@ export function App({
   timer,
   workouts,
   history,
+  body,
   routines,
   directory,
   contactStore,
@@ -745,6 +749,12 @@ export function App({
                 setScreen("plates");
               })
             }
+            onOpenBody={
+              body &&
+              (() => {
+                setScreen("body");
+              })
+            }
             onOpenShareApp={() => {
               setScreen("shareApp");
             }}
@@ -1015,6 +1025,17 @@ export function App({
         return (
           timer.plateStore && (
             <PlateCalculatorScreen store={timer.plateStore} onBack={openProfile} />
+          )
+        );
+      case "body":
+        return (
+          body && (
+            <BodyScreen
+              log={body}
+              unitsStore={timer.bodyUnitsStore}
+              now={() => timer.clock.now()}
+              onBack={openProfile}
+            />
           )
         );
       case "timer":

@@ -221,7 +221,7 @@ export const es: Messages = {
   privacySections: [
     {
       heading: "Qué guardamos",
-      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión. También guardamos tus entrenamientos guardados, tus rutinas y tus sesiones terminadas, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
+      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas y el peso y las medidas corporales que anotas, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
     },
     {
       heading: "Dónde se guarda",
@@ -229,7 +229,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma y tus ajustes de sonido se quedan aquí.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí.",
     },
     {
       heading: "Lo que no hacemos",
@@ -237,7 +237,7 @@ export const es: Messages = {
     },
     {
       heading: "Eliminar tus datos",
-      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
+      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
     },
   ],
   privacyContactHeading: "Contacto",
@@ -302,7 +302,7 @@ export const es: Messages = {
   addFromQrConfirm: "Agregar contacto",
   deleteAccount: "Eliminar cuenta",
   deleteAccountWarning:
-    "Esto borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas y tus contactos, y las personas que bloqueaste. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. No se puede deshacer.",
+    "Esto borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas y tus contactos, las personas que bloqueaste y tu peso y tus medidas corporales. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. No se puede deshacer.",
   deleteAccountConfirmNote:
     "Google puede pedirte que confirmes que eres tú; después la eliminación termina sola.",
   confirmDeleteAccount: "Eliminar mi cuenta",
@@ -494,5 +494,45 @@ export const es: Messages = {
   finishUnloggedSet: (set) => `Escribiste una serie que no anotaste: ${set}.`,
   logAndFinish: "Anotarla y terminar",
   finishWithoutIt: "Terminar sin ella",
+  myBody: "Mi cuerpo",
+  bodyUnits: "Unidades",
+  bodyUnitOptions: { metric: "kg/cm", imperial: "lb/in" },
+  bodyMeasures: {
+    weight: "Peso",
+    waist: "Cintura",
+    chest: "Pecho",
+    hips: "Cadera",
+    arm: "Brazo",
+    thigh: "Muslo",
+  },
+  bodyField: (measure, unit) => `${measure} (${unit})`,
+  bodyDate: "Fecha",
+  bodyNewEntry: "Nuevo registro",
+  bodyEditing: (day) => `Editando el registro del ${day}`,
+  bodySave: "Guardar",
+  bodyInvalidValue: "Escribe un número con hasta un decimal, como 80,5.",
+  bodyOutOfRange: (min, max) => `Escribe un valor entre ${min} y ${max}.`,
+  bodyDateInvalid: "Elige una fecha válida.",
+  bodyDateFuture: "Elige hoy o una fecha anterior.",
+  bodyNoValue: "Escribe al menos un valor.",
+  bodySaved: (day) => `Se guardó el registro del ${day}.`,
+  bodyReplaced: (day) => `Se reemplazó el registro del ${day}.`,
+  bodySaveFailed: "No pudimos guardar el registro.",
+  bodyRemoveFailed: "No pudimos eliminar el registro.",
+  bodyLoadFailed: "No pudimos cargar tus registros.",
+  bodyEntries: "Registros",
+  bodyEmpty: "Todavía no hay registros. Anota tu peso o tus medidas para ver su evolución.",
+  editBodyEntry: (day) => `Editar el registro del ${day}`,
+  deleteBodyEntry: (day) => `Eliminar el registro del ${day}`,
+  confirmDeleteBodyEntry: (day) => `¿Eliminar el registro del ${day}?`,
+  bodyChart: "Evolución",
+  bodyMeasure: "Medida",
+  bodyPeriod: "Periodo",
+  bodyRanges: { "30d": "30 d", "90d": "90 d", all: "Todo" },
+  bodyChartSummary: (measure, from, to, entries) =>
+    `${measure}: de ${from} a ${to} en ${entries} ${entries === 1 ? "registro" : "registros"}`,
+  bodyChartOne: (value, day) =>
+    `Un solo registro: ${value} el ${day}. Anota otro para ver su evolución.`,
+  bodyChartNone: "No hay registros de esta medida en este periodo.",
   resumeTrainingOffer: (name) => `¿Retomar tu entrenamiento de ${name}?`,
 };
