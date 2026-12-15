@@ -6,6 +6,7 @@ import screenStyles from "../account/ui/AccountScreens.module.css";
 import { PrivacyScreen } from "../account/ui/PrivacyScreen";
 import { SettingsScreen } from "../settings/ui/SettingsScreen";
 import type { PlateSettingsStore } from "../plates/application/ports";
+import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
 import type { HistoryLog } from "../history/application/ports";
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
@@ -91,6 +92,8 @@ export interface TimerDependencies {
   soundStore: SoundSettingsStore;
   /** Where the plate calculator keeps the bar and plates on this device; without it, none is offered. */
   plateStore?: PlateSettingsStore;
+  /** Where the body log keeps kg/cm or lb/in on this device (D3); without it, metric. */
+  bodyUnitsStore?: BodyUnitsStore;
   screenAwake: ScreenAwake;
 }
 
@@ -110,6 +113,8 @@ interface AppProps {
   timer: TimerDependencies;
   workouts: WorkoutLibrary;
   history: HistoryLog;
+  /** Body weight and measurements (T2, S8); without it, Profile offers no body log. */
+  body?: BodyLog;
   /** Without it, Profile offers no Routines section. */
   routines?: RoutineLibrary;
   /** Without it, Profile offers no switch to be found by email. */

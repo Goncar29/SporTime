@@ -1,0 +1,391 @@
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { OutboxStore, Pending } from "../../shared/application/outbox";
+import type { BodyEntry } from "../domain/bodyEntry";
+import { createFirestoreBodyLog } from "./firestoreBodyLog";
+
+const SERVER_TIME = { serverTimestamp: true };
+
+const firestore = vi.hoisted(() => ({
+  /** What this device's cache holds, by path. */
+  cache: new Map<string, unknown>(),
+  /** What happened, in order, including cache reads. */
+  calls: [] as string[],
+  setDoc: vi.fn((_ref: { path: string }, _data: unknown, ..._options: unknown[]) =>
+    Promise.resolve(),
+  ),
+  deleteDoc: vi.fn((_ref: { path: string }) => Promise.resolve()),
+  /** What the server holds under users/u1/bodyLog, newest first, as getDocsFromServer reads it. */
+  server: [] as { id: string; data: unknown }[],
+  /** The queries getDocsFromServer was asked, in order. */
+  serverQueries: [] as { path: string; constraints: Record<string, unknown>[] }[],
+  /** The live queries, with the listener each one feeds. */
+  listened: [] as {
+    query: unknown;
+    onData: (snapshot: { docs: { id: string; data: () => unknown }[] }) => void;
+  }[],
+  offline: false,
+}));
+
+vi.mock("firebase/firestore", () => ({
+  collection: (_db: unknown, ...path: string[]) => ({ path: path.join("/") }),
+  doc: (parent: { path: string }, id: string) => ({ path: `${parent.path}/${id}`, id }),
+  getDocFromCache: (ref: { path: string }) => {
+    firestore.calls.push(`cacheRead ${ref.path}`);
+    const data = firestore.cache.get(ref.path);
+    return Promise.resolve({ exists: () => data !== undefined, data: () => data });
+  },
+  getDocsFromServer: (q: { path: string; constraints: Record<string, unknown>[] }) => {
+    firestore.serverQueries.push(q);
+    if (firestore.offline) return Promise.reject(new Error("Failed to get documents from server"));
+    const after = q.constraints.find((item) => "startAfter" in item)?.startAfter as
+      | { id: string }
+      | undefined;
+    const size = q.constraints.find((item) => "limit" in item)?.limit as number;
+    const from = after ? firestore.server.findIndex(({ id }) => id === after.id) + 1 : 0;
+    const docs = firestore.server
+      .slice(from, from + size)
+      .map(({ id, data }) => ({ id, data: () => data }));
+    return Promise.resolve({ docs, empty: docs.length === 0 });
+  },
+  limit: (count: number) => ({ limit: count }),
+  onSnapshot: (
+    q: unknown,
+    onData: (snapshot: { docs: { id: string; data: () => unknown }[] }) => void,
+  ) => {
+    firestore.listened.push({ query: q, onData });
+    return () => undefined;
+  },
+  orderBy: (field: string, direction: string) => ({ orderBy: [field, direction] }),
+  startAfter: (cursor: unknown) => ({ startAfter: cursor }),
+  query: (ref: { path: string }, ...constraints: unknown[]) => ({ path: ref.path, constraints }),
+  serverTimestamp: () => SERVER_TIME,
+  setDoc: firestore.setDoc,
+  deleteDoc: firestore.deleteDoc,
+}));
+
+const DAY = "2025-03-01";
+const PATH = `users/u1/bodyLog/${DAY}`;
+
+type Guard = <T>(write: () => Promise<T>) => Promise<T>;
+
+function memoryStore(): OutboxStore<BodyEntry> & { items: () => Pending<BodyEntry>[] } {
+  let items: Pending<BodyEntry>[] = [];
+  return {
+    load: () => items,
+    save(next) {
+      items = next;
+    },
+    items: () => items,
+  };
+}
+
+function setup({ guard, ready = true }: { guard?: Guard; ready?: boolean } = {}) {
+  const store = memoryStore();
+  let open: (value: boolean) => void = () => undefined;
+  const whenReady = ready
+    ? Promise.resolve(true)
+    : new Promise<boolean>((resolve) => {
+        open = resolve;
+      });
+  const log = createFirestoreBodyLog({} as never, "u1", {
+    store,
+    whenReady: () => whenReady,
+    guard,
+  });
+  return {
+    log,
+    store,
+    ready: () => {
+      open(true);
+    },
+  };
+}
+
+function recordingGuard(): Guard {
+  return async (write) => {
+    firestore.calls.push("lock");
+    const result = await write();
+    firestore.calls.push("unlock");
+    return result;
+  };
+}
+
+/** Firestore's cache takes each write at once, and the server answers it. */
+function cachingWrites(answer: () => Promise<void> = () => Promise.resolve()) {
+  firestore.setDoc.mockImplementation((ref, data) => {
+    firestore.calls.push(`setDoc ${ref.path}`);
+    firestore.cache.set(ref.path, data);
+    return answer();
+  });
+  firestore.deleteDoc.mockImplementation((ref) => {
+    firestore.calls.push(`deleteDoc ${ref.path}`);
+    firestore.cache.delete(ref.path);
+    return answer();
+  });
+}
+
+const neverAnswered = () => new Promise<void>(() => undefined);
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function watch(log: ReturnType<typeof setup>["log"]) {
+  const seen: BodyEntry[][] = [];
+  const stop = log.subscribe(
+    (items) => {
+      seen.push(items);
+    },
+    () => undefined,
+  );
+  return { seen, stop };
+}
+
+/** What the live query hears from Firestore: these documents, as given. */
+function serverSends(docs: { id: string; data: unknown }[]) {
+  firestore.listened
+    .at(-1)
+    ?.onData({ docs: docs.map(({ id, data }) => ({ id, data: () => data })) });
+}
+
+describe("createFirestoreBodyLog (T2, S8, D2)", () => {
+  beforeEach(() => {
+    firestore.cache.clear();
+    firestore.calls.length = 0;
+    firestore.server.length = 0;
+    firestore.serverQueries.length = 0;
+    firestore.listened.length = 0;
+    firestore.offline = false;
+    firestore.setDoc.mockReset();
+    firestore.deleteDoc.mockReset();
+    cachingWrites();
+  });
+
+  describe("saving a day", () => {
+    it("writes the day's document under its date, the whole of it, with the server's time", async () => {
+      const { log, store } = setup();
+      await log.save({ date: DAY, weightG: 80_500, waistMm: 850 });
+      expect(firestore.setDoc).toHaveBeenCalledOnce();
+      const [ref, data, ...options] = firestore.setDoc.mock.calls[0] ?? [];
+      expect(ref).toEqual({ path: PATH, id: DAY });
+      expect(data).toEqual({ date: DAY, weightG: 80_500, waistMm: 850, updatedAt: SERVER_TIME });
+      // No merge: the document is replaced, so a value cleared since is gone.
+      expect(options).toEqual([]);
+      expect(store.items()).toEqual([]);
+    });
+
+    it("replaces the day: a value cleared since the last save is not written again (S3)", async () => {
+      const { log } = setup();
+      await log.save({ date: DAY, weightG: 80_500, waistMm: 850 });
+      await log.save({ date: DAY, weightG: 80_000 });
+      expect(firestore.setDoc).toHaveBeenCalledTimes(2);
+      expect(firestore.setDoc.mock.calls[1]?.[1]).toEqual({
+        date: DAY,
+        weightG: 80_000,
+        updatedAt: SERVER_TIME,
+      });
+      expect(firestore.setDoc.mock.calls[1]).toHaveLength(2);
+    });
+
+    it("writes only the entry's own fields, whatever else the object carries", async () => {
+      const { log } = setup();
+      await log.save({ date: DAY, weightG: 80_500, id: "x", note: "hi" } as BodyEntry);
+      expect(firestore.setDoc.mock.calls[0]?.[1]).toEqual({
+        date: DAY,
+        weightG: 80_500,
+        updatedAt: SERVER_TIME,
+      });
+    });
+
+    it("sends a new version of a day this device's cache already holds, even when held first", async () => {
+      // Saved before, so the cache holds the day; the new version waits for the account to be ready.
+      firestore.cache.set(PATH, { date: DAY, weightG: 90_000, updatedAt: SERVER_TIME });
+      const { log, store, ready } = setup({ ready: false });
+      void log.save({ date: DAY, weightG: 80_000 });
+      await settle();
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+      expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+
+      ready();
+      await expect(log.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc).toHaveBeenCalledOnce();
+      expect(firestore.setDoc.mock.calls[0]?.[1]).toEqual({
+        date: DAY,
+        weightG: 80_000,
+        updatedAt: SERVER_TIME,
+      });
+      expect(store.items()).toEqual([]);
+    });
+
+    it("does not send a held day again once the cache holds the same values", async () => {
+      firestore.cache.set(PATH, { date: DAY, weightG: 80_000, updatedAt: SERVER_TIME });
+      const { log, store, ready } = setup({ ready: false });
+      store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+      ready();
+      await expect(log.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+      expect(store.items()).toEqual([]);
+    });
+
+    it("saving a day twice before it is sent holds and sends only the latest version", async () => {
+      const { log, store, ready } = setup({ ready: false });
+      const first = log.save({ date: DAY, weightG: 80_000, waistMm: 850 });
+      const second = log.save({ date: DAY, chestMm: 1_000 });
+      await settle();
+      expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, chestMm: 1_000 } }]);
+
+      ready();
+      await expect(log.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc.mock.calls.map(([, data]) => data)).toEqual([
+        { date: DAY, chestMm: 1_000, updatedAt: SERVER_TIME },
+      ]);
+      // Both settle once the server has the latest version.
+      await expect(first).resolves.toBeUndefined();
+      await expect(second).resolves.toBeUndefined();
+    });
+
+    it("saves while holding the account's lock, until Firestore's cache has it, not the server's answer", async () => {
+      cachingWrites(neverAnswered);
+      const { log, store } = setup({ guard: recordingGuard() });
+      void log.save({ date: DAY, weightG: 80_000 });
+      await settle();
+      const unlock = firestore.calls.indexOf("unlock");
+      expect(firestore.calls[0]).toBe("lock");
+      expect(unlock).toBeGreaterThan(firestore.calls.indexOf(`setDoc ${PATH}`));
+      expect(firestore.calls.lastIndexOf(`cacheRead ${PATH}`)).toBeLessThan(unlock);
+      expect(store.items()).toEqual([]);
+    });
+
+    it("passes the server's refusal on", async () => {
+      const refusal = new Error("permission-denied");
+      cachingWrites(() => Promise.reject(refusal));
+      const { log } = setup();
+      await expect(log.save({ date: DAY, weightG: 80_000 })).rejects.toBe(refusal);
+    });
+  });
+
+  describe("removing a day", () => {
+    it("deletes the day's document under the lock, until Firestore's cache has the change", async () => {
+      cachingWrites(neverAnswered);
+      const { log } = setup({ guard: recordingGuard() });
+      void log.remove(DAY);
+      await settle();
+      expect(firestore.calls).toEqual(["lock", `deleteDoc ${PATH}`, `cacheRead ${PATH}`, "unlock"]);
+    });
+
+    it("drops a save of that day still held here, so it is never sent", async () => {
+      const { log, store, ready } = setup({ ready: false });
+      const saved = log.save({ date: DAY, weightG: 80_000 });
+      await settle();
+      await log.remove(DAY);
+      expect(store.items()).toEqual([]);
+      ready();
+      await expect(saved).resolves.toBeUndefined();
+      await log.flushNow();
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+      expect(firestore.deleteDoc).toHaveBeenCalledWith({ path: PATH, id: DAY });
+    });
+  });
+
+  it("writes and removes nothing when the lock refuses, and passes the refusal on", async () => {
+    const refusal = new Error("signed out in another tab");
+    const { log, store } = setup({ guard: () => Promise.reject(refusal) });
+    await expect(log.save({ date: DAY, weightG: 80_000 })).rejects.toBe(refusal);
+    await expect(log.remove(DAY)).rejects.toBe(refusal);
+    expect(firestore.setDoc).not.toHaveBeenCalled();
+    expect(firestore.deleteDoc).not.toHaveBeenCalled();
+    expect(store.items()).toEqual([]);
+  });
+
+  describe("the live list", () => {
+    it("listens to every day of the account, newest first by date", () => {
+      const { log } = setup();
+      const { stop } = watch(log);
+      expect(firestore.listened.map(({ query }) => query)).toEqual([
+        { path: "users/u1/bodyLog", constraints: [{ orderBy: ["date", "desc"] }] },
+      ]);
+      stop();
+    });
+
+    it("lists valid days newest first, dropping invalid ones and any whose date is not its id", () => {
+      const { log } = setup();
+      const { seen, stop } = watch(log);
+      serverSends([
+        { id: "2025-04-01", data: { date: "2025-04-01", weightG: 79_000, updatedAt: {} } },
+        { id: "2025-03-15", data: { date: "2025-03-14", weightG: 79_500 } },
+        { id: "2025-03-10", data: { date: "2025-03-10", weightG: 1 } },
+        { id: "2025-03-01", data: { date: "2025-03-01", waistMm: 850, extra: "x" } },
+      ]);
+      expect(seen.at(-1)).toEqual([
+        { date: "2025-04-01", weightG: 79_000 },
+        { date: "2025-03-01", waistMm: 850 },
+      ]);
+      stop();
+    });
+
+    it("shows a day held here, in its held version, over the one Firestore has", async () => {
+      const { log } = setup({ ready: false });
+      const { seen, stop } = watch(log);
+      serverSends([
+        { id: "2025-04-01", data: { date: "2025-04-01", weightG: 79_000 } },
+        { id: DAY, data: { date: DAY, weightG: 90_000, waistMm: 850 } },
+      ]);
+      void log.save({ date: DAY, weightG: 80_000 });
+      void log.save({ date: "2025-05-01", armMm: 350 });
+      await settle();
+      expect(seen.at(-1)).toEqual([
+        { date: "2025-05-01", armMm: 350 },
+        { date: "2025-04-01", weightG: 79_000 },
+        { date: DAY, weightG: 80_000 },
+      ]);
+      stop();
+    });
+  });
+
+  describe("listing every day for an export (S9)", () => {
+    it("reads every day from the server in pages, newest first, skipping invalid ones", async () => {
+      const total = 1_201;
+      const days: string[] = [];
+      for (let index = 0; index < total; index++) {
+        const date = new Date(Date.UTC(2025, 0, 1) - index * 86_400_000).toISOString().slice(0, 10);
+        days.push(date);
+        firestore.server.push({ id: date, data: { date, weightG: 80_000 } });
+      }
+      firestore.server.splice(5, 0, { id: "2030-01-01", data: { date: "2030-01-02", weightG: 1 } });
+      const { log } = setup();
+      const listed = await log.listAll();
+
+      expect(listed.map(({ date }) => date)).toEqual(days);
+      expect(firestore.serverQueries.length).toBeGreaterThan(1);
+      firestore.serverQueries.forEach((q, index) => {
+        expect(q.path).toBe("users/u1/bodyLog");
+        expect(q.constraints).toContainEqual({ orderBy: ["date", "desc"] });
+        expect(q.constraints.some((item) => "limit" in item)).toBe(true);
+        expect(q.constraints.some((item) => "startAfter" in item)).toBe(index > 0);
+      });
+    });
+
+    it("adds the days still held here, their held version winning, newest first", async () => {
+      firestore.server.push(
+        { id: "2025-04-01", data: { date: "2025-04-01", weightG: 79_000 } },
+        { id: DAY, data: { date: DAY, weightG: 90_000 } },
+        { id: "2025-02-01", data: { date: "2025-02-01", weightG: 81_000 } },
+      );
+      const { log, store } = setup({ ready: false });
+      store.save([
+        { id: DAY, draft: { date: DAY, weightG: 80_000 } },
+        { id: "2025-03-15", draft: { date: "2025-03-15", hipsMm: 950 } },
+        { id: "2025-03-20", draft: { date: "2025-03-21", hipsMm: 950 } },
+      ]);
+      await expect(log.listAll()).resolves.toEqual([
+        { date: "2025-04-01", weightG: 79_000 },
+        { date: "2025-03-15", hipsMm: 950 },
+        { date: DAY, weightG: 80_000 },
+        { date: "2025-02-01", weightG: 81_000 },
+      ]);
+    });
+
+    it("fails when the server cannot be reached", async () => {
+      firestore.offline = true;
+      const { log } = setup();
+      await expect(log.listAll()).rejects.toThrow("Failed to get documents from server");
+    });
+  });
+});

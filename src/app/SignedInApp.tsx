@@ -5,6 +5,7 @@ import { useOtherTabs } from "../account/ui/useOtherTabs";
 import { useSignOut, type AccountSignOut } from "../account/ui/useSignOut";
 import { AuthFailure, type User } from "../auth/domain/user";
 import { useAuth } from "../auth/ui/AuthGate";
+import type { BodyLog } from "../body/application/ports";
 import type { ContactStore } from "../contacts/application/ports";
 import type { DirectoryListing } from "../directory/application/ports";
 import type { HistoryLog } from "../history/application/ports";
@@ -18,6 +19,11 @@ import { App, type TimerDependencies } from "./App";
 export interface UserStores {
   workouts: WorkoutLibrary;
   history: HistoryLog;
+  /**
+   * Body weight and measurements, one entry per day (T2, S8); erased with the account. None where
+   * the body log is not offered.
+   */
+  body?: BodyLog;
   routines: RoutineLibrary;
   /** Who the user keeps as contacts; erased with the account and from this device on sign-out. */
   contacts: ContactStore;
@@ -115,6 +121,7 @@ export function SignedInApp({
       otherTabs={otherTabs}
       workouts={stores.workouts}
       history={stores.history}
+      body={stores.body}
       routines={stores.routines}
       directory={directory}
       contactStore={stores.contacts}
