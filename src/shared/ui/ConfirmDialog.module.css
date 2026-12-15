@@ -1,18 +1,11 @@
-/* The shell, title, message, actions and Cancel button come from Modal.module.css. */
-.danger {
-  min-height: 48px;
-  padding: 8px 16px;
+/* The shell, title, message, actions and both buttons' shape come from Modal.module.css. */
+
+/*
+ * Only the danger colors, over the shared .button the element also has. The type selector
+ * outranks .button, so these win whichever of the two stylesheets the bundle puts last.
+ */
+button.danger {
   border: 0;
-  border-radius: 12px;
   color: var(--ink);
   background: #ff8a75;
-  font: inherit;
-  font-size: 1.125rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.danger:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
 }

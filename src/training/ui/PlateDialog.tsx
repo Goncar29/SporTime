@@ -6,6 +6,7 @@ import { parsePlateSettings } from "../../plates/domain/plateSettings";
 import { PlateLoadResult } from "../../plates/ui/PlateLoadResult";
 import { plateNumberFormat } from "../../plates/ui/plateFormat";
 import { parseWeightInput, type WeightUnit } from "../../routines/domain/routine";
+import fieldStyles from "../../shared/ui/Field.module.css";
 import { Modal, modalClass } from "../../shared/ui/Modal";
 import styles from "./PlateDialog.module.css";
 
@@ -25,8 +26,8 @@ interface PlateDialogProps {
 
 /**
  * The plates for the set being typed (plate calculator T3, S7, D4). Focus starts in the target
- * field; the Modal shell keeps Tab inside, cancels on Escape or a whole click outside, and gives
- * focus back to what opened it.
+ * field; the Modal shell keeps Tab inside, cancels on Escape or a click on the backdrop (unless
+ * the press began inside, like dragging out of the field), and gives focus back to what opened it.
  */
 export function PlateDialog({ title, weight, unit, store, onUse, onCancel }: PlateDialogProps) {
   const { t, language } = useI18n();
@@ -45,11 +46,11 @@ export function PlateDialog({ title, weight, unit, store, onUse, onCancel }: Pla
   return (
     <Modal title={title} initialFocus={targetRef} onClose={onCancel} className={styles.scroll}>
       <p className={modalClass.message}>{t.plateBarUsed(format.weight(bar, unit))}</p>
-      <label className={styles.field}>
-        <span className={styles.label}>{t.plateTarget}</span>
+      <label className={fieldStyles.field}>
+        <span className={fieldStyles.label}>{t.plateTarget}</span>
         <input
           ref={targetRef}
-          className={styles.input}
+          className={fieldStyles.input}
           inputMode="decimal"
           autoComplete="off"
           value={text}
@@ -61,7 +62,7 @@ export function PlateDialog({ title, weight, unit, store, onUse, onCancel }: Pla
         />
       </label>
       {target === null && (
-        <p id={errorId} className={styles.fieldError}>
+        <p id={errorId} className={fieldStyles.fieldError}>
           {t.invalidWeight}
         </p>
       )}

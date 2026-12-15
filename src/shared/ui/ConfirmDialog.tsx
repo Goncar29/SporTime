@@ -40,7 +40,7 @@ export function ConfirmDialog({
         <button ref={cancelRef} className={modalClass.button} onClick={onCancel}>
           {cancelLabel ?? t.cancel}
         </button>
-        <button className={styles.danger} onClick={onConfirm}>
+        <button className={`${modalClass.button} ${styles.danger}`} onClick={onConfirm}>
           {confirmLabel ?? t.confirmDelete}
         </button>
       </div>

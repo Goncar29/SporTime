@@ -30,7 +30,10 @@ interface ModalProps {
   description?: string;
   /** The control focused when the dialog opens. */
   initialFocus: RefObject<HTMLElement | null>;
-  /** Called on Escape or a whole press on the backdrop; the caller then stops showing it. */
+  /**
+   * Called on Escape or a click on the backdrop whose press did not begin inside the dialog;
+   * the caller then stops showing it.
+   */
   onClose: () => void;
   /** Added to the dialog box's classes. */
   className?: string;
@@ -39,8 +42,9 @@ interface ModalProps {
 
 /**
  * The modal every dialog is shown in (plate follow-ups T2, D2): focus starts where the caller
- * chose, Tab stays inside, Escape or a press both begun and ended on the backdrop closes it,
- * and when it goes, focus goes back to whatever opened it.
+ * chose, Tab stays inside, and when it goes, focus goes back to whatever opened it. Escape closes
+ * it, and so does a click on the backdrop unless the last pointerdown began inside the dialog;
+ * a click with no pointerdown before it (synthetic or assistive-technology clicks) also closes it.
  */
 export function Modal({
   role = "dialog",
@@ -91,6 +95,8 @@ export function Modal({
         const began = pressedOnBackdrop.current;
         pressedOnBackdrop.current = null;
         // A press that began inside, like selecting a field's text and dragging out, keeps it open.
+        // Only a known inside start (false) does: a click with no pointerdown (null), as synthetic
+        // or assistive-technology clicks send, still closes it, which App.test.tsx relies on.
         if (event.target === event.currentTarget && began !== false) onCloseRef.current();
       }}
     >
