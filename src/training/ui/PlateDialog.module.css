@@ -1,5 +1,6 @@
-/* The result and its drawing can be taller than a phone held sideways: the dialog scrolls. */
 /* The target field's look comes from shared/ui/Field.module.css, like the plate calculator's. */
+
+/* The result and its drawing can be taller than a phone held sideways: the dialog scrolls. */
 .scroll {
   max-height: calc(100dvh - 32px);
   overflow-y: auto;

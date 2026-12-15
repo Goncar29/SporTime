@@ -206,3 +206,24 @@ it("closes on a backdrop click that no press started, as a synthetic click", () 
   fireEvent.click(backdrop());
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it("forgets a press that ended inside, so a later synthetic backdrop click still closes", () => {
+  const onClose = vi.fn();
+  render(<Harness onClose={onClose} />);
+  open();
+  const field = screen.getByRole("textbox", { name: "Name" });
+  fireEvent.pointerDown(field);
+  fireEvent.click(field);
+  fireEvent.click(backdrop());
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("forgets a cancelled press, so a later synthetic backdrop click still closes", () => {
+  const onClose = vi.fn();
+  render(<Harness onClose={onClose} />);
+  open();
+  fireEvent.pointerDown(screen.getByRole("textbox", { name: "Name" }));
+  fireEvent.pointerCancel(screen.getByRole("textbox", { name: "Name" }));
+  fireEvent.click(backdrop());
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

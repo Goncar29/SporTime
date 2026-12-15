@@ -62,6 +62,8 @@ export function Modal({
   onCloseRef.current = onClose;
   /** Where the current press began: on the backdrop, inside the dialog, or none seen yet. */
   const pressedOnBackdrop = useRef<boolean | null>(null);
+  /** Where the press behind the current click began, read once by the backdrop click. */
+  const clickBegan = useRef<boolean | null>(null);
 
   useEffect(() => {
     const opener = document.activeElement;
@@ -91,13 +93,23 @@ export function Modal({
       onPointerDown={(event) => {
         pressedOnBackdrop.current = event.target === event.currentTarget;
       }}
-      onClick={(event) => {
-        const began = pressedOnBackdrop.current;
+      onPointerCancel={() => {
+        // A cancelled press (a touch scroll, say) ends with no click: forget where it began.
         pressedOnBackdrop.current = null;
+      }}
+      onClickCapture={() => {
+        // Every click ends the press it belongs to, even one inside the dialog that never
+        // reaches the backdrop handler, so the next click starts with nothing remembered.
+        clickBegan.current = pressedOnBackdrop.current;
+        pressedOnBackdrop.current = null;
+      }}
+      onClick={(event) => {
         // A press that began inside, like selecting a field's text and dragging out, keeps it open.
         // Only a known inside start (false) does: a click with no pointerdown (null), as synthetic
-        // or assistive-technology clicks send, still closes it, which App.test.tsx relies on.
-        if (event.target === event.currentTarget && began !== false) onCloseRef.current();
+        // or assistive-technology clicks send, still closes it.
+        if (event.target === event.currentTarget && clickBegan.current !== false) {
+          onCloseRef.current();
+        }
       }}
     >
       <div
