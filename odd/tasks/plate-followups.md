@@ -18,7 +18,7 @@ Decisions (agent, not user requirements):
 ## Tasks
 
 - [x] T1 (S2, D1) Grouped plate lists in PlateLoadResult (text + aria-label), unit tests, update the exact 1000 kg expectations. Route: worker, test-first. Commit: 639c34a
-- [ ] T2 (S3, D2) Shared modal shell + CSS; ConfirmDialog, FinishDialog, PlateDialog on it; differential proof that existing dialog behavior is unchanged. Route: worker, test-first. Commit:
+- [x] T2 (S3, D2) Shared modal shell + CSS; ConfirmDialog, FinishDialog, PlateDialog on it; differential proof that existing dialog behavior is unchanged. Route: worker, test-first. Commit: 7d37786
 - [x] T3 (S4, D3) e2e navigation helper in e2e/plates.spec.ts (or e2e/helpers.ts). Route: with T1's worker. Commit: 639c34a
 - [ ] T4 (S5) Parent evidence: full unit + e2e suites, ego lite at 320 px for the grouped list and the dialogs (Escape, backdrop, drag-out, focus). Route: parent. Commit:
 
@@ -27,3 +27,4 @@ Decisions (agent, not user requirements):
 - L1 (2026-12-14): User: "hagamos los pendientes" (after the plate calculator release, PR #37, main 9114d62; pending list in Engram sportime/backlog).
 - L2 (2026-12-14): User paused ("mejor deten aqui, estamos al limite"); both workers cancelled, partial T1/T3 edits left uncommitted. Then "ahora si continua".
 - L3 (2026-12-15): T1/T3 finished from the partial edits: plates formatter groups runs of 3+ ("19 × 25 + 15", "4 × 20 + 5 + 2,5 + 2,5 + 3 × 1,25"), aria-label grouped, SVG still draws every plate (1000 kg = 40 rects); e2e openPushTraining shared by trainPush and the 320 px test. Fail-then-pass: old ungrouped formatter -> 8/113 fail; ungrouped label only -> 5/113 fail; restored. Parent: vp check on the touched files clean, plates + training tests 98/98; worker: e2e plates 4/4. Stray plateFormat.ts.bak removed by the parent.
+- L4 (2026-12-15): T2 worker: src/shared/ui/Modal.tsx (+ Modal.module.css, 13 tests) used by ConfirmDialog, FinishDialog (alertdialog) and PlateDialog; PlateDialog no longer imports other modules (field rules copied into PlateDialog.module.css); backdrop closes unless the last pointerdown began inside (a synthetic click without pointerdown still closes, which App.test.tsx:1579 relies on). Mutation: removing the press-inside rule fails exactly that test. Differential check on App, SignedInApp, AuthGate, ProfileScreen, HistoryScreen, RoutinesScreen, RoutineView, TrainingScreen tests: base 410/410 vs change 410/410, identical per-test lists; consumer tests unedited. Parent rerun: vp check clean, vp test 1520/1520. Visual parity pending (T4).
