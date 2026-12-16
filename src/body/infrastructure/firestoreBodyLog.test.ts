@@ -708,8 +708,9 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
         await page.log.flushNow();
         await settle();
         cachingWrites();
-        return page.log;
+        return page;
       };
+      const stored = () => onDevice().load();
 
       it("still reports a refused day after a reload, before anything is sent again", async () => {
         await refuseEarlierLoad(["2025-02-01", DAY]);
@@ -718,7 +719,7 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
       });
 
       it("forgets on the device a day dismissed or saved again", async () => {
-        const log = await refuseEarlierLoad(["2025-02-01", DAY]);
+        const { log } = await refuseEarlierLoad(["2025-02-01", DAY]);
         log.dismissRefused("2025-02-01");
         expect(reportedAfterReload()).toEqual([DAY]);
         await log.save({ date: DAY, weightG: 82_000 });
@@ -744,7 +745,7 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
         const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
           throw new Error("blocked");
         });
-        const log = await refuseEarlierLoad([DAY]);
+        const { log } = await refuseEarlierLoad([DAY]);
         const seen: string[][] = [];
         log.subscribeRefused((dates) => {
           seen.push(dates);
@@ -753,6 +754,80 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
         setItem.mockRestore();
         warn.mockRestore();
         expect(reportedAfterReload()).toEqual([]);
+      });
+
+      // T5e (L21, R3-001 + R4-refused-days-last-writer-wins-across-tabs): each change is applied
+      // to the list stored now, never by writing this page's whole copy. Two logs on one storage
+      // stand for two tabs.
+      describe("two tabs and a forced discard (T5e)", () => {
+        const X = "2025-02-01";
+        const Y = "2025-01-01";
+        const Z = "2025-01-15";
+
+        it("keeps a refusal another tab recorded after this one loaded when this one dismisses a day", async () => {
+          onDevice().save([Y]);
+          const tabB = setup({ refused: onDevice() });
+          const seenB: string[][] = [];
+          const stop = tabB.log.subscribeRefused((dates) => {
+            seenB.push(dates);
+          });
+          expect(seenB).toEqual([[Y]]);
+
+          await refuseEarlierLoad([X]);
+          expect(stored()).toEqual([X, Y]);
+
+          tabB.log.dismissRefused(Y);
+          expect(stored()).toEqual([X]);
+          // This tab's listeners hear the stored list, the other tab's refusal included.
+          expect(seenB.at(-1)).toEqual([X]);
+          stop();
+        });
+
+        it("does not write back a day another tab dismissed when this one records a refusal", async () => {
+          const tabA = await refuseEarlierLoad([X]);
+          const tabB = setup({ ready: false, refused: onDevice() });
+          tabB.store.save([{ id: Z, draft: { date: Z, weightG: 80_000 } }]);
+
+          tabA.log.dismissRefused(X);
+          expect(stored()).toEqual([]);
+
+          cachingWrites(() => Promise.reject(new FirebaseError("permission-denied", "refused")));
+          tabB.ready();
+          await tabB.log.flushNow();
+          await settle();
+          expect(stored()).toEqual([Z]);
+        });
+
+        it("forgets a day saved again in a tab that never saw it refused", async () => {
+          const tabB = setup({ refused: onDevice() });
+          await refuseEarlierLoad([X]);
+          expect(stored()).toEqual([X]);
+
+          await tabB.log.save({ date: X, weightG: 82_000 });
+          expect(stored()).toEqual([]);
+          expect(localStorage.getItem(refusedBodyDaysKey("u1"))).toBeNull();
+        });
+
+        it("does not write back discarded days when a page still running dismisses a day", async () => {
+          const { log } = await refuseEarlierLoad([X, Y]);
+          expect(stored()).toEqual([X, Y]);
+
+          createLocalStorageBodyOutbox("u1").discard();
+          log.dismissRefused(Y);
+          expect(stored()).toEqual([]);
+          expect(localStorage.getItem(refusedBodyDaysKey("u1"))).toBeNull();
+        });
+
+        it("does not write back discarded days when a page still running records a refusal", async () => {
+          const page = await refuseEarlierLoad([X]);
+          createLocalStorageBodyOutbox("u1").discard();
+
+          page.store.save([{ id: Z, draft: { date: Z, weightG: 80_000 } }]);
+          cachingWrites(() => Promise.reject(new FirebaseError("permission-denied", "refused")));
+          await page.log.flushNow();
+          await settle();
+          expect(stored()).toEqual([Z]);
+        });
       });
     });
 

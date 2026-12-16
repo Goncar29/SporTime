@@ -75,6 +75,42 @@ describe("the body log's outbox and refused days on this device (T5d, L19)", () 
     }).not.toThrow();
   });
 
+  // T5e (L21): a change is applied to what is stored now, not to a copy read earlier.
+  it("applies a change to the list stored now and returns the result", () => {
+    const tabA = createLocalStorageBodyOutbox("u1").refused;
+    const tabB = createLocalStorageBodyOutbox("u1").refused;
+    expect(tabB.load()).toEqual([]);
+    tabA.save(["2025-03-01"]);
+
+    expect(tabB.update((dates) => [...dates, "2025-02-01"])).toEqual(["2025-03-01", "2025-02-01"]);
+    expect(localStorage.getItem("sportime.outbox.body.u1.refused")).toBe(
+      '["2025-03-01","2025-02-01"]',
+    );
+    expect(tabA.update(() => [])).toEqual([]);
+    expect(localStorage.getItem("sportime.outbox.body.u1.refused")).toBeNull();
+    // A corrupt record counts as empty and is replaced.
+    localStorage.setItem("sportime.outbox.body.u1.refused", "{not json");
+    expect(tabA.update((dates) => [...dates, "2025-03-01"])).toEqual(["2025-03-01"]);
+    expect(tabB.load()).toEqual(["2025-03-01"]);
+  });
+
+  it("reports blocked storage on a change, so the log keeps the change in memory", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { refused } = createLocalStorageBodyOutbox("u1");
+    refused.save(["2025-03-01"]);
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(refused.update((dates) => [...dates, "2025-02-01"])).toBeNull();
+    getItem.mockRestore();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(refused.update((dates) => [...dates, "2025-02-01"])).toBeNull();
+    expect(refused.load()).toEqual(["2025-03-01"]);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
   it("discards held and refused days, and only this account's, as sign-out and account deletion do", () => {
     const mine = createLocalStorageBodyOutbox("u1");
     mine.store.put?.({ id: entry.date, draft: entry });

@@ -49,10 +49,16 @@ interface Durability {
 /** The days held from an earlier page load that the server refused, kept across page loads. */
 export interface RefusedDaysStore {
   load(): string[];
-  save(dates: string[]): void;
+  /**
+   * Applies a change to the days stored now, which other tabs or a discard may have changed since
+   * this page read them (T5e), and returns what is stored; `null` when the device cannot keep them.
+   */
+  update(change: (dates: string[]) => string[]): string[] | null;
 }
 
-const inMemoryOnly: RefusedDaysStore = { load: () => [], save: () => undefined };
+const inMemoryOnly: RefusedDaysStore = { load: () => [], update: () => null };
+
+const newestDayFirst = (dates: Iterable<string>) => [...new Set(dates)].sort().reverse();
 
 /** Days read per request when listing them all; the reads billed are one per day anyway. */
 const LIST_PAGE = 500;
@@ -133,18 +139,27 @@ export function createFirestoreBodyLog(
    * of them, so they are kept here, and on the device (T5d), until the user is told and dismisses
    * them or saves the day.
    */
-  const refused = new Set<string>(refusedStore.load());
+  let refused = newestDayFirst(refusedStore.load());
   const refusedListeners = new Set<(dates: string[]) => void>();
-  const refusedDays = () => [...refused].sort().reverse();
-  const tellRefused = () => {
-    const dates = refusedDays();
-    refusedStore.save(dates);
+  /**
+   * Adds or removes one day in the list stored now, never writing this page's copy over another
+   * tab's change or a discard (T5e); this page's copy is then what is stored. Only when the device
+   * cannot keep them does the change apply to this page's copy alone.
+   */
+  const changeRefused = (id: string, isRefused: boolean) => {
+    const apply = (dates: string[]) =>
+      newestDayFirst(isRefused ? [...dates, id] : dates.filter((date) => date !== id));
+    const next = newestDayFirst(refusedStore.update(apply) ?? apply(refused));
+    if (next.length === refused.length && next.every((date, index) => date === refused[index])) {
+      return;
+    }
+    refused = next;
     refusedListeners.forEach((listener) => {
-      listener(dates);
+      listener(next);
     });
   };
   const forgetRefused = (id: string) => {
-    if (refused.delete(id)) tellRefused();
+    changeRefused(id, false);
   };
 
   const outbox = withOutbox<Held, BodyEntry>({
@@ -186,10 +201,7 @@ export function createFirestoreBodyLog(
           if (version === (versions.get(id) ?? 0) && isHeld(id, entry)) {
             answered.set(id, { version, entry });
             // Held from an earlier page load and not saved since: no save hears of the refusal.
-            if (refusal && version === 0) {
-              refused.add(id);
-              tellRefused();
-            }
+            if (refusal && version === 0) changeRefused(id, true);
           }
         };
         // Attached before the outbox hears the answer, so it is recorded by then; the version then
@@ -320,7 +332,7 @@ export function createFirestoreBodyLog(
     },
     subscribeRefused(onRefused) {
       refusedListeners.add(onRefused);
-      onRefused(refusedDays());
+      onRefused(refused);
       return () => {
         refusedListeners.delete(onRefused);
       };

@@ -15,26 +15,62 @@ export const refusedBodyDaysKey = (userId: string) => `${bodyOutboxKey(userId)}.
 const isDay = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
+/** The refused days on this device, which can also be replaced whole, as a discard does. */
+export interface LocalRefusedDays extends RefusedDaysStore {
+  save(dates: string[]): void;
+}
+
+const sameDays = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((date, index) => date === b[index]);
+
 /**
  * Blocked storage or a record it cannot read is ignored: the log still keeps the days in memory,
- * so only surviving a reload is lost.
+ * so only surviving a reload is lost. A corrupt record counts as no days and is replaced.
  */
-function createLocalStorageRefusedDays(key: string): RefusedDaysStore {
+function createLocalStorageRefusedDays(key: string): LocalRefusedDays {
+  /** Throws only when the storage itself is blocked. */
+  const read = (): string[] => {
+    const text = localStorage.getItem(key);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text ?? "[]");
+    } catch {
+      return [];
+    }
+    return Array.isArray(raw) ? raw.filter(isDay) : [];
+  };
+  const write = (dates: string[]) => {
+    if (dates.length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(dates));
+  };
+  const warn = (error: unknown) => {
+    console.warn("Could not keep the refused body entries on this device:", error);
+  };
   return {
     load() {
       try {
-        const raw: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-        return Array.isArray(raw) ? raw.filter(isDay) : [];
+        return read();
       } catch {
         return [];
       }
     },
     save(dates) {
       try {
-        if (dates.length === 0) localStorage.removeItem(key);
-        else localStorage.setItem(key, JSON.stringify(dates));
+        write(dates);
       } catch (error) {
-        console.warn("Could not keep the refused body entries on this device:", error);
+        warn(error);
+      }
+    },
+    // Read and written at once, so another tab's change or a discard since this page loaded stays.
+    update(change) {
+      try {
+        const current = read();
+        const next = change(current);
+        if (!sameDays(current, next)) write(next);
+        return next;
+      } catch (error) {
+        warn(error);
+        return null;
       }
     },
   };
@@ -42,7 +78,7 @@ function createLocalStorageRefusedDays(key: string): RefusedDaysStore {
 
 export interface BodyOutbox {
   store: OutboxStore<BodyEntry>;
-  refused: RefusedDaysStore;
+  refused: LocalRefusedDays;
   /** Discards both, as a sign-out or the account's deletion does. */
   discard: () => void;
 }
