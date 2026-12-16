@@ -108,7 +108,10 @@ test("Export my data downloads every session the server holds, plus those not se
   ]);
   const exportMs = Date.now() - exportStart;
   const all = SERVER_SESSIONS + 2;
-  await expect(page.getByRole("status")).toHaveText(`Exported ${all} sessions.`);
+  // The JSON also carries the body log (body log T4, D7), empty for this account.
+  await expect(page.getByRole("status")).toHaveText(
+    `Exported ${all} sessions and 0 measurement entries.`,
+  );
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   expect(download.suggestedFilename()).toMatch(/^sportime-\d{4}-\d{2}-\d{2}\.json$/);
@@ -116,9 +119,11 @@ test("Export my data downloads every session the server holds, plus those not se
     app: string;
     version: number;
     sessions: ExportedSession[];
+    body: unknown[];
   };
   expect(file.app).toBe("SporTime");
-  expect(file.version).toBe(1);
+  expect(file.version).toBe(2);
+  expect(file.body).toEqual([]);
   const ids = file.sessions.map(({ id }) => id);
   expect(ids).toHaveLength(all);
   expect(new Set(ids).size).toBe(all);
