@@ -520,6 +520,158 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
       stop();
     });
 
+    describe("T5c (L17)", () => {
+      let errors: ReturnType<typeof vi.spyOn>;
+      beforeEach(() => {
+        errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      });
+      afterEach(() => {
+        errors.mockRestore();
+      });
+
+      const watchRefused = (log: ReturnType<typeof setup>["log"]) => {
+        const seen: string[][] = [];
+        const stop = log.subscribeRefused((dates) => {
+          seen.push(dates);
+        });
+        return { seen, stop };
+      };
+
+      // R3-001: a write that fails before Firestore hands back an answer is a refusal too.
+      it("handles a write that throws at once like a refusal: its save is rejected, it leaves the queue and is never sent again", async () => {
+        const failure = new Error("invalid data");
+        firestore.setDoc.mockImplementation(() => {
+          throw failure;
+        });
+        const { log, store } = setup();
+        const refused = watchRefused(log);
+        let outcome: unknown = "waiting";
+        log.save({ date: DAY, weightG: 80_000 }).then(
+          () => (outcome = "saved"),
+          (error: unknown) => (outcome = error),
+        );
+        await settle();
+        await settle();
+        expect(outcome).toBe(failure);
+        expect(store.items()).toEqual([]);
+        await expect(log.flushNow()).resolves.toBe(0);
+        await expect(log.flushNow()).resolves.toBe(0);
+        expect(firestore.setDoc).toHaveBeenCalledOnce();
+        expect(errors).not.toHaveBeenCalledWith("A pending write could not be stored", failure);
+        // Its save was told, so it is not reported a second time.
+        expect(refused.seen.at(-1)).toEqual([]);
+        refused.stop();
+      });
+
+      it("reports a day held from an earlier page load whose write throws at once, and drops it", async () => {
+        const failure = new Error("invalid data");
+        firestore.setDoc.mockImplementation(() => {
+          throw failure;
+        });
+        const { log, store, ready } = setup({ ready: false });
+        const refused = watchRefused(log);
+        store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+        ready();
+        await log.flushNow();
+        await settle();
+        expect(store.items()).toEqual([]);
+        expect(refused.seen.at(-1)).toEqual([DAY]);
+        await expect(log.flushNow()).resolves.toBe(0);
+        expect(firestore.setDoc).toHaveBeenCalledOnce();
+        refused.stop();
+      });
+
+      // R3-002, R4-earlier-load-refusal-dropped-silently.
+      it("reports the days held from an earlier page load that the server refused, newest first, to every listener", async () => {
+        const refusal = new FirebaseError("permission-denied", "refused");
+        cachingWrites(() => Promise.reject(refusal));
+        const { log, store, ready } = setup({ ready: false });
+        const early = watchRefused(log);
+        expect(early.seen).toEqual([[]]);
+        store.save([
+          { id: "2025-02-01", draft: { date: "2025-02-01", weightG: 80_000 } },
+          { id: DAY, draft: { date: DAY, weightG: 81_000 } },
+        ]);
+        ready();
+        await log.flushNow();
+        await settle();
+        expect(store.items()).toEqual([]);
+        expect(early.seen.at(-1)).toEqual([DAY, "2025-02-01"]);
+        // Someone listening later still hears it: nobody may have been listening when it came.
+        const late = watchRefused(log);
+        expect(late.seen).toEqual([[DAY, "2025-02-01"]]);
+        early.stop();
+        late.stop();
+      });
+
+      it("takes a refused day off the report once it is dismissed or saved again, and stops telling a listener that left", async () => {
+        const refusal = new FirebaseError("permission-denied", "refused");
+        cachingWrites(() => Promise.reject(refusal));
+        const { log, store, ready } = setup({ ready: false });
+        const refused = watchRefused(log);
+        const gone = watchRefused(log);
+        gone.stop();
+        store.save([
+          { id: "2025-02-01", draft: { date: "2025-02-01", weightG: 80_000 } },
+          { id: DAY, draft: { date: DAY, weightG: 81_000 } },
+        ]);
+        ready();
+        await log.flushNow();
+        await settle();
+        expect(refused.seen.at(-1)).toEqual([DAY, "2025-02-01"]);
+
+        log.dismissRefused("2025-02-01");
+        expect(refused.seen.at(-1)).toEqual([DAY]);
+        cachingWrites();
+        await log.save({ date: DAY, weightG: 82_000 });
+        expect(refused.seen.at(-1)).toEqual([]);
+        expect(gone.seen).toEqual([[]]);
+        refused.stop();
+      });
+
+      it("does not report a refused day saved on this page, whose save is told instead", async () => {
+        const refusal = new FirebaseError("permission-denied", "refused");
+        cachingWrites(() => Promise.reject(refusal));
+        const { log } = setup();
+        const refused = watchRefused(log);
+        await expect(log.save({ date: DAY, weightG: 80_000 })).rejects.toBe(refusal);
+        await settle();
+        expect(refused.seen).toEqual([[]]);
+        refused.stop();
+      });
+
+      // R4-post-answer-flush-errors-swallowed.
+      it("logs a failure of the flush that follows the server's answer", async () => {
+        firestore.cacheFailure = new FirebaseError("unavailable", "not in the cache");
+        const answers: (() => void)[] = [];
+        cachingWrites(
+          () =>
+            new Promise<void>((resolve) => {
+              answers.push(resolve);
+            }),
+        );
+        const broken = new Error("the account check broke");
+        let fail = false;
+        const store = memoryStore();
+        const log = createFirestoreBodyLog({} as never, "u1", {
+          store,
+          whenReady: () => (fail ? Promise.reject(broken) : Promise.resolve(true)),
+        });
+        void log.save({ date: DAY, weightG: 80_000 });
+        await settle();
+        expect(store.items()).toHaveLength(1);
+        fail = true;
+        answers.splice(0).forEach((answer) => {
+          answer();
+        });
+        await settle();
+        expect(errors).toHaveBeenCalledWith(
+          "Sending held body entries after the server answered failed",
+          broken,
+        );
+      });
+    });
+
     it("passes the server's refusal on", async () => {
       const refusal = new Error("permission-denied");
       cachingWrites(() => Promise.reject(refusal));

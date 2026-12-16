@@ -115,6 +115,22 @@ export function createFirestoreBodyLog(
   };
   /** The server's answer to the save of each day still on its way, so a later save can wait for it. */
   const answers = new Map<string, Promise<void>>();
+  /**
+   * Days held from an earlier page load that the server refused (T5c): no save is waiting to hear
+   * of them, so they are kept here until the user is told and dismisses them or saves the day.
+   */
+  const refused = new Set<string>();
+  const refusedListeners = new Set<(dates: string[]) => void>();
+  const refusedDays = () => [...refused].sort().reverse();
+  const tellRefused = () => {
+    const dates = refusedDays();
+    refusedListeners.forEach((listener) => {
+      listener(dates);
+    });
+  };
+  const forgetRefused = (id: string) => {
+    if (refused.delete(id)) tellRefused();
+  };
 
   const outbox = withOutbox<Held, BodyEntry>({
     store,
@@ -139,23 +155,43 @@ export function createFirestoreBodyLog(
         written.set(id, entry);
         // No merge: the day is replaced whole. Firestore settles this only on the server's
         // answer, never offline, and rejects it only when the server refuses the write.
-        const answer = setDoc(doc(days, id), {
-          ...parseStoredBodyEntry(entry),
-          updatedAt: serverTimestamp(),
-        });
-        const finished = () => {
+        let answer: Promise<void>;
+        try {
+          answer = setDoc(doc(days, id), {
+            ...parseStoredBodyEntry(entry),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          // Failing before Firestore took it (T5c, R3-001) is a refusal like any other.
+          answer = Promise.reject(error as Error);
+        }
+        const finished = (refusal: boolean) => {
           if (written.get(id) === entry) written.delete(id);
           // Only a version still held here, and only that version: a newer save is still sent.
           if (version === (versions.get(id) ?? 0) && isHeld(id, entry)) {
             answered.set(id, { version, entry });
+            // Held from an earlier page load and not saved since: no save hears of the refusal.
+            if (refusal && version === 0) {
+              refused.add(id);
+              tellRefused();
+            }
           }
         };
         // Attached before the outbox hears the answer, so it is recorded by then; the version then
         // leaves the queue once the outbox has passed the answer on to its save.
         answer
-          .then(finished, finished)
+          .then(
+            () => {
+              finished(false);
+            },
+            () => {
+              finished(true);
+            },
+          )
           .then(() => outbox.flushNow())
-          .catch(() => undefined);
+          .catch((error: unknown) => {
+            console.error("Sending held body entries after the server answered failed", error);
+          });
         return answer;
       },
       // Unlike other collections, a day the cache holds may be an older version, or one another
@@ -207,6 +243,8 @@ export function createFirestoreBodyLog(
       const entry = storableBodyEntry(given);
       const id = entry.date;
       const { answer } = await guard(async () => {
+        // Saved again, a refused day is no longer one to tell the user about.
+        forgetRefused(id);
         // A new version, even with the same values as one the server has answered.
         versions.set(id, (versions.get(id) ?? 0) + 1);
         answered.delete(id);
@@ -265,5 +303,13 @@ export function createFirestoreBodyLog(
       }
       return withHeld(read, [...heldBefore, ...store.load()]);
     },
+    subscribeRefused(onRefused) {
+      refusedListeners.add(onRefused);
+      onRefused(refusedDays());
+      return () => {
+        refusedListeners.delete(onRefused);
+      };
+    },
+    dismissRefused: forgetRefused,
   };
 }

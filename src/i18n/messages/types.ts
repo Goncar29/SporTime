@@ -509,6 +509,11 @@ export interface Messages {
   /** Said instead when the day already had an entry, which the save replaced (S3). */
   bodyReplaced(day: string): string;
   bodySaveFailed: string;
+  /** A day saved on an earlier visit that the server refused (T5c); `day` like "Dec 9, 2026". */
+  bodyRefused(day: string): string;
+  bodyRefusedDismiss: string;
+  /** The dismiss button's accessible name, naming the day. */
+  dismissBodyRefused(day: string): string;
   bodyRemoveFailed: string;
   bodyLoadFailed: string;
   /** The list of entries. */

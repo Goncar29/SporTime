@@ -65,6 +65,33 @@ const entries = () =>
 /** A refusal as Firestore reports it, with its code. */
 const refusal = (code: string) => Object.assign(new Error(`Firestore refused: ${code}`), { code });
 
+/** A log whose refused days (T5c) the test decides, telling the page as the real one does. */
+function refusingLog(initial: string[]) {
+  let current = initial;
+  const listeners = new Set<(dates: string[]) => void>();
+  const tell = (dates: string[]) => {
+    current = dates;
+    listeners.forEach((listener) => {
+      listener(current);
+    });
+  };
+  const dismissRefused = vi.fn((date: string) => {
+    tell(current.filter((day) => day !== date));
+  });
+  const log: BodyLog = {
+    ...createFakeBodyLog("test"),
+    subscribeRefused(listener) {
+      listeners.add(listener);
+      listener(current);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    dismissRefused,
+  };
+  return { log, tell, dismissRefused, listeners };
+}
+
 describe("BodyScreen (body log T3)", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -549,6 +576,44 @@ describe("BodyScreen (body log T3)", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "No pudimos eliminar el registro.",
       );
+    });
+
+    // T5c (L17, R3-002, R4-earlier-load-refusal-dropped-silently).
+    it("names a day held from an earlier visit that the server refused, until dismissed", () => {
+      const { log, tell, dismissRefused, listeners } = refusingLog([]);
+      renderIn("es", { log });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      act(() => {
+        tell(["2026-12-09"]);
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "No pudimos guardar el registro del 9 dic 2026; vuelve a cargarlo.",
+      );
+      click("Cerrar el aviso del 9 dic 2026");
+      expect(dismissRefused).toHaveBeenCalledExactlyOnceWith("2026-12-09");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      cleanup();
+      expect(listeners.size).toBe(0);
+    });
+
+    it("clears the notice of a refused day once that day is saved again, keeping the others", () => {
+      const { log, dismissRefused } = refusingLog(["2026-12-10", "2026-12-09"]);
+      renderIn("en", { log });
+      expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+        expect.stringContaining("We couldn't save the entry for Dec 10, 2026; enter it again."),
+        expect.stringContaining("We couldn't save the entry for Dec 9, 2026; enter it again."),
+      ]);
+      fireEvent.change(date(), { target: { value: "2026-12-09" } });
+      type("Weight (kg)", "80");
+      click("Save");
+      expect(dismissRefused).toHaveBeenCalledExactlyOnceWith("2026-12-09");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "We couldn't save the entry for Dec 10, 2026; enter it again.",
+      );
+      expect(
+        screen.getByRole("button", { name: "Dismiss the notice for Dec 10, 2026" }),
+      ).toBeVisible();
+      expect(stored()).toEqual([{ date: "2026-12-09", weightG: 80_000 }]);
     });
 
     it("says the entries could not be loaded", () => {

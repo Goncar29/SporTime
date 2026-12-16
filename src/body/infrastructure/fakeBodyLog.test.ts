@@ -72,6 +72,19 @@ describe("createFakeBodyLog", () => {
     expect(JSON.parse(localStorage.getItem("sportime.fakeBody.u1") ?? "[]")).toHaveLength(1);
   });
 
+  it("reports no refused days, since nothing is ever refused here, and dismissing one changes nothing (T5c)", async () => {
+    const log = createFakeBodyLog("u1");
+    const seen: string[][] = [];
+    const stop = log.subscribeRefused((dates) => {
+      seen.push(dates);
+    });
+    await log.save({ date: "2025-03-01", weightG: 80_000 });
+    log.dismissRefused("2025-03-01");
+    expect(seen).toEqual([[]]);
+    stop();
+    await expect(log.listAll()).resolves.toEqual([{ date: "2025-03-01", weightG: 80_000 }]);
+  });
+
   it("stops reporting after unsubscribing", async () => {
     const log = createFakeBodyLog("u1");
     const seen: BodyEntry[][] = [];

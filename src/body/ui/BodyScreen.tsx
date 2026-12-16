@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
@@ -87,9 +87,13 @@ export function BodyScreen({ log, unitsStore, now, onBack }: BodyScreenProps) {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [chosen, setChosen] = useState<BodyMeasure | null>(null);
   const [range, setRange] = useState<ChartRange>("all");
+  /** Days saved on an earlier visit that the server refused, newest first (T5c). */
+  const [refused, setRefused] = useState<string[]>([]);
   const dateRef = useRef<HTMLInputElement>(null);
   /** The latest save's number, so only its own failure withdraws the status it set. */
   const saves = useRef(0);
+
+  useEffect(() => log.subscribeRefused(setRefused), [log]);
 
   const time = now();
   const today = bodyDayId(new Date(time));
@@ -182,6 +186,8 @@ export function BodyScreen({ log, unitsStore, now, onBack }: BodyScreenProps) {
     const replaced = list.items?.some(({ date }) => date === entry.date) ?? false;
     setErrors(null);
     setFailure(null);
+    // Saved again, a day refused before is no longer missing.
+    if (refused.includes(entry.date)) log.dismissRefused(entry.date);
     const day = formatDay(entry.date);
     const said = replaced ? t.bodyReplaced(day) : t.bodySaved(day);
     const typed = form;
@@ -270,6 +276,26 @@ export function BodyScreen({ log, unitsStore, now, onBack }: BodyScreenProps) {
           </button>
         </div>
       )}
+      {refused.map((date) => {
+        const day = formatDay(date);
+        return (
+          <div key={date} className={styles.failed}>
+            <p className={accountStyles.error} role="alert">
+              {t.bodyRefused(day)}
+            </p>
+            <button
+              type="button"
+              className={accountStyles.back}
+              aria-label={t.dismissBodyRefused(day)}
+              onClick={() => {
+                log.dismissRefused(date);
+              }}
+            >
+              {t.bodyRefusedDismiss}
+            </button>
+          </div>
+        );
+      })}
       {!list.failed && list.items === null && <p className={styles.note}>{t.loading}</p>}
       {list.items !== null && list.items.length === 0 && (
         <p className={styles.note}>{t.bodyEmpty}</p>

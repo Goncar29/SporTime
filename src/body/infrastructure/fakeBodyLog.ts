@@ -33,5 +33,11 @@ export function createFakeBodyLog(userId: string): BodyLog {
     },
     // The fake has no server to be offline from.
     listAll: () => Promise.resolve(stored().sort(newestFirst).map(withoutId)),
+    // Nothing is ever refused here.
+    subscribeRefused(onRefused) {
+      onRefused([]);
+      return () => undefined;
+    },
+    dismissRefused: () => undefined,
   };
 }

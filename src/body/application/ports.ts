@@ -15,6 +15,14 @@ export interface BodyLog {
   remove(date: string): Promise<void>;
   /** Every entry, newest day first, for the export (S9). Fails offline, unlike `subscribe`. */
   listAll(): Promise<BodyEntry[]>;
+  /**
+   * The days saved on an earlier visit that the server refused, newest first: they were never
+   * stored, and no `save` is waiting to be told (T5c). Told at once, then on every change, until
+   * the returned function is called. A day leaves the list when it is saved again or dismissed.
+   */
+  subscribeRefused(onRefused: (dates: string[]) => void): () => void;
+  /** Takes the day off the refused list, once the user has been told. */
+  dismissRefused(date: string): void;
 }
 
 /** The unit preference on this device (D3), read with `parseBodyUnits`. */
