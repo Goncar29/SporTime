@@ -264,6 +264,8 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
       });
 
       it("counts a day the cache reports `unavailable` as not stored yet, and keeps it held", async () => {
+        // Offline: the server never answers, so only the cache can tell the write is stored.
+        cachingWrites(neverAnswered);
         firestore.cacheFailure = new FirebaseError("unavailable", "not in the cache");
         const { log, store, ready } = setup({ ready: false });
         store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
@@ -284,6 +286,7 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
 
       it("passes on any other cache failure, keeping the day held", async () => {
         const failure = new FirebaseError("internal", "the cache is broken");
+        cachingWrites(neverAnswered);
         firestore.cacheFailure = failure;
         const { log, store, ready } = setup({ ready: false });
         store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
@@ -340,8 +343,95 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
       expect(store.items()).toEqual([]);
     });
 
-    // T4b, R3-written-before-ack: the refusal arrives after the version was handed over.
-    it("keeps a held day whose sent version the server refused, and sends it again on the next flush", async () => {
+    // T5b (L15, R4-acked-day-resent-over-newer-remote): acknowledged = done.
+    it("never sends again a version the server acknowledged, even once the cache holds another device's values", async () => {
+      // The cache cannot confirm the write, so only the server's answer tells it is stored.
+      firestore.cacheFailure = new FirebaseError("unavailable", "not in the cache");
+      const { log, store } = setup();
+      const { seen, stop } = watch(log);
+      serverSends([]);
+      await log.save({ date: DAY, weightG: 80_000 });
+      await settle();
+      expect(firestore.setDoc).toHaveBeenCalledOnce();
+      expect(store.items()).toEqual([]);
+
+      // Another device saves the day later, and this device's cache now holds its values.
+      firestore.cacheFailure = null;
+      const other = { date: DAY, weightG: 70_000, updatedAt: SERVER_TIME };
+      firestore.cache.set(PATH, other);
+      serverSends([{ id: DAY, data: other }]);
+      await expect(log.flushNow()).resolves.toBe(0);
+      await settle();
+      expect(firestore.setDoc).toHaveBeenCalledOnce();
+      // The later save wins on this page too: nothing held here stands over it.
+      expect(seen.at(-1)).toEqual([{ date: DAY, weightG: 70_000 }]);
+      stop();
+    });
+
+    it("sends a newer version saved while an older one waited for the server, until the server takes it", async () => {
+      firestore.cacheFailure = new FirebaseError("unavailable", "not in the cache");
+      const answers: (() => void)[] = [];
+      cachingWrites(
+        () =>
+          new Promise<void>((resolve) => {
+            answers.push(resolve);
+          }),
+      );
+      const { log, store } = setup();
+      const first = log.save({ date: DAY, weightG: 80_000 });
+      await settle();
+      const second = log.save({ date: DAY, weightG: 81_000 });
+      await settle();
+      expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, weightG: 81_000 } }]);
+
+      // The older version's answer does not complete the newer one.
+      answers.shift()?.();
+      await settle();
+      expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, weightG: 81_000 } }]);
+
+      answers.splice(0).forEach((answer) => {
+        answer();
+      });
+      await settle();
+      expect(store.items()).toEqual([]);
+      expect(firestore.setDoc.mock.calls.at(-1)?.[1]).toEqual({
+        date: DAY,
+        weightG: 81_000,
+        updatedAt: SERVER_TIME,
+      });
+      await expect(first).resolves.toBeUndefined();
+      await expect(second).resolves.toBeUndefined();
+    });
+
+    // T5b (L15, R4-refused-day-retried-forever): refused = removed and reported.
+    it("drops a version the server refused, rejects its save, and never sends it again", async () => {
+      firestore.cacheFailure = new FirebaseError("unavailable", "not in the cache");
+      const refusal = new FirebaseError("permission-denied", "refused");
+      cachingWrites(() => Promise.reject(refusal));
+      const { log, store } = setup();
+      const { seen, stop } = watch(log);
+      serverSends([]);
+      await expect(log.save({ date: DAY, weightG: 80_000 })).rejects.toBe(refusal);
+      await settle();
+      expect(store.items()).toEqual([]);
+      expect(seen.at(-1)).toEqual([]);
+      const sent = firestore.setDoc.mock.calls.length;
+
+      firestore.cacheFailure = null;
+      await expect(log.flushNow()).resolves.toBe(0);
+      await expect(log.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc).toHaveBeenCalledTimes(sent);
+
+      // Saved again with the same values, it is a new version, sent and stored.
+      cachingWrites();
+      await log.save({ date: DAY, weightG: 80_000 });
+      expect(firestore.setDoc).toHaveBeenCalledTimes(sent + 1);
+      expect(store.items()).toEqual([]);
+      stop();
+    });
+
+    // T4b's case, now under T5b: a refused day left from an earlier page load leaves the queue.
+    it("drops a held day left from an earlier page load once the server refuses it, logging the refusal", async () => {
       const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
       const older = { date: DAY, weightG: 90_000, updatedAt: SERVER_TIME };
       firestore.cache.set(PATH, older);
@@ -356,34 +446,21 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
       const { log, store, ready } = setup({ ready: false });
       store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
       ready();
-      await expect(log.flushNow()).resolves.toBe(1);
+      await log.flushNow();
       await settle();
       const refused = firestore.setDoc.mock.calls.length;
-      expect(refused).toBeGreaterThan(0);
+      expect(refused).toBe(1);
       expect(errors).toHaveBeenCalledWith("A pending write was refused", refusal);
-      expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+      expect(store.items()).toEqual([]);
 
-      // The next flush sends the held day again, and this time the server takes it.
       cachingWrites();
       await expect(log.flushNow()).resolves.toBe(0);
-      expect(firestore.setDoc).toHaveBeenCalledTimes(refused + 1);
-      expect(firestore.setDoc.mock.calls.map(([, data]) => data)).toEqual(
-        Array.from({ length: refused + 1 }, () => ({
-          date: DAY,
-          weightG: 80_000,
-          updatedAt: SERVER_TIME,
-        })),
-      );
-      expect(firestore.cache.get(PATH)).toEqual({
-        date: DAY,
-        weightG: 80_000,
-        updatedAt: SERVER_TIME,
-      });
-      expect(store.items()).toEqual([]);
+      expect(firestore.setDoc).toHaveBeenCalledTimes(refused);
+      expect(firestore.cache.get(PATH)).toEqual(older);
       errors.mockRestore();
     });
 
-    it("keeps a held day refused after the cache had it, and sends it again on the next flush", async () => {
+    it("drops a held day refused after the cache had it, and never sends it again", async () => {
       const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
       const older = { date: DAY, weightG: 90_000, updatedAt: SERVER_TIME };
       firestore.cache.set(PATH, older);
@@ -411,23 +488,36 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
         refuse();
       });
       await settle();
+      expect(errors).toHaveBeenCalledWith("A pending write was refused", refusal);
+      expect(store.items()).toEqual([]);
       firestore.cacheFailure = null;
       cachingWrites();
 
       await expect(log.flushNow()).resolves.toBe(0);
-      expect(firestore.setDoc).toHaveBeenCalledTimes(refused + 1);
-      expect(firestore.setDoc.mock.calls.at(-1)?.[1]).toEqual({
-        date: DAY,
-        weightG: 80_000,
-        updatedAt: SERVER_TIME,
-      });
-      expect(firestore.cache.get(PATH)).toEqual({
-        date: DAY,
-        weightG: 80_000,
-        updatedAt: SERVER_TIME,
-      });
-      expect(store.items()).toEqual([]);
+      expect(firestore.setDoc).toHaveBeenCalledTimes(refused);
+      expect(firestore.cache.get(PATH)).toEqual(older);
       errors.mockRestore();
+    });
+
+    // T5b: offline unchanged.
+    it("keeps a version the server has not answered held offline, listed and unreported", async () => {
+      cachingWrites(neverAnswered);
+      firestore.cacheFailure = new FirebaseError("unavailable", "not in the cache");
+      const { log, store } = setup();
+      const { seen, stop } = watch(log);
+      serverSends([{ id: DAY, data: { date: DAY, weightG: 90_000 } }]);
+      let outcome = "waiting";
+      log.save({ date: DAY, weightG: 80_000 }).then(
+        () => (outcome = "saved"),
+        () => (outcome = "failed"),
+      );
+      await settle();
+      await expect(log.flushNow()).resolves.toBe(1);
+      await settle();
+      expect(outcome).toBe("waiting");
+      expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+      expect(seen.at(-1)).toEqual([{ date: DAY, weightG: 80_000 }]);
+      stop();
     });
 
     it("passes the server's refusal on", async () => {

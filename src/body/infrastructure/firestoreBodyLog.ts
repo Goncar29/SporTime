@@ -94,9 +94,25 @@ export function createFirestoreBodyLog(
   const heldDraft = (id: string) => store.load().find((item) => item.id === id)?.draft;
   /**
    * The version of each day this page handed to Firestore and has not yet seen stored; forgotten
-   * when the server refuses it, since the cache then rolls back to an older copy.
+   * once the server answers it, since a refused write rolls the cache back to an older copy.
    */
   const written = new Map<string, BodyEntry>();
+  /**
+   * How many times this page saved each day, so the server's answer to an older version never
+   * completes a newer one saved meanwhile. A day held from an earlier page load is version 0.
+   */
+  const versions = new Map<string, number>();
+  /**
+   * The version of each day the server has answered, acknowledged or refused, while still held:
+   * either way it is finished and leaves the queue (T5b). Acknowledged, it is stored, so it is
+   * never sent again over a later save from another device; refused, sending it again would be
+   * refused again, and its save has already been told so.
+   */
+  const answered = new Map<string, { version: number; entry: BodyEntry }>();
+  const isHeld = (id: string, entry: BodyEntry) => {
+    const held = heldDraft(id);
+    return held !== undefined && sameEntry(parseStoredBodyEntry(held), parseStoredBodyEntry(entry));
+  };
   /** The server's answer to the save of each day still on its way, so a later save can wait for it. */
   const answers = new Map<string, Promise<void>>();
 
@@ -118,27 +134,44 @@ export function createFirestoreBodyLog(
       newId: () => {
         throw new Error("A day is always saved under its date");
       },
-      async put(id, entry) {
+      put(id, entry) {
+        const version = versions.get(id) ?? 0;
         written.set(id, entry);
-        try {
-          // No merge: the day is replaced whole.
-          await setDoc(doc(days, id), {
-            ...parseStoredBodyEntry(entry),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (error) {
-          // Refused (T4b): this version is not stored, so a held day must be sent again.
+        // No merge: the day is replaced whole. Firestore settles this only on the server's
+        // answer, never offline, and rejects it only when the server refuses the write.
+        const answer = setDoc(doc(days, id), {
+          ...parseStoredBodyEntry(entry),
+          updatedAt: serverTimestamp(),
+        });
+        const finished = () => {
           if (written.get(id) === entry) written.delete(id);
-          throw error;
-        }
+          // Only a version still held here, and only that version: a newer save is still sent.
+          if (version === (versions.get(id) ?? 0) && isHeld(id, entry)) {
+            answered.set(id, { version, entry });
+          }
+        };
+        // Attached before the outbox hears the answer, so it is recorded by then; the version then
+        // leaves the queue once the outbox has passed the answer on to its save.
+        answer
+          .then(finished, finished)
+          .then(() => outbox.flushNow())
+          .catch(() => undefined);
+        return answer;
       },
       // Unlike other collections, a day the cache holds may be an older version, or one another
-      // device has changed since: what the cache holds never stands for a held day. A held day
-      // counts as stored only once this page has written that very version, the server has not
-      // refused it, and the cache, which answers in order, holds those values: a refused write
-      // rolls the cache back to an older copy (T4b). Sending a day again is harmless: it replaces
-      // the whole day.
+      // device has changed since: what the cache holds never stands for a held day by itself.
+      // A held day is done once the server has answered that very version (T5b), or once this
+      // page has written that very version and the cache, which answers in order, holds those
+      // values: Firestore's own pending writes then carry it, offline too, and its save still
+      // settles on the server's answer. Sending a day not yet answered again is harmless: it
+      // replaces the whole day with the same values.
       async has(id) {
+        const done = answered.get(id);
+        if (done && done.version === (versions.get(id) ?? 0) && isHeld(id, done.entry)) {
+          answered.delete(id);
+          written.delete(id);
+          return true;
+        }
         const sent = written.get(id);
         const held = heldDraft(id);
         if (sent === undefined || held === undefined) return false;
@@ -174,6 +207,9 @@ export function createFirestoreBodyLog(
       const entry = storableBodyEntry(given);
       const id = entry.date;
       const { answer } = await guard(async () => {
+        // A new version, even with the same values as one the server has answered.
+        versions.set(id, (versions.get(id) ?? 0) + 1);
+        answered.delete(id);
         // A save of this day still held here sends this version instead, and answers for both.
         const earlier = answers.get(id);
         const saved =
@@ -198,6 +234,7 @@ export function createFirestoreBodyLog(
       const { answer } = await guard(async () => {
         outbox.cancel(date);
         written.delete(date);
+        answered.delete(date);
         // Also covers a write that was already on its way when it was cancelled.
         const removed = answerLater(deleteDoc(ref));
         // Firestore answers in order, so once this read answers, the removal is in the cache.
