@@ -8,7 +8,9 @@ import {
   eventually,
   finishStopwatch,
   googleButton,
+  openBody,
   openTab,
+  saveBodyDay,
   saveWorkout,
   savedButton,
   signIn,
@@ -16,6 +18,7 @@ import {
   signOut,
   startButton,
   stored,
+  storedBody,
   storedNames,
   uniqueName,
 } from "./helpers";
@@ -76,6 +79,9 @@ test("deleting removes everything the account held, and nobody else's data", asy
   const other = await signIn(page, "other");
   await saveWorkout(page, "Not yours");
   await eventually(() => storedNames(other)).toEqual(["Not yours"]);
+  await openBody(page, "en");
+  await saveBodyDay(page, "2025-03-01", { "Weight (kg)": "60" });
+  await eventually(async () => (await storedBody(other)).length).toBe(1);
   await signOut(page);
 
   const name = uniqueName("leaving");
@@ -84,6 +90,10 @@ test("deleting removes everything the account held, and nobody else's data", asy
   await saveWorkout(page, "Synced");
   await finishStopwatch(page);
   await eventually(() => storedNames(uid)).toEqual(["Synced"]);
+  await openBody(page, "en");
+  await saveBodyDay(page, "2025-03-01", { "Weight (kg)": "80", "Waist (cm)": "81" });
+  await saveBodyDay(page, "2025-03-02", { "Thigh (cm)": "58" });
+  await eventually(async () => (await storedBody(uid)).length).toBe(2);
   // Proves the search below can find something: without this it could never fail.
   await expect.poll(() => cacheContains(page, "Synced")).toBe(true);
   await expect.poll(() => cacheContains(page, uid)).toBe(true);
@@ -97,8 +107,10 @@ test("deleting removes everything the account held, and nobody else's data", asy
 
   expect(await storedNames(uid)).toEqual([]);
   expect(await stored(uid, "history")).toEqual([]);
+  expect(await stored(uid, "bodyLog")).toEqual([]);
   expect(await accountExists(uid)).toBe(false);
   expect(await storedNames(other)).toEqual(["Not yours"]);
+  expect(await storedBody(other)).toHaveLength(1);
   await expect.poll(() => cacheContains(page, "Synced")).toBe(false);
   // Not even the markers Firestore keeps for deleted or missing documents, whose paths name the
   // account: its documents, and the find-by-email entry erasing looks up (L30).

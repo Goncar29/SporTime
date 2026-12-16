@@ -1,7 +1,7 @@
 import { expect, type BrowserContext, type Page, type Route } from "@playwright/test";
-import { openTab } from "../e2e/helpers";
+import { openBody, openTab } from "../e2e/helpers";
 
-export { openTab };
+export { openBody, openTab };
 
 const DOCUMENTS = "127.0.0.1:8080/v1/projects/demo-sportime/databases/(default)/documents";
 const EMULATOR_CALLS = /127\.0\.0\.1:(8080|9099)/;
@@ -23,7 +23,7 @@ interface StoredDocument {
 /** Reads what the server really holds, bypassing the rules and the page. */
 export async function stored(
   uid: string,
-  kind: "workouts" | "history" | "routines" | "contacts" | "inbox" | "blocked",
+  kind: "workouts" | "history" | "routines" | "contacts" | "inbox" | "blocked" | "bodyLog",
 ): Promise<StoredDocument[]> {
   const response = await fetch(`http://${DOCUMENTS}/users/${uid}/${kind}?pageSize=300`, {
     headers: { Authorization: "Bearer owner" },
@@ -252,6 +252,108 @@ export const asksBeforeLeaving = (page: Page) =>
     window.dispatchEvent(event);
     return event.defaultPrevented;
   });
+
+/** A body log day as the server holds it: its id, date and whole-number values, without updatedAt. */
+export type StoredBodyDay = { id: string; date?: string } & Record<string, number | string>;
+
+/** What the server holds as a user's body log, newest day first. */
+export const storedBody = async (uid: string): Promise<StoredBodyDay[]> =>
+  (await stored(uid, "bodyLog"))
+    .map(({ name, fields }) => {
+      const day: StoredBodyDay = { id: name.split("/").pop() ?? "" };
+      for (const [key, value] of Object.entries(fields)) {
+        if (key === "updatedAt") continue;
+        day[key] =
+          value.integerValue === undefined
+            ? (value.stringValue ?? "?")
+            : Number(value.integerValue);
+      }
+      return day;
+    })
+    .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+
+const BODY_FIELDS = [
+  "Weight (kg)",
+  "Waist (cm)",
+  "Chest (cm)",
+  "Hips (cm)",
+  "Arm (cm)",
+  "Thigh (cm)",
+];
+
+/**
+ * Fills the open "My body" form for a day and saves it: `values` by field label, like
+ * `{ "Weight (kg)": "80" }`; fields not named are left empty.
+ */
+export async function saveBodyDay(page: Page, date: string, values: Record<string, string>) {
+  await page.getByLabel("Date", { exact: true }).fill(date);
+  for (const label of BODY_FIELDS) {
+    await page.getByRole("textbox", { name: label, exact: true }).fill(values[label] ?? "");
+  }
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+}
+
+/**
+ * Signs in to the Auth emulator over REST as `{name}@example.com`, the way `signInForTest` does,
+ * and returns that user's ID token: requests made with it are checked by the security rules.
+ */
+export async function idTokenFor(name: string): Promise<{ uid: string; idToken: string }> {
+  const response = await fetch(
+    "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo-key",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requestUri: "http://localhost",
+        postBody: `id_token=${encodeURIComponent(
+          JSON.stringify({ sub: name, name, email: `${name}@example.com`, email_verified: true }),
+        )}&providerId=google.com`,
+        returnSecureToken: true,
+      }),
+    },
+  );
+  if (!response.ok) throw new Error(`Auth emulator answered ${response.status}`);
+  const body = (await response.json()) as { localId: string; idToken: string };
+  return { uid: body.localId, idToken: body.idToken };
+}
+
+/** A field value in Firestore's REST encoding, including floats, for hand-crafted writes. */
+export type RawValue = { stringValue: string } | { integerValue: string } | { doubleValue: number };
+
+/**
+ * Writes one document as a signed-in user would, through the security rules, with `updatedAt`
+ * set to the server's time like the app does; answers the HTTP status.
+ */
+export async function writeAs(idToken: string, path: string, fields: Record<string, RawValue>) {
+  const response = await fetch(`http://${DOCUMENTS}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      writes: [
+        {
+          update: {
+            name: `projects/demo-sportime/databases/(default)/documents/${path}`,
+            fields,
+          },
+          updateTransforms: [{ fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }],
+        },
+      ],
+    }),
+  });
+  return response.status;
+}
+
+/**
+ * Reads, lists or deletes as a signed-in user would, through the security rules; answers the
+ * HTTP status.
+ */
+export async function requestAs(idToken: string, method: "GET" | "DELETE", path: string) {
+  const response = await fetch(`http://${DOCUMENTS}/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  return response.status;
+}
 
 export async function clearEmulatorData() {
   await fetch(

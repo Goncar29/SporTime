@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import type { BodyLog } from "../../body/application/ports";
+import type { BodyEntry } from "../../body/domain/bodyEntry";
 import { MESSAGES } from "../../i18n/messages";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import { defaultConfig } from "../../workouts/domain/workout";
@@ -389,5 +391,315 @@ describe("ExportScreen", () => {
     const { onBack } = renderIn("en");
     fireEvent.click(button("Back"));
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Given oldest first, so the newest-first order is the export's own doing. */
+const bodyEntries: BodyEntry[] = [
+  { date: "2026-12-01", waistMm: 813 },
+  { date: "2026-12-09", weightG: 80_500, waistMm: 820 },
+];
+
+interface BodyOptions {
+  history?: HistoryLog["listAll"];
+  body?: BodyLog["listAll"];
+  units?: string | null;
+}
+
+function renderWithBody(
+  language: "en" | "es",
+  {
+    history = () => Promise.resolve(entries),
+    body = () => Promise.resolve(bodyEntries),
+    units = null,
+  }: BodyOptions = {},
+) {
+  const readAll = vi.fn(history);
+  const readBody = vi.fn(body);
+  const log: HistoryLog = {
+    subscribe: () => () => undefined,
+    add: () => Promise.resolve(),
+    remove: () => Promise.resolve(),
+    countFinishedBetween: () => Promise.resolve(0),
+    listAll: readAll,
+  };
+  const bodyLog = { listAll: readBody };
+  const download = vi.fn();
+  const store = { get: () => language, set: () => undefined };
+  const page = (current: Pick<BodyLog, "listAll">) => (
+    <I18nProvider store={store} browserLanguages={[language]}>
+      <ExportScreen
+        log={log}
+        body={current}
+        bodyUnits={{ get: () => units }}
+        download={download}
+        now={() => NOW}
+        onBack={() => undefined}
+      />
+    </I18nProvider>
+  );
+  const { rerender } = render(page(bodyLog));
+  return { readAll, readBody, download, rerender: (next: typeof bodyLog) => rerender(page(next)) };
+}
+
+describe("ExportScreen with a body log (body log T4, S9, D7)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("offers the measurements CSV only with a body log, and says the JSON includes them", () => {
+    renderWithBody("es");
+    expect(button("Descargar medidas (CSV)")).toBeEnabled();
+    expect(button("Descargar CSV")).toBeEnabled();
+    expect(button("Descargar JSON")).toBeEnabled();
+    expect(
+      screen.getByText(
+        "El JSON incluye también tu peso y tus medidas, que puedes descargar aparte en su propio CSV.",
+      ),
+    ).toBeVisible();
+    cleanup();
+
+    renderIn("en");
+    expect(screen.queryByRole("button", { name: "Download measurements (CSV)" })).toBeNull();
+    expect(screen.queryByText(/also includes your body weight/)).toBeNull();
+    expect(screen.getAllByRole("button").map((each) => each.textContent)).toEqual([
+      "Back",
+      "Download CSV",
+      "Download JSON",
+    ]);
+  });
+
+  it("downloads the measurements as CSV in Spanish, kg and cm, newest day first, reading no sessions", async () => {
+    const { readAll, readBody, download } = renderWithBody("es");
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    await settle();
+    expect(readBody).toHaveBeenCalledTimes(1);
+    expect(readAll).not.toHaveBeenCalled();
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      "sportime-cuerpo-2026-12-10.csv",
+      "\uFEFF" +
+        "Fecha,Peso (kg),Cintura (cm),Pecho (cm),Cadera (cm),Brazo (cm),Muslo (cm)\r\n" +
+        '2026-12-09,"80,5","82,0",,,,\r\n' +
+        '2026-12-01,,"81,3",,,,\r\n',
+      "text/csv;charset=utf-8",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Se exportaron 2 registros de medidas.");
+  });
+
+  it("downloads the measurements in English in lb and in when that is the preference", async () => {
+    const { download } = renderWithBody("en", {
+      body: () => Promise.resolve(bodyEntries.slice(1)),
+      units: "imperial",
+    });
+    fireEvent.click(button("Download measurements (CSV)"));
+    await settle();
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      "sportime-body-2026-12-10.csv",
+      "\uFEFF" +
+        "Date,Weight (lb),Waist (in),Chest (in),Hips (in),Arm (in),Thigh (in)\r\n" +
+        "2026-12-09,177.5,32.3,,,,\r\n",
+      "text/csv;charset=utf-8",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Exported 1 measurement entry.");
+    expect(MESSAGES.es.exportedBodyEntries(1)).toBe("Se exportó 1 registro de medidas.");
+    expect(MESSAGES.en.exportedBodyEntries(3)).toBe("Exported 3 measurement entries.");
+  });
+
+  it("says there are no measurements and downloads nothing without entries", async () => {
+    const { download } = renderWithBody("es", { body: () => Promise.resolve([]) });
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("No hay medidas para exportar.");
+    expect(download).not.toHaveBeenCalled();
+    expect(button("Descargar medidas (CSV)")).toBeEnabled();
+  });
+
+  it("says it is reading the measurements and disables the three buttons meanwhile", async () => {
+    const read = deferred<BodyEntry[]>();
+    renderWithBody("es", { body: () => read.promise });
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    expect(screen.getByRole("status")).toHaveTextContent("Leyendo tus medidas…");
+    for (const name of ["Descargar CSV", "Descargar JSON", "Descargar medidas (CSV)"]) {
+      expect(button(name)).toBeDisabled();
+    }
+    read.resolve(bodyEntries);
+    await settle();
+    expect(button("Descargar medidas (CSV)")).toBeEnabled();
+  });
+
+  it("shows an alert and downloads nothing when the measurements cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const offline = Object.assign(new Error("offline"), { code: "unavailable" });
+    const { download } = renderWithBody("es", { body: () => Promise.reject(offline) });
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(MESSAGES.es.failureOffline);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(download).not.toHaveBeenCalled();
+    cleanup();
+
+    const failed = renderWithBody("en", { body: () => Promise.reject(new Error("boom")) });
+    fireEvent.click(button("Download JSON"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't read your measurements to export them. Try again.",
+    );
+    expect(failed.download).not.toHaveBeenCalled();
+  });
+
+  // T4b, R2-export-error-attribution-by-mutation: each read answers for its own failure.
+  it("reports a failed sessions read as the history's and a failed body read as the body log's", async () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const sessions = renderWithBody("en", { history: () => Promise.reject(new Error("boom")) });
+    fireEvent.click(button("Download JSON"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't read your history to export it. Try again.",
+    );
+    expect(failed).toHaveBeenCalledExactlyOnceWith("Exporting the history failed:", "no code");
+    expect(sessions.readBody).not.toHaveBeenCalled();
+    expect(sessions.download).not.toHaveBeenCalled();
+    cleanup();
+    failed.mockClear();
+
+    const body = renderWithBody("en", {
+      body: () => Promise.reject(Object.assign(new Error("boom"), { code: "internal" })),
+    });
+    fireEvent.click(button("Download JSON"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't read your measurements to export them. Try again.",
+    );
+    expect(failed).toHaveBeenCalledExactlyOnceWith("Exporting the body log failed:", "internal");
+    expect(body.readAll).toHaveBeenCalledTimes(1);
+    expect(body.download).not.toHaveBeenCalled();
+    failed.mockClear();
+
+    // The sessions read on this visit is kept, so the measurements CSV fails as the body log too.
+    fireEvent.click(button("Download measurements (CSV)"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't read your measurements to export them. Try again.",
+    );
+    expect(failed).toHaveBeenCalledExactlyOnceWith("Exporting the body log failed:", "internal");
+    expect(body.download).not.toHaveBeenCalled();
+  });
+
+  it("puts the measurements in the JSON and counts both", async () => {
+    const { download } = renderWithBody("es");
+    fireEvent.click(button("Descargar JSON"));
+    await settle();
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      "sportime-2026-12-10.json",
+      buildHistoryJson(entries, NOW, bodyEntries),
+      "application/json",
+    );
+    const parsed = JSON.parse(download.mock.calls[0]![1] as string) as { body: object[] };
+    expect(parsed.body).toEqual([
+      { date: "2026-12-09", weightG: 80_500, weightKg: 80.5, waistMm: 820, waistCm: 82 },
+      { date: "2026-12-01", waistMm: 813, waistCm: 81.3 },
+    ]);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Se exportaron 2 sesiones y 2 registros de medidas.",
+    );
+    expect(MESSAGES.en.exportedAll(1, 1)).toBe("Exported 1 session and 1 measurement entry.");
+  });
+
+  it("downloads the JSON with measurements and no sessions, and nothing when both are empty", async () => {
+    const { download } = renderWithBody("en", { history: () => Promise.resolve([]) });
+    fireEvent.click(button("Download JSON"));
+    await settle();
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      "sportime-2026-12-10.json",
+      buildHistoryJson([], NOW, bodyEntries),
+      "application/json",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Exported 0 sessions and 2 measurement entries.",
+    );
+    cleanup();
+
+    const empty = renderWithBody("es", {
+      history: () => Promise.resolve([]),
+      body: () => Promise.resolve([]),
+    });
+    fireEvent.click(button("Descargar JSON"));
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No hay sesiones ni medidas para exportar.",
+    );
+    expect(empty.download).not.toHaveBeenCalled();
+  });
+
+  it("reads each log once per visit, whichever buttons are used", async () => {
+    const { readAll, readBody, download } = renderWithBody("es");
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    await settle();
+    fireEvent.click(button("Descargar JSON"));
+    await settle();
+    fireEvent.click(button("Descargar CSV"));
+    await settle();
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    await settle();
+    expect(readBody).toHaveBeenCalledTimes(1);
+    expect(readAll).toHaveBeenCalledTimes(1);
+    expect(download.mock.calls.map((call) => call[0])).toEqual([
+      "sportime-cuerpo-2026-12-10.csv",
+      "sportime-2026-12-10.json",
+      "sportime-2026-12-10.csv",
+      "sportime-cuerpo-2026-12-10.csv",
+    ]);
+  });
+
+  it("reads the measurements again after a failed read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let calls = 0;
+    const { readBody, download } = renderWithBody("es", {
+      body: () =>
+        ++calls === 1 ? Promise.reject(new Error("boom")) : Promise.resolve(bodyEntries),
+    });
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No pudimos leer tus medidas para exportarlas. Inténtalo de nuevo.",
+    );
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    await settle();
+    expect(readBody).toHaveBeenCalledTimes(2);
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("reads the new body log when the page is handed another one, never serving the old read", async () => {
+    const pending = deferred<BodyEntry[]>();
+    const { download, rerender } = renderWithBody("es", { body: () => pending.promise });
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    const secondRead = vi.fn(() => Promise.resolve(bodyEntries.slice(0, 1)));
+    rerender({ listAll: secondRead });
+    pending.resolve(bodyEntries);
+    await settle();
+    expect(download).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    await settle();
+    expect(secondRead).toHaveBeenCalledTimes(1);
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      "sportime-cuerpo-2026-12-10.csv",
+      expect.stringContaining('\r\n2026-12-01,,"81,3",,,,\r\n'),
+      "text/csv;charset=utf-8",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Se exportó 1 registro de medidas.");
+  });
+
+  it("downloads nothing when the page is left while reading the measurements", async () => {
+    const read = deferred<BodyEntry[]>();
+    const { download } = renderWithBody("es", { body: () => read.promise });
+    fireEvent.click(button("Descargar medidas (CSV)"));
+    cleanup();
+    read.resolve(bodyEntries);
+    await settle();
+    expect(download).not.toHaveBeenCalled();
   });
 });

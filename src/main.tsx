@@ -12,6 +12,8 @@ import type { UserStores } from "./app/SignedInApp";
 import { markedForClearing } from "./shared/firebase/clearOnStart";
 import { StoresLoader, createStoresLoad } from "./app/StoresLoader";
 import type { AuthGateway } from "./auth/application/ports";
+import type { BodyEntry } from "./body/domain/bodyEntry";
+import { localStorageBodyUnitsStore } from "./body/infrastructure/localStorageBodyUnitsStore";
 import type { Contact } from "./contacts/domain/contact";
 import { AuthGate } from "./auth/ui/AuthGate";
 import {
@@ -60,6 +62,7 @@ const timer = {
   voice: createSystemVoice(),
   soundStore: localStorageSoundSettingsStore,
   plateStore: localStoragePlateSettingsStore,
+  bodyUnitsStore: localStorageBodyUnitsStore,
   screenAwake: createWakeLockScreenAwake(),
 };
 
@@ -134,6 +137,7 @@ async function createStoresFactory(
     const [
       { createFakeWorkoutLibrary },
       { createFakeHistoryLog },
+      { createFakeBodyLog },
       { createFakeRoutineLibrary },
       { createFakeDirectoryListing },
       { createFakeContactStore },
@@ -147,6 +151,7 @@ async function createStoresFactory(
     ] = await Promise.all([
       import("./workouts/infrastructure/fakeWorkoutLibrary"),
       import("./history/infrastructure/fakeHistoryLog"),
+      import("./body/infrastructure/fakeBodyLog"),
       import("./routines/infrastructure/fakeRoutineLibrary"),
       import("./directory/infrastructure/fakeDirectoryListing"),
       import("./contacts/infrastructure/fakeContactStore"),
@@ -166,6 +171,7 @@ async function createStoresFactory(
       return {
         workouts: createFakeWorkoutLibrary(userId),
         history: createFakeHistoryLog(userId),
+        body: createFakeBodyLog(userId),
         routines,
         contacts: createFakeContactStore(userId),
         directoryFor: createFakeDirectoryListing,
@@ -198,6 +204,8 @@ async function createStoresFactory(
     { createFirestoreWorkoutLibrary },
     { createFirestoreHistoryLog },
     { createLocalStorageHistoryOutboxes },
+    { createLocalStorageBodyOutbox },
+    { createFirestoreBodyLog },
     { createFirestoreRoutineLibrary },
     { createFirestoreDirectoryListing },
     { createFirestoreContactStore },
@@ -221,6 +229,8 @@ async function createStoresFactory(
     import("./workouts/infrastructure/firestoreWorkoutLibrary"),
     import("./history/infrastructure/firestoreHistoryLog"),
     import("./history/infrastructure/historyOutboxStores"),
+    import("./body/infrastructure/bodyOutboxStores"),
+    import("./body/infrastructure/firestoreBodyLog"),
     import("./routines/infrastructure/firestoreRoutineLibrary"),
     import("./directory/infrastructure/firestoreDirectoryListing"),
     import("./contacts/infrastructure/firestoreContactStore"),
@@ -258,9 +268,12 @@ async function createStoresFactory(
       `sportime.outbox.contacts.${userId}`,
     );
     const blockedOutbox = createLocalStorageOutboxStore<BlockedSender>(blockedOutboxKey(userId));
+    // Body log days (T2, S8), each under its date, and the refused ones next to them (T5d).
+    const bodyOutbox = createLocalStorageBodyOutbox(userId);
     const discardPendingWrites = () => {
       workoutOutbox.save([]);
       historyOutboxes.discard();
+      bodyOutbox.discard();
       routineOutbox.save([]);
       contactOutbox.save([]);
       blockedOutbox.save([]);
@@ -305,6 +318,17 @@ async function createStoresFactory(
       ...historyLog,
       add: (draft: HistoryDraft) => otherTabs.confirming(historyLog.add(draft)),
       remove: (id: string) => otherTabs.confirming(historyLog.remove(id)),
+    };
+    const bodyLog = createFirestoreBodyLog(firestore(), userId, {
+      store: bodyOutbox.store,
+      refused: bodyOutbox.refused,
+      whenReady,
+      guard: otherTabs.guard,
+    });
+    const body = {
+      ...bodyLog,
+      save: (entry: BodyEntry) => otherTabs.confirming(bodyLog.save(entry)),
+      remove: (date: string) => otherTabs.confirming(bodyLog.remove(date)),
     };
     const routineLibrary = createFirestoreRoutineLibrary(firestore(), userId, {
       store: routineOutbox,
@@ -377,7 +401,7 @@ async function createStoresFactory(
       blocked,
     });
     const local = createLocalAccountData({
-      outboxes: [workouts, history, routines, contactStore, blocked],
+      outboxes: [workouts, history, body, routines, contactStore, blocked],
       discardPendingWrites,
       eraseOnDevice: () => {
         seenRoutines.erase();
@@ -414,6 +438,7 @@ async function createStoresFactory(
     const created: UserStores = {
       workouts,
       history,
+      body,
       routines,
       contacts: contactStore,
       directoryFor,

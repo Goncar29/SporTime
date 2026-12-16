@@ -6,7 +6,9 @@ import screenStyles from "../account/ui/AccountScreens.module.css";
 import { PrivacyScreen } from "../account/ui/PrivacyScreen";
 import { SettingsScreen } from "../settings/ui/SettingsScreen";
 import type { PlateSettingsStore } from "../plates/application/ports";
+import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
+import { BodyScreen } from "../body/ui/BodyScreen";
 import type { HistoryLog } from "../history/application/ports";
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
@@ -91,6 +93,8 @@ export interface TimerDependencies {
   soundStore: SoundSettingsStore;
   /** Where the plate calculator keeps the bar and plates on this device; without it, none is offered. */
   plateStore?: PlateSettingsStore;
+  /** Where the body log keeps kg/cm or lb/in on this device (D3); without it, metric. */
+  bodyUnitsStore?: BodyUnitsStore;
   screenAwake: ScreenAwake;
 }
 
@@ -110,6 +114,8 @@ interface AppProps {
   timer: TimerDependencies;
   workouts: WorkoutLibrary;
   history: HistoryLog;
+  /** Body weight and measurements (T2, S8); without it, Profile offers no body log. */
+  body?: BodyLog;
   /** Without it, Profile offers no Routines section. */
   routines?: RoutineLibrary;
   /** Without it, Profile offers no switch to be found by email. */
@@ -162,7 +168,7 @@ interface AppProps {
 }
 
 /**
- * Settings, Privacy, Export my data, the plate calculator, the two QR codes, Contacts, with the blocked list, and Routines, with its view
+ * Settings, Privacy, Export my data, the plate calculator, My body, the two QR codes, Contacts, with the blocked list, and Routines, with its view
  * and editor, open from Profile, so its tab stays marked while they are shown. So does adding the
  * person a contact QR stands for.
  */
@@ -172,6 +178,7 @@ type Screen =
   | "privacy"
   | "export"
   | "plates"
+  | "body"
   | "shareApp"
   | "shareContact"
   | "addContact"
@@ -187,6 +194,7 @@ const tabOf = (screen: Screen): Tab =>
   screen === "privacy" ||
   screen === "export" ||
   screen === "plates" ||
+  screen === "body" ||
   screen === "shareApp" ||
   screen === "shareContact" ||
   screen === "addContact" ||
@@ -229,6 +237,7 @@ export function App({
   timer,
   workouts,
   history,
+  body,
   routines,
   directory,
   contactStore,
@@ -740,6 +749,12 @@ export function App({
                 setScreen("plates");
               })
             }
+            onOpenBody={
+              body &&
+              (() => {
+                setScreen("body");
+              })
+            }
             onOpenShareApp={() => {
               setScreen("shareApp");
             }}
@@ -1001,6 +1016,8 @@ export function App({
         return (
           <ExportScreen
             log={history}
+            body={body}
+            bodyUnits={timer.bodyUnitsStore}
             download={download}
             now={() => timer.clock.now()}
             onBack={openProfile}
@@ -1010,6 +1027,17 @@ export function App({
         return (
           timer.plateStore && (
             <PlateCalculatorScreen store={timer.plateStore} onBack={openProfile} />
+          )
+        );
+      case "body":
+        return (
+          body && (
+            <BodyScreen
+              log={body}
+              unitsStore={timer.bodyUnitsStore}
+              now={() => timer.clock.now()}
+              onBack={openProfile}
+            />
           )
         );
       case "timer":

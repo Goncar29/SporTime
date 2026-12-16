@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { deleteAccount as deleteAccountOf } from "../account/application/deleteAccount";
 import type { OtherTabsStatus } from "../account/application/ports";
+import type { BodyLog } from "../body/application/ports";
+import { createFakeBodyLog } from "../body/infrastructure/fakeBodyLog";
 import type { HistoryLog } from "../history/application/ports";
 import { buildHistoryJson, exportFileName } from "../history/domain/export";
 import type { HistoryDraft } from "../history/domain/historyEntry";
@@ -51,6 +53,8 @@ import { App } from "./App";
 interface Stores {
   workouts?: WorkoutLibrary;
   history?: HistoryLog;
+  /** Without it, Profile offers no body log. */
+  body?: BodyLog;
   /** Without it, Profile offers no Routines section. */
   routines?: RoutineLibrary;
   /** Without it, Profile offers no switch to be found by email. */
@@ -83,6 +87,7 @@ interface Stores {
 function setup({
   workouts = createFakeWorkoutLibrary("test"),
   history = createFakeHistoryLog("test"),
+  body,
   routines,
   directory,
   contacts,
@@ -106,6 +111,7 @@ function setup({
     voice: { unlock: vi.fn(), canSpeak: () => false, say: vi.fn() },
     soundStore: { get: () => null, set: vi.fn() },
     plateStore: { get: () => null, set: vi.fn() },
+    bodyUnitsStore: { get: () => null, set: vi.fn() },
     screenAwake: { acquire: vi.fn(), release: vi.fn() },
   };
   const store = { get: () => null, set: vi.fn() };
@@ -116,6 +122,7 @@ function setup({
           timer={timer}
           workouts={workouts}
           history={history}
+          body={body}
           routines={routines}
           directory={directory}
           contactStore={contacts}
@@ -661,6 +668,57 @@ describe("tab navigation", () => {
     expect(heading("Profile")).toBeInTheDocument();
   });
 
+  it("exports the body log from Export my data, in the kept units, with a body log (body log T4, S9, D7)", async () => {
+    // Logs of their own, removed at the end: this block does not clear the storage between tests.
+    onTestFinished(() => {
+      localStorage.removeItem("sportime.fakeBody.body-export");
+      localStorage.removeItem("sportime.fakeHistory.body-export");
+    });
+    const body = createFakeBodyLog("body-export");
+    await body.save({ date: "2026-12-01", weightG: 80_500 });
+    const download = vi.fn<DownloadFile>();
+    const history = createFakeHistoryLog("body-export");
+    const { timer } = setup({ body, download, history });
+    Object.assign(timer.bodyUnitsStore, { get: () => "imperial" });
+    click("Profile");
+    click("Export my data");
+
+    click("Download measurements (CSV)");
+    expect(await screen.findByText("Exported 1 measurement entry.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    // The test clock reads 0, so the file is named after that instant's local day.
+    const day = new Date(0);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      `sportime-body-${date}.csv`,
+      "\uFEFFDate,Weight (lb),Waist (in),Chest (in),Hips (in),Arm (in),Thigh (in)\r\n" +
+        "2026-12-01,177.5,,,,,\r\n",
+      "text/csv;charset=utf-8",
+    );
+
+    click("Download JSON");
+    expect(
+      await screen.findByText("Exported 0 sessions and 1 measurement entry."),
+    ).toBeInTheDocument();
+    expect(download).toHaveBeenLastCalledWith(
+      exportFileName(new Date(0), "json"),
+      buildHistoryJson([], 0, [{ date: "2026-12-01", weightG: 80_500 }]),
+      "application/json",
+    );
+  });
+
+  it("offers no measurements download without a body log", () => {
+    setup();
+    click("Profile");
+    click("Export my data");
+    expect(screen.getByRole("button", { name: "Download JSON" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Download measurements (CSV)" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("opens the plate calculator from Profile, keeps the choice on the device and returns there (S1, D3, D4)", () => {
     const { timer } = setup();
     click("Profile");
@@ -677,6 +735,36 @@ describe("tab navigation", () => {
     );
     click("Back");
     expect(heading("Profile")).toBeInTheDocument();
+  });
+
+  it("opens My body from Profile, saves an entry in the kept units and returns there (body log T3, S2, S5)", () => {
+    const { timer } = setup({ body: createFakeBodyLog("test") });
+    click("Profile");
+    click("My body");
+    expect(heading("My body")).toBeInTheDocument();
+    expect(tab("Profile")).toHaveAttribute("aria-current", "page");
+    click("lb/in");
+    expect(timer.bodyUnitsStore.set).toHaveBeenCalledExactlyOnceWith("imperial");
+    fireEvent.change(screen.getByRole("textbox", { name: "Weight (lb)" }), {
+      target: { value: "177.4" },
+    });
+    click("Save");
+    // The test clock reads 0: the entry is for that instant's local day.
+    const day = new Date(0);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    expect(JSON.parse(localStorage.getItem("sportime.fakeBody.test") ?? "[]")).toEqual([
+      expect.objectContaining({ date, weightG: 80_467 }),
+    ]);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Saved the entry for /);
+    click("Back");
+    expect(heading("Profile")).toBeInTheDocument();
+  });
+
+  it("offers no My body without a body log", () => {
+    setup();
+    click("Profile");
+    expect(screen.queryByRole("button", { name: "My body" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Plate calculator" })).toBeInTheDocument();
   });
 
   it("shows SporTime's address as a QR code from Profile, once it loads, and returns there", async () => {
@@ -801,7 +889,7 @@ describe("App account data", () => {
       for (const text of [
         /name, email and profile photo/,
         /Firebase/,
-        /saved workouts, routines and finished sessions/,
+        /saved workouts, routines, finished sessions and the body weight and measurements you log/,
         /erased from this device when you sign out/,
         /no analytics/i,
         /Delete account/,

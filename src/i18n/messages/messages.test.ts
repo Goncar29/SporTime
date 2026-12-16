@@ -518,3 +518,30 @@ it("titles the sessions of the day chosen in the calendar (calendar T3, S3)", ()
   expect(MESSAGES.en.sessionsOn("December 9")).toBe("Sessions on December 9");
   expect(MESSAGES.es.sessionsOn("9 de diciembre")).toBe("Sesiones del 9 de diciembre");
 });
+
+it("says body measurements are kept in the account, copied here and erased with it (body log T3, S8)", () => {
+  const section = (language: "en" | "es", index: number) =>
+    MESSAGES[language].privacySections.at(index)!.body;
+  expect(section("en", 0)).toContain(
+    "We also keep your saved workouts, routines, finished sessions and the body weight and measurements you log, so you can use them on any device.",
+  );
+  expect(section("es", 0)).toContain(
+    "También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas y el peso y las medidas corporales que anotas, para que puedas usarlos en cualquier dispositivo.",
+  );
+  expect(section("en", 2)).toContain("finished sessions, body measurements, contacts");
+  expect(section("es", 2)).toContain("sesiones terminadas, medidas corporales, contactos");
+  expect(section("en", 2)).toContain(
+    "Your language choice, your sound settings and your kg/cm or lb/in choice stay here.",
+  );
+  expect(section("es", 2)).toContain(
+    "Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí.",
+  );
+  expect(section("en", -1)).toContain("your finished sessions, your body weight and measurements,");
+  expect(section("es", -1)).toContain("tus sesiones terminadas, tu peso y tus medidas corporales,");
+  expect(MESSAGES.en.deleteAccountWarning).toContain(
+    "the people you blocked and your body weight and measurements.",
+  );
+  expect(MESSAGES.es.deleteAccountWarning).toContain(
+    "las personas que bloqueaste y tu peso y tus medidas corporales.",
+  );
+});

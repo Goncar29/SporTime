@@ -35,6 +35,12 @@ export async function openPlates(page: Page, language: "en" | "es") {
     .click();
 }
 
+/** Opens Profile's "My body" page (body weight and measurements), in either language. */
+export async function openBody(page: Page, language: "en" | "es") {
+  await openTab(page, language === "en" ? "Profile" : "Perfil");
+  await page.getByRole("button", { name: language === "en" ? /^My body/ : /^Mi cuerpo/ }).click();
+}
+
 /** Opens a section from the bottom tab bar, named in either language. */
 export const openTab = (page: Page, name: TabName) =>
   page

@@ -214,7 +214,7 @@ export const en: Messages = {
   privacySections: [
     {
       heading: "What we keep",
-      body: "From your Google account we use your name, email and profile photo, to show who is signed in. We also keep your saved workouts, routines and finished sessions, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
+      body: "From your Google account we use your name, email and profile photo, to show who is signed in. We also keep your saved workouts, routines, finished sessions and the body weight and measurements you log, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
     },
     {
       heading: "Where it is kept",
@@ -222,7 +222,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice and your sound settings stay here.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here.",
     },
     {
       heading: "What we don't do",
@@ -230,7 +230,7 @@ export const en: Messages = {
     },
     {
       heading: "Removing your data",
-      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
+      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
     },
   ],
   privacyContactHeading: "Contact",
@@ -245,6 +245,17 @@ export const en: Messages = {
   exportedSessions: (sessions) =>
     `Exported ${sessions} ${sessions === 1 ? "session" : "sessions"}.`,
   exportNothing: "There are no sessions to export.",
+  exportBodyHint:
+    "The JSON also includes your body weight and measurements, which you can download as their own CSV.",
+  downloadBodyCsv: "Download measurements (CSV)",
+  exportingBody: "Reading your measurements…",
+  exportedBodyEntries: (entries) =>
+    `Exported ${entries} ${entries === 1 ? "measurement entry" : "measurement entries"}.`,
+  exportedAll: (sessions, entries) =>
+    `Exported ${sessions} ${sessions === 1 ? "session" : "sessions"} and ${entries} ${entries === 1 ? "measurement entry" : "measurement entries"}.`,
+  exportBodyNothing: "There are no measurements to export.",
+  exportAllNothing: "There are no sessions or measurements to export.",
+  exportBodyFailed: "We couldn't read your measurements to export them. Try again.",
   plateCalculator: "Plate calculator",
   plateTarget: "Total weight",
   plateBar: "Bar",
@@ -295,7 +306,7 @@ export const en: Messages = {
   addFromQrConfirm: "Add contact",
   deleteAccount: "Delete account",
   deleteAccountWarning:
-    "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, and the people you blocked. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",
+    "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, the people you blocked and your body weight and measurements. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",
   deleteAccountConfirmNote:
     "Google may ask you to confirm it's you; the deletion then finishes by itself.",
   confirmDeleteAccount: "Delete my account",
@@ -477,5 +488,49 @@ export const en: Messages = {
   finishUnloggedSet: (set) => `You typed a set you haven't logged: ${set}.`,
   logAndFinish: "Log it and finish",
   finishWithoutIt: "Finish without it",
+  myBody: "My body",
+  bodyUnits: "Units",
+  bodyUnitOptions: { metric: "kg/cm", imperial: "lb/in" },
+  bodyMeasures: {
+    weight: "Weight",
+    waist: "Waist",
+    chest: "Chest",
+    hips: "Hips",
+    arm: "Arm",
+    thigh: "Thigh",
+  },
+  bodyField: (measure, unit) => `${measure} (${unit})`,
+  bodyDate: "Date",
+  bodyNewEntry: "New entry",
+  bodyEditing: (day) => `Editing the entry for ${day}`,
+  bodySave: "Save",
+  bodyInvalidValue: "Enter a number with up to one decimal, like 80.5.",
+  bodyOutOfRange: (min, max) => `Enter a value from ${min} to ${max}.`,
+  bodyDateInvalid: "Choose a valid date.",
+  bodyDateFuture: "Choose today or an earlier date.",
+  bodyNoValue: "Enter at least one value.",
+  bodySaved: (day) => `Saved the entry for ${day}.`,
+  bodyReplaced: (day) => `Replaced the entry for ${day}.`,
+  bodySaveFailed: "We couldn't save the entry.",
+  bodyRefused: (day) => `We couldn't save the entry for ${day}; enter it again.`,
+  bodyRefusedDismiss: "Dismiss",
+  dismissBodyRefused: (day) => `Dismiss the notice for ${day}`,
+  bodyRemoveFailed: "We couldn't delete the entry.",
+  bodyLoadFailed: "We couldn't load your entries.",
+  bodyEntries: "Entries",
+  bodyEmpty: "No entries yet. Log your weight or measurements to see how they change.",
+  editBodyEntry: (day) => `Edit the entry for ${day}`,
+  deleteBodyEntry: (day) => `Delete the entry for ${day}`,
+  confirmDeleteBodyEntry: (day) => `Delete the entry for ${day}?`,
+  bodyChart: "Over time",
+  bodyMeasure: "Measure",
+  bodyPeriod: "Period",
+  bodyRanges: { "30d": "30 d", "90d": "90 d", all: "All" },
+  bodyChartSummary: (measure, from, to, entries) =>
+    `${measure}: from ${from} to ${to} in ${entries} ${entries === 1 ? "entry" : "entries"}`,
+  bodyChartOne: (value, day) =>
+    `Only one entry: ${value} on ${day}. Log another to see how it changes.`,
+  bodyChartLast: (value) => `Last: ${value}`,
+  bodyChartNone: "No entries of this measure in this period.",
   resumeTrainingOffer: (name) => `Resume your training of ${name}?`,
 };

@@ -1,3 +1,6 @@
+import type { BodyMeasure } from "../../body/domain/bodyEntry";
+import type { ChartRange } from "../../body/domain/chart";
+import type { UnitSystem } from "../../body/domain/units";
 import type { ContactRefusal } from "../../contacts/domain/contact";
 import type { DeliveryOutcome } from "../../sharing/application/ports";
 import type { ShareProblem } from "../../sharing/domain/sharedCopy";
@@ -172,6 +175,19 @@ export interface Messages {
   exporting: string;
   exportedSessions(sessions: number): string;
   exportNothing: string;
+  /** The body log in the export (body log T4, S9, D7), shown only with a body log. */
+  exportBodyHint: string;
+  downloadBodyCsv: string;
+  /** While every body entry is read from the server. */
+  exportingBody: string;
+  exportedBodyEntries(entries: number): string;
+  /** The JSON with a body log: its sessions and body entries. */
+  exportedAll(sessions: number, entries: number): string;
+  exportBodyNothing: string;
+  /** The JSON with a body log, when neither has anything. */
+  exportAllNothing: string;
+  /** When reading the body log fails for a reason nothing more specific explains. */
+  exportBodyFailed: string;
   /** The plate calculator (plate calculator T2, S1-S4, S8, D4, D5): the Profile item and its page. */
   plateCalculator: string;
   /** The target weight field; the unit is chosen next to it. */
@@ -470,4 +486,53 @@ export interface Messages {
   finishWithoutIt: string;
   /** Offered when the app starts with a training kept on the device (T11, S13); `name` isolated. */
   resumeTrainingOffer(name: string): string;
+  /** The body log (body log T3, S1-S7, D1-D6): the Profile item and its page. */
+  myBody: string;
+  /** The kg/cm | lb/in switch (D3): its group's name and each choice. */
+  bodyUnits: string;
+  bodyUnitOptions: Record<UnitSystem, string>;
+  bodyMeasures: Record<BodyMeasure, string>;
+  /** A measure's field, like "Weight (kg)". */
+  bodyField(measure: string, unit: string): string;
+  bodyDate: string;
+  bodyNewEntry: string;
+  /** Over the form while a listed entry is being edited; `day` like "Dec 10, 2026". */
+  bodyEditing(day: string): string;
+  bodySave: string;
+  bodyInvalidValue: string;
+  /** `min` and `max` already written with their unit, like "20 kg". */
+  bodyOutOfRange(min: string, max: string): string;
+  bodyDateInvalid: string;
+  bodyDateFuture: string;
+  bodyNoValue: string;
+  bodySaved(day: string): string;
+  /** Said instead when the day already had an entry, which the save replaced (S3). */
+  bodyReplaced(day: string): string;
+  bodySaveFailed: string;
+  /** A day saved on an earlier visit that the server refused (T5c); `day` like "Dec 9, 2026". */
+  bodyRefused(day: string): string;
+  bodyRefusedDismiss: string;
+  /** The dismiss button's accessible name, naming the day. */
+  dismissBodyRefused(day: string): string;
+  bodyRemoveFailed: string;
+  bodyLoadFailed: string;
+  /** The list of entries. */
+  bodyEntries: string;
+  bodyEmpty: string;
+  editBodyEntry(day: string): string;
+  deleteBodyEntry(day: string): string;
+  confirmDeleteBodyEntry(day: string): string;
+  /** The chart (S6): its title, the measure chosen, the range group and each range. */
+  bodyChart: string;
+  bodyMeasure: string;
+  bodyPeriod: string;
+  bodyRanges: Record<ChartRange, string>;
+  /** The chart's text alternative; `from` and `to` written with their unit. */
+  bodyChartSummary(measure: string, from: string, to: string, entries: number): string;
+  /** Said instead of charting a lone value; `day` like "Dec 10". */
+  bodyChartOne(value: string, day: string): string;
+  /** Under the chart: the last value charted, with its unit, of any measure. */
+  bodyChartLast(value: string): string;
+  /** The measure has entries, none in the range chosen. */
+  bodyChartNone: string;
 }
