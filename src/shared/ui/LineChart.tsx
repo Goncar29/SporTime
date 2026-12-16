@@ -19,7 +19,7 @@ interface LineChartProps {
    * How points are spread across: evenly by order ("index", History's progress) or by their
    * real time ("time", the body log, S6).
    */
-  x: "index" | "time";
+  spacing: "index" | "time";
 }
 
 const WIDTH = 320;
@@ -36,7 +36,7 @@ const BASELINE = HEIGHT - BOTTOM + 10;
  * A hand-drawn line chart (D5): the axes, the first and last day, the highest and lowest value,
  * the line and a dot per point. Shared by History's progress and the body log.
  */
-export function LineChart({ points, label, format, day, x: spread }: LineChartProps) {
+export function LineChart({ points, label, format, day, spacing }: LineChartProps) {
   const values = points.map((point) => point.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -45,7 +45,7 @@ export function LineChart({ points, label, format, day, x: spread }: LineChartPr
 
   const x = (index: number) => {
     const plot = WIDTH - LEFT - RIGHT;
-    if (spread === "index") return LEFT + (index * plot) / (points.length - 1);
+    if (spacing === "index") return LEFT + (index * plot) / (points.length - 1);
     if (lastTime === firstTime) return LEFT + plot / 2;
     return LEFT + ((points[index]!.time - firstTime) * plot) / (lastTime - firstTime);
   };

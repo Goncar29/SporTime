@@ -526,6 +526,8 @@ export interface Messages {
   bodyChartSummary(measure: string, from: string, to: string, entries: number): string;
   /** Said instead of charting a lone value; `day` like "Dec 10". */
   bodyChartOne(value: string, day: string): string;
+  /** Under the chart: the last value charted, with its unit, of any measure. */
+  bodyChartLast(value: string): string;
   /** The measure has entries, none in the range chosen. */
   bodyChartNone: string;
 }

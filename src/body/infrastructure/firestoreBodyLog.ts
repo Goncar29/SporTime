@@ -92,7 +92,10 @@ export function createFirestoreBodyLog(
 ): BodyLog & HeldWrites {
   const days = collection(db, "users", userId, "bodyLog");
   const heldDraft = (id: string) => store.load().find((item) => item.id === id)?.draft;
-  /** The version of each day this page handed to Firestore and has not yet seen stored. */
+  /**
+   * The version of each day this page handed to Firestore and has not yet seen stored; forgotten
+   * when the server refuses it, since the cache then rolls back to an older copy.
+   */
   const written = new Map<string, BodyEntry>();
   /** The server's answer to the save of each day still on its way, so a later save can wait for it. */
   const answers = new Map<string, Promise<void>>();
@@ -117,16 +120,24 @@ export function createFirestoreBodyLog(
       },
       async put(id, entry) {
         written.set(id, entry);
-        // No merge: the day is replaced whole.
-        await setDoc(doc(days, id), {
-          ...parseStoredBodyEntry(entry),
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          // No merge: the day is replaced whole.
+          await setDoc(doc(days, id), {
+            ...parseStoredBodyEntry(entry),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          // Refused (T4b): this version is not stored, so a held day must be sent again.
+          if (written.get(id) === entry) written.delete(id);
+          throw error;
+        }
       },
       // Unlike other collections, a day the cache holds may be an older version, or one another
       // device has changed since: what the cache holds never stands for a held day. A held day
-      // counts as stored only once this page has written that very version and the cache, which
-      // answers in order, has it. Sending a day again is harmless: it replaces the whole day.
+      // counts as stored only once this page has written that very version, the server has not
+      // refused it, and the cache, which answers in order, holds those values: a refused write
+      // rolls the cache back to an older copy (T4b). Sending a day again is harmless: it replaces
+      // the whole day.
       async has(id) {
         const sent = written.get(id);
         const held = heldDraft(id);
@@ -141,6 +152,11 @@ export function createFirestoreBodyLog(
           throw error;
         }
         if (!cached.exists()) return false;
+        // Read again after the wait: a refusal may have come meanwhile.
+        if (written.get(id) !== sent) return false;
+        if (!sameEntry(parseStoredBodyEntry(cached.data()), parseStoredBodyEntry(held))) {
+          return false;
+        }
         written.delete(id);
         return true;
       },

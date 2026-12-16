@@ -546,6 +546,7 @@ export const es: Messages = {
     `${measure}: de ${from} a ${to} en ${entries} ${entries === 1 ? "registro" : "registros"}`,
   bodyChartOne: (value, day) =>
     `Un solo registro: ${value} el ${day}. Anota otro para ver su evolución.`,
+  bodyChartLast: (value) => `Último: ${value}`,
   bodyChartNone: "No hay registros de esta medida en este periodo.",
   resumeTrainingOffer: (name) => `¿Retomar tu entrenamiento de ${name}?`,
 };

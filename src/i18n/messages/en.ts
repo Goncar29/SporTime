@@ -527,6 +527,7 @@ export const en: Messages = {
     `${measure}: from ${from} to ${to} in ${entries} ${entries === 1 ? "entry" : "entries"}`,
   bodyChartOne: (value, day) =>
     `Only one entry: ${value} on ${day}. Log another to see how it changes.`,
+  bodyChartLast: (value) => `Last: ${value}`,
   bodyChartNone: "No entries of this measure in this period.",
   resumeTrainingOffer: (name) => `Resume your training of ${name}?`,
 };

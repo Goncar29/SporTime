@@ -340,6 +340,96 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
       expect(store.items()).toEqual([]);
     });
 
+    // T4b, R3-written-before-ack: the refusal arrives after the version was handed over.
+    it("keeps a held day whose sent version the server refused, and sends it again on the next flush", async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const older = { date: DAY, weightG: 90_000, updatedAt: SERVER_TIME };
+      firestore.cache.set(PATH, older);
+      const refusal = new Error("permission-denied");
+      // Latency compensation: the cache takes the write, then rolls back to the older copy
+      // when the server refuses it.
+      firestore.setDoc.mockImplementation((ref, data) => {
+        firestore.cache.set(ref.path, data);
+        firestore.cache.set(ref.path, older);
+        return Promise.reject(refusal);
+      });
+      const { log, store, ready } = setup({ ready: false });
+      store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+      ready();
+      await expect(log.flushNow()).resolves.toBe(1);
+      await settle();
+      const refused = firestore.setDoc.mock.calls.length;
+      expect(refused).toBeGreaterThan(0);
+      expect(errors).toHaveBeenCalledWith("A pending write was refused", refusal);
+      expect(store.items()).toEqual([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+
+      // The next flush sends the held day again, and this time the server takes it.
+      cachingWrites();
+      await expect(log.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc).toHaveBeenCalledTimes(refused + 1);
+      expect(firestore.setDoc.mock.calls.map(([, data]) => data)).toEqual(
+        Array.from({ length: refused + 1 }, () => ({
+          date: DAY,
+          weightG: 80_000,
+          updatedAt: SERVER_TIME,
+        })),
+      );
+      expect(firestore.cache.get(PATH)).toEqual({
+        date: DAY,
+        weightG: 80_000,
+        updatedAt: SERVER_TIME,
+      });
+      expect(store.items()).toEqual([]);
+      errors.mockRestore();
+    });
+
+    it("keeps a held day refused after the cache had it, and sends it again on the next flush", async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const older = { date: DAY, weightG: 90_000, updatedAt: SERVER_TIME };
+      firestore.cache.set(PATH, older);
+      const refusal = new Error("permission-denied");
+      // The cache takes the write but the cache read fails, so the day stays held; then the
+      // server refuses it and the cache rolls back to the older copy.
+      firestore.cacheFailure = new FirebaseError("unavailable", "not in the cache");
+      const refusals: (() => void)[] = [];
+      firestore.setDoc.mockImplementation((ref, data) => {
+        firestore.cache.set(ref.path, data);
+        return new Promise<void>((_resolve, reject) => {
+          refusals.push(() => {
+            firestore.cache.set(ref.path, older);
+            reject(refusal);
+          });
+        });
+      });
+      const { log, store, ready } = setup({ ready: false });
+      store.save([{ id: DAY, draft: { date: DAY, weightG: 80_000 } }]);
+      ready();
+      await expect(log.flushNow()).resolves.toBe(1);
+      const refused = firestore.setDoc.mock.calls.length;
+      expect(refused).toBeGreaterThan(0);
+      refusals.forEach((refuse) => {
+        refuse();
+      });
+      await settle();
+      firestore.cacheFailure = null;
+      cachingWrites();
+
+      await expect(log.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc).toHaveBeenCalledTimes(refused + 1);
+      expect(firestore.setDoc.mock.calls.at(-1)?.[1]).toEqual({
+        date: DAY,
+        weightG: 80_000,
+        updatedAt: SERVER_TIME,
+      });
+      expect(firestore.cache.get(PATH)).toEqual({
+        date: DAY,
+        weightG: 80_000,
+        updatedAt: SERVER_TIME,
+      });
+      expect(store.items()).toEqual([]);
+      errors.mockRestore();
+    });
+
     it("passes the server's refusal on", async () => {
       const refusal = new Error("permission-denied");
       cachingWrites(() => Promise.reject(refusal));

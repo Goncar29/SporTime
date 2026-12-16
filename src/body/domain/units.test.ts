@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vite-plus/test";
 import {
+  CANONICAL_PER_METRIC_UNIT,
   displayValue,
+  metricValue,
   formatInput,
   parseBodyUnits,
   parseMeasureInput,
@@ -167,5 +169,23 @@ describe("round trip sweep (adversarial)", () => {
     // 100 mm is 3.937 in, shown as 3,9 in, which is 99 mm: the only stored value outside the
     // range once shown, because the range is checked in canonical units (D1).
     expect(unsaveable).toEqual(["arm 100 imperial"]);
+  });
+});
+
+// T4b, R2-export-scale-duplicated: the export takes kg and cm from here.
+describe("metricValue", () => {
+  it("gives a canonical value in kg or cm, exactly", () => {
+    expect(CANONICAL_PER_METRIC_UNIT).toEqual({ kg: 1_000, cm: 10 });
+    expect(metricValue("weight", 80_467)).toBe(80.467);
+    expect(metricValue("weight", 20_000)).toBe(20);
+    expect(metricValue("waist", 813)).toBe(81.3);
+    expect(metricValue("thigh", 3_000)).toBe(300);
+  });
+
+  it("reads back what was typed in kg or cm for every measure", () => {
+    for (const measure of BODY_MEASURES) {
+      const parsed = parseMeasureInput(measure, "80,5", "metric");
+      expect(parsed.ok && parsed.value !== null && metricValue(measure, parsed.value)).toBe(80.5);
+    }
   });
 });

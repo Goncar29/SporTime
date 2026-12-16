@@ -47,6 +47,24 @@ interface ExportScreenProps {
   onBack: () => void;
 }
 
+/** A read that failed, with what to log and the message to show when nothing specific explains it. */
+class ReadFailure {
+  constructor(
+    readonly operation: string,
+    readonly fallback: string,
+    readonly error: unknown,
+  ) {}
+}
+
+/** The read's answer, or its failure attributed to it, whatever runs before or after it. */
+async function attributed<T>(read: () => Promise<T>, operation: string, fallback: string) {
+  try {
+    return await read();
+  } catch (error) {
+    throw new ReadFailure(operation, fallback, error);
+  }
+}
+
 /** A log's read on this visit, kept with the log it came from. */
 interface Read<Log, Entry> {
   log: Log;
@@ -88,22 +106,25 @@ export function ExportScreen({ log, body, bodyUnits, download, now, onBack }: Ex
     setState({ kind: "reading", format });
     const source = log;
     const bodySource = body;
-    let operation = "Exporting the history";
-    let fallback = t.exportFailed;
     try {
       let entries: HistoryEntry[] | null = null;
       if (format !== "bodyCsv") {
-        entries = read.current?.log === source ? read.current.entries : await source.listAll();
+        entries =
+          read.current?.log === source
+            ? read.current.entries
+            : await attributed(() => source.listAll(), "Exporting the history", t.exportFailed);
         read.current = { log: source, entries };
       }
       let bodyEntries: BodyEntry[] | null = null;
       if (format !== "csv" && bodySource) {
-        operation = "Exporting the body log";
-        fallback = t.exportBodyFailed;
         bodyEntries =
           bodyRead.current?.log === bodySource
             ? bodyRead.current.entries
-            : await bodySource.listAll();
+            : await attributed(
+                () => bodySource.listAll(),
+                "Exporting the body log",
+                t.exportBodyFailed,
+              );
         bodyRead.current = { log: bodySource, entries: bodyEntries };
       }
       if (!open.current) return;
@@ -139,11 +160,16 @@ export function ExportScreen({ log, body, bodyUnits, download, now, onBack }: Ex
         sessions: entries?.length ?? null,
         entries: bodyEntries?.length ?? null,
       });
-    } catch (error) {
+    } catch (caught) {
+      // A read answers for its own failure; anything else is the export's.
+      const failure =
+        caught instanceof ReadFailure
+          ? caught
+          : new ReadFailure("Exporting", t.exportFailed, caught);
       // Logged even after leaving the page: slow, abandoned reads are the ones worth knowing.
-      const kind = reportStoreFailure(operation, error);
+      const kind = reportStoreFailure(failure.operation, failure.error);
       if (!open.current) return;
-      setState({ kind: "failed", message: storeFailureMessage(t, kind, fallback) });
+      setState({ kind: "failed", message: storeFailureMessage(t, kind, failure.fallback) });
     }
   };
 

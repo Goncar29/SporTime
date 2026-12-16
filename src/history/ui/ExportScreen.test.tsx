@@ -548,6 +548,44 @@ describe("ExportScreen with a body log (body log T4, S9, D7)", () => {
     expect(failed.download).not.toHaveBeenCalled();
   });
 
+  // T4b, R2-export-error-attribution-by-mutation: each read answers for its own failure.
+  it("reports a failed sessions read as the history's and a failed body read as the body log's", async () => {
+    const failed = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const sessions = renderWithBody("en", { history: () => Promise.reject(new Error("boom")) });
+    fireEvent.click(button("Download JSON"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't read your history to export it. Try again.",
+    );
+    expect(failed).toHaveBeenCalledExactlyOnceWith("Exporting the history failed:", "no code");
+    expect(sessions.readBody).not.toHaveBeenCalled();
+    expect(sessions.download).not.toHaveBeenCalled();
+    cleanup();
+    failed.mockClear();
+
+    const body = renderWithBody("en", {
+      body: () => Promise.reject(Object.assign(new Error("boom"), { code: "internal" })),
+    });
+    fireEvent.click(button("Download JSON"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't read your measurements to export them. Try again.",
+    );
+    expect(failed).toHaveBeenCalledExactlyOnceWith("Exporting the body log failed:", "internal");
+    expect(body.readAll).toHaveBeenCalledTimes(1);
+    expect(body.download).not.toHaveBeenCalled();
+    failed.mockClear();
+
+    // The sessions read on this visit is kept, so the measurements CSV fails as the body log too.
+    fireEvent.click(button("Download measurements (CSV)"));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't read your measurements to export them. Try again.",
+    );
+    expect(failed).toHaveBeenCalledExactlyOnceWith("Exporting the body log failed:", "internal");
+    expect(body.download).not.toHaveBeenCalled();
+  });
+
   it("puts the measurements in the JSON and counts both", async () => {
     const { download } = renderWithBody("es");
     fireEvent.click(button("Descargar JSON"));

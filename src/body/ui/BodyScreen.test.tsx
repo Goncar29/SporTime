@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { MESSAGES } from "../../i18n/messages";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import type { BodyLog, BodyUnitsStore } from "../application/ports";
 import type { BodyEntry } from "../domain/bodyEntry";
@@ -424,6 +425,20 @@ describe("BodyScreen (body log T3)", () => {
       ).toBeInTheDocument();
     });
 
+    // T4b, R2-lastWeight-reused-for-lengths: the chart's last value has its own message.
+    it("says the last value of a length with the body chart's own message", () => {
+      seed([
+        { date: "2026-12-10", waistMm: 860 },
+        { date: "2026-12-14", waistMm: 850 },
+      ]);
+      renderIn("en");
+      expect(MESSAGES.en.bodyChartLast("85 cm")).toBe("Last: 85 cm");
+      expect(MESSAGES.es.bodyChartLast("85 cm")).toBe("Último: 85 cm");
+      expect(screen.getByText(MESSAGES.en.bodyChartLast("85 cm"))).toBeInTheDocument();
+      // History's own message is left as it was.
+      expect(MESSAGES.en.lastWeight("65 kg")).toBe("Last: 65 kg");
+    });
+
     it("offers no chart without entries", () => {
       renderIn("en");
       expect(screen.queryByRole("combobox", { name: "Measure" })).not.toBeInTheDocument();
@@ -444,6 +459,83 @@ describe("BodyScreen (body log T3)", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "The server refused the change. Update the app; if it keeps happening, write to us.",
       );
+    });
+
+    // T4b, R3-save-status-after-failure.
+    it("withdraws the saved status and gives back the typed values when the save fails", async () => {
+      const log = createFakeBodyLog("test");
+      let refuse: (error: unknown) => void = () => undefined;
+      const save = vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            refuse = reject;
+          }),
+      );
+      renderIn("es", { log: { ...log, save } });
+      fireEvent.change(date(), { target: { value: "2026-12-01" } });
+      type("Peso (kg)", "80,5");
+      type("Cintura (cm)", "85");
+      click("Guardar");
+      expect(save).toHaveBeenCalledExactlyOnceWith({
+        date: "2026-12-01",
+        weightG: 80_500,
+        waistMm: 850,
+      });
+      // Saved on this device, so it says so while the server has not answered (S8).
+      expect(screen.getByRole("status")).toHaveTextContent("Se guardó el registro del 1 dic 2026.");
+      expect(field("Peso (kg)")).toHaveValue("");
+
+      await act(async () => {
+        refuse(refusal("permission-denied"));
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "El servidor rechazó el cambio. Actualiza la app; si sigue pasando, escríbenos.",
+      );
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Se guardó/)).not.toBeInTheDocument();
+      expect(date()).toHaveValue("2026-12-01");
+      expect(field("Peso (kg)")).toHaveValue("80,5");
+      expect(field("Cintura (cm)")).toHaveValue("85");
+    });
+
+    it("keeps what was typed after the save when an earlier save fails", async () => {
+      const log = createFakeBodyLog("test");
+      let refuse: (error: unknown) => void = () => undefined;
+      const save = vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            refuse = reject;
+          }),
+      );
+      renderIn("en", { log: { ...log, save } });
+      type("Weight (kg)", "80");
+      click("Save");
+      type("Waist (cm)", "90");
+      await act(async () => {
+        refuse(new Error("boom"));
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("We couldn't save the entry.");
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(field("Weight (kg)")).toHaveValue("");
+      expect(field("Waist (cm)")).toHaveValue("90");
+    });
+
+    it("keeps the saved status and the reset form once the save succeeds", async () => {
+      seed([{ date: "2026-12-15", weightG: 81_000 }]);
+      const log = createFakeBodyLog("test");
+      const save = vi.spyOn(log, "save");
+      renderIn("en", { log });
+      type("Weight (kg)", "80");
+      click("Save");
+      await act(async () => {
+        await save.mock.results[0]?.value;
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("Replaced the entry for Dec 15, 2026.");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(field("Weight (kg)")).toHaveValue("");
+      expect(stored()).toEqual([{ date: "2026-12-15", weightG: 80_000 }]);
     });
 
     it("says a delete failed", async () => {

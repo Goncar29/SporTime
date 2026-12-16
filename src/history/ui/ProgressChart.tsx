@@ -69,7 +69,7 @@ export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
           label={t.progressSummary(isolate(name), weight(first), weight(last), points.length)}
           format={weight}
           day={day}
-          x="index"
+          spacing="index"
         />
       )}
       {charted && <p className={styles.last}>{t.lastWeight(weight(last))}</p>}

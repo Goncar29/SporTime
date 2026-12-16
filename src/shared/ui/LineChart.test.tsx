@@ -51,8 +51,8 @@ describe("LineChart (body log T3, S6, D5)", () => {
       Number(dot.getAttribute("cx")),
     );
 
-  it("spaces points by their real date when x is by time", () => {
-    render(<LineChart {...props} x="time" />);
+  it("spaces points by their real date when spaced by time", () => {
+    render(<LineChart {...props} spacing="time" />);
     // 244 units wide from x 64: day 2 is a tenth of the way from day 1 to day 11.
     expect(dots()).toEqual([64, 88.4, 308]);
     expect(screen.getByRole("img")).toHaveAccessibleName(
@@ -64,8 +64,8 @@ describe("LineChart (body log T3, S6, D5)", () => {
     expect(screen.getByText("77.5 kg")).toBeInTheDocument();
   });
 
-  it("spaces points evenly when x is by index", () => {
-    render(<LineChart {...props} x="index" />);
+  it("spaces points evenly when spaced by index", () => {
+    render(<LineChart {...props} spacing="index" />);
     expect(dots()).toEqual([64, 186, 308]);
   });
 
@@ -77,7 +77,7 @@ describe("LineChart (body log T3, S6, D5)", () => {
           { value: 80, time: on(1) },
           { value: 80, time: on(5) },
         ]}
-        x="time"
+        spacing="time"
       />,
     );
     expect(screen.getAllByText("80 kg")).toHaveLength(1);

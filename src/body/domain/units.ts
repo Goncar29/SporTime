@@ -17,15 +17,23 @@ export function unitOf(measure: BodyMeasure, units: UnitSystem): DisplayUnit {
   return units === "metric" ? "cm" : "in";
 }
 
+/** Canonical units in one kg (grams) and in one cm (millimetres) (D1). */
+export const CANONICAL_PER_METRIC_UNIT = { kg: 1_000, cm: 10 } as const;
+
+/** A canonical value in kg or cm, exactly, as the export writes it next to the stored one (D7). */
+export function metricValue(measure: BodyMeasure, canonical: number): number {
+  return canonical / CANONICAL_PER_METRIC_UNIT[measure === "weight" ? "kg" : "cm"];
+}
+
 /**
  * Canonical units (grams, millimetres) in 0.1 of each shown unit, as an exact fraction
  * `numerator / denominator`, so a conversion multiplies integers and divides once.
  */
 const PER_TENTH: Record<DisplayUnit, { numerator: number; denominator: number }> = {
-  kg: { numerator: 100, denominator: 1 },
+  kg: { numerator: CANONICAL_PER_METRIC_UNIT.kg / 10, denominator: 1 },
   // 1 lb = 453.59237 g, exactly.
   lb: { numerator: 45_359_237, denominator: 1_000_000 },
-  cm: { numerator: 1, denominator: 1 },
+  cm: { numerator: CANONICAL_PER_METRIC_UNIT.cm / 10, denominator: 1 },
   // 1 in = 25.4 mm, exactly.
   in: { numerator: 254, denominator: 100 },
 };

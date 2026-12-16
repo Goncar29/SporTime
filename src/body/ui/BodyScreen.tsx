@@ -70,7 +70,9 @@ interface BodyScreenProps {
 /**
  * Body weight and measurements over time (body log T3, S1-S7, D1-D6), opened from Profile: the
  * chart of one measure, the form for a day, and the entries, which can be edited and deleted.
- * Saves are not awaited, so it works offline through the log's own queue.
+ * Saves are not awaited, so it works offline through the log's own queue: the day is saved on
+ * the device at once, which the status says; if the save then fails, the status is withdrawn and
+ * the typed values come back (T4b).
  */
 export function BodyScreen({ log, unitsStore, now, onBack }: BodyScreenProps) {
   const { t, language } = useI18n();
@@ -86,6 +88,8 @@ export function BodyScreen({ log, unitsStore, now, onBack }: BodyScreenProps) {
   const [chosen, setChosen] = useState<BodyMeasure | null>(null);
   const [range, setRange] = useState<ChartRange>("all");
   const dateRef = useRef<HTMLInputElement>(null);
+  /** The latest save's number, so only its own failure withdraws the status it set. */
+  const saves = useRef(0);
 
   const time = now();
   const today = bodyDayId(new Date(time));
@@ -179,12 +183,20 @@ export function BodyScreen({ log, unitsStore, now, onBack }: BodyScreenProps) {
     setErrors(null);
     setFailure(null);
     const day = formatDay(entry.date);
-    setStatus(replaced ? t.bodyReplaced(day) : t.bodySaved(day));
-    setForm(blankForm(at));
+    const said = replaced ? t.bodyReplaced(day) : t.bodySaved(day);
+    const typed = form;
+    const blank = blankForm(at);
+    const save = ++saves.current;
+    setStatus(said);
+    setForm(blank);
     // Not awaited: the server never answers offline, and the write is already queued.
     log.save(entry).catch((error: unknown) => {
       const kind = reportStoreFailure("Saving a body entry", error);
       setFailure(storeFailureMessage(t, kind, t.bodySaveFailed));
+      // Not saved after all: withdraw what this save said, and give back what was typed unless
+      // the form has been used since.
+      if (saves.current === save) setStatus((current) => (current === said ? null : current));
+      setForm((current) => (current === blank ? typed : current));
     });
   };
 
@@ -311,9 +323,9 @@ export function BodyScreen({ log, unitsStore, now, onBack }: BodyScreenProps) {
                 )}
                 format={(value) => shown(measure, value)}
                 day={(at) => shortDay.format(at)}
-                x="time"
+                spacing="time"
               />
-              <p className={styles.last}>{t.lastWeight(shown(measure, last.value))}</p>
+              <p className={styles.last}>{t.bodyChartLast(shown(measure, last.value))}</p>
             </>
           )}
           {first !== undefined && points.length === 1 && (

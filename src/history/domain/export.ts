@@ -5,7 +5,13 @@ import {
   type BodyEntry,
   type BodyMeasure,
 } from "../../body/domain/bodyEntry";
-import { formatInput, unitOf, type DisplayUnit, type UnitSystem } from "../../body/domain/units";
+import {
+  formatInput,
+  metricValue,
+  unitOf,
+  type DisplayUnit,
+  type UnitSystem,
+} from "../../body/domain/units";
 import type { Language } from "../../i18n/domain/language";
 import type { WorkoutMode } from "../../workouts/domain/workout";
 import { isRoutineSession, type HistoryEntry } from "./historyEntry";
@@ -151,7 +157,7 @@ function bodyJsonEntry(entry: BodyEntry): Record<string, string | number> {
     const value = entry[MEASURE_FIELDS[measure]];
     if (value === undefined) continue;
     result[MEASURE_FIELDS[measure]] = value;
-    result[METRIC_FIELDS[measure]] = value / (measure === "weight" ? 1000 : 10);
+    result[METRIC_FIELDS[measure]] = metricValue(measure, value);
   }
   return result;
 }
