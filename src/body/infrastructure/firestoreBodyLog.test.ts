@@ -2,7 +2,8 @@ import { FirebaseError } from "firebase/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { OutboxStore, Pending } from "../../shared/application/outbox";
 import { INVALID_BODY_ENTRY, type BodyEntry } from "../domain/bodyEntry";
-import { createFirestoreBodyLog } from "./firestoreBodyLog";
+import { createLocalStorageBodyOutbox, refusedBodyDaysKey } from "./bodyOutboxStores";
+import { createFirestoreBodyLog, type RefusedDaysStore } from "./firestoreBodyLog";
 
 const SERVER_TIME = { serverTimestamp: true };
 
@@ -83,7 +84,11 @@ function memoryStore(): OutboxStore<BodyEntry> & { items: () => Pending<BodyEntr
   };
 }
 
-function setup({ guard, ready = true }: { guard?: Guard; ready?: boolean } = {}) {
+function setup({
+  guard,
+  ready = true,
+  refused,
+}: { guard?: Guard; ready?: boolean; refused?: RefusedDaysStore } = {}) {
   const store = memoryStore();
   let open: (value: boolean) => void = () => undefined;
   const whenReady = ready
@@ -95,6 +100,7 @@ function setup({ guard, ready = true }: { guard?: Guard; ready?: boolean } = {})
     store,
     whenReady: () => whenReady,
     guard,
+    refused,
   });
   return {
     log,
@@ -669,6 +675,84 @@ describe("createFirestoreBodyLog (T2, S8, D2)", () => {
           "Sending held body entries after the server answered failed",
           broken,
         );
+      });
+    });
+
+    // T5d (L19, R4-refused-notice-lost-on-reload): the refused days outlive the page.
+    describe("refused days kept on the device", () => {
+      let errors: ReturnType<typeof vi.spyOn>;
+      beforeEach(() => {
+        localStorage.clear();
+        errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      });
+      afterEach(() => {
+        errors.mockRestore();
+        localStorage.clear();
+      });
+
+      const onDevice = () => createLocalStorageBodyOutbox("u1").refused;
+      /** What a page loaded later reports at once. */
+      const reportedAfterReload = () => {
+        let seen: string[] | null = null;
+        const stop = setup({ refused: onDevice() }).log.subscribeRefused((dates) => {
+          seen = dates;
+        });
+        stop();
+        return seen;
+      };
+      const refuseEarlierLoad = async (dates: string[]) => {
+        cachingWrites(() => Promise.reject(new FirebaseError("permission-denied", "refused")));
+        const page = setup({ ready: false, refused: onDevice() });
+        page.store.save(dates.map((date) => ({ id: date, draft: { date, weightG: 80_000 } })));
+        page.ready();
+        await page.log.flushNow();
+        await settle();
+        cachingWrites();
+        return page.log;
+      };
+
+      it("still reports a refused day after a reload, before anything is sent again", async () => {
+        await refuseEarlierLoad(["2025-02-01", DAY]);
+        expect(reportedAfterReload()).toEqual([DAY, "2025-02-01"]);
+        expect(firestore.setDoc).toHaveBeenCalledTimes(2);
+      });
+
+      it("forgets on the device a day dismissed or saved again", async () => {
+        const log = await refuseEarlierLoad(["2025-02-01", DAY]);
+        log.dismissRefused("2025-02-01");
+        expect(reportedAfterReload()).toEqual([DAY]);
+        await log.save({ date: DAY, weightG: 82_000 });
+        expect(reportedAfterReload()).toEqual([]);
+        expect(localStorage.getItem(refusedBodyDaysKey("u1"))).toBeNull();
+      });
+
+      it("forgets a day saved again on a later page load", async () => {
+        await refuseEarlierLoad([DAY]);
+        await setup({ refused: onDevice() }).log.save({ date: DAY, weightG: 82_000 });
+        expect(reportedAfterReload()).toEqual([]);
+      });
+
+      it("ignores a corrupt record and keeps the next refusal", async () => {
+        localStorage.setItem(refusedBodyDaysKey("u1"), "{not json");
+        expect(reportedAfterReload()).toEqual([]);
+        await refuseEarlierLoad([DAY]);
+        expect(reportedAfterReload()).toEqual([DAY]);
+      });
+
+      it("still reports a refusal on this page when the device's storage is blocked", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+          throw new Error("blocked");
+        });
+        const log = await refuseEarlierLoad([DAY]);
+        const seen: string[][] = [];
+        log.subscribeRefused((dates) => {
+          seen.push(dates);
+        })();
+        expect(seen).toEqual([[DAY]]);
+        setItem.mockRestore();
+        warn.mockRestore();
+        expect(reportedAfterReload()).toEqual([]);
       });
     });
 

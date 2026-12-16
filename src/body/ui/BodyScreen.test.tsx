@@ -616,6 +616,49 @@ describe("BodyScreen (body log T3)", () => {
       expect(stored()).toEqual([{ date: "2026-12-09", weightG: 80_000 }]);
     });
 
+    // T5d (L19, R3-001): the failed save is told by its own alert; the day's notice, dismissed
+    // when it was saved again, does not come back, so the failure is not said twice.
+    it("gives back the typed values and date when saving a refused day again fails, without its notice", async () => {
+      const { log, dismissRefused } = refusingLog(["2026-12-10", "2026-12-09"]);
+      let refuse: (error: unknown) => void = () => undefined;
+      const save = vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            refuse = reject;
+          }),
+      );
+      renderIn("es", { log: { ...log, save } });
+      fireEvent.change(date(), { target: { value: "2026-12-09" } });
+      type("Peso (kg)", "80,5");
+      type("Cintura (cm)", "85");
+      click("Guardar");
+      expect(save).toHaveBeenCalledExactlyOnceWith({
+        date: "2026-12-09",
+        weightG: 80_500,
+        waistMm: 850,
+      });
+      expect(dismissRefused).toHaveBeenCalledExactlyOnceWith("2026-12-09");
+
+      await act(async () => {
+        refuse(new Error("boom"));
+        await Promise.resolve();
+      });
+      expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+        expect.stringContaining(
+          "No pudimos guardar el registro del 10 dic 2026; vuelve a cargarlo.",
+        ),
+        "No pudimos guardar el registro.",
+      ]);
+      expect(
+        screen.queryByText(/registro del 9 dic 2026; vuelve a cargarlo/),
+      ).not.toBeInTheDocument();
+      expect(dismissRefused).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(date()).toHaveValue("2026-12-09");
+      expect(field("Peso (kg)")).toHaveValue("80,5");
+      expect(field("Cintura (cm)")).toHaveValue("85");
+    });
+
     it("says the entries could not be loaded", () => {
       const log = createFakeBodyLog("test");
       renderIn("en", {

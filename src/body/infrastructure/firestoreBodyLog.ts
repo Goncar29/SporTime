@@ -39,7 +39,20 @@ interface Durability {
    * refuses it. Without one, changes run at once.
    */
   guard?: <T>(write: () => Promise<T>) => Promise<T>;
+  /**
+   * Where the refused days are kept on this device, so a reload still reports them (T5d).
+   * Without one, they live as long as the page.
+   */
+  refused?: RefusedDaysStore;
 }
+
+/** The days held from an earlier page load that the server refused, kept across page loads. */
+export interface RefusedDaysStore {
+  load(): string[];
+  save(dates: string[]): void;
+}
+
+const inMemoryOnly: RefusedDaysStore = { load: () => [], save: () => undefined };
 
 /** Days read per request when listing them all; the reads billed are one per day anyway. */
 const LIST_PAGE = 500;
@@ -88,7 +101,7 @@ function answerLater(answer: Promise<void>): { answer: Promise<void> } {
 export function createFirestoreBodyLog(
   db: Firestore,
   userId: string,
-  { store, whenReady, guard = runAtOnce }: Durability,
+  { store, whenReady, guard = runAtOnce, refused: refusedStore = inMemoryOnly }: Durability,
 ): BodyLog & HeldWrites {
   const days = collection(db, "users", userId, "bodyLog");
   const heldDraft = (id: string) => store.load().find((item) => item.id === id)?.draft;
@@ -117,13 +130,15 @@ export function createFirestoreBodyLog(
   const answers = new Map<string, Promise<void>>();
   /**
    * Days held from an earlier page load that the server refused (T5c): no save is waiting to hear
-   * of them, so they are kept here until the user is told and dismisses them or saves the day.
+   * of them, so they are kept here, and on the device (T5d), until the user is told and dismisses
+   * them or saves the day.
    */
-  const refused = new Set<string>();
+  const refused = new Set<string>(refusedStore.load());
   const refusedListeners = new Set<(dates: string[]) => void>();
   const refusedDays = () => [...refused].sort().reverse();
   const tellRefused = () => {
     const dates = refusedDays();
+    refusedStore.save(dates);
     refusedListeners.forEach((listener) => {
       listener(dates);
     });

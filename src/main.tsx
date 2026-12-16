@@ -204,6 +204,7 @@ async function createStoresFactory(
     { createFirestoreWorkoutLibrary },
     { createFirestoreHistoryLog },
     { createLocalStorageHistoryOutboxes },
+    { createLocalStorageBodyOutbox },
     { createFirestoreBodyLog },
     { createFirestoreRoutineLibrary },
     { createFirestoreDirectoryListing },
@@ -228,6 +229,7 @@ async function createStoresFactory(
     import("./workouts/infrastructure/firestoreWorkoutLibrary"),
     import("./history/infrastructure/firestoreHistoryLog"),
     import("./history/infrastructure/historyOutboxStores"),
+    import("./body/infrastructure/bodyOutboxStores"),
     import("./body/infrastructure/firestoreBodyLog"),
     import("./routines/infrastructure/firestoreRoutineLibrary"),
     import("./directory/infrastructure/firestoreDirectoryListing"),
@@ -266,12 +268,12 @@ async function createStoresFactory(
       `sportime.outbox.contacts.${userId}`,
     );
     const blockedOutbox = createLocalStorageOutboxStore<BlockedSender>(blockedOutboxKey(userId));
-    // Body log days (T2, S8), each under its date.
-    const bodyOutbox = createLocalStorageOutboxStore<BodyEntry>(`sportime.outbox.body.${userId}`);
+    // Body log days (T2, S8), each under its date, and the refused ones next to them (T5d).
+    const bodyOutbox = createLocalStorageBodyOutbox(userId);
     const discardPendingWrites = () => {
       workoutOutbox.save([]);
       historyOutboxes.discard();
-      bodyOutbox.save([]);
+      bodyOutbox.discard();
       routineOutbox.save([]);
       contactOutbox.save([]);
       blockedOutbox.save([]);
@@ -318,7 +320,8 @@ async function createStoresFactory(
       remove: (id: string) => otherTabs.confirming(historyLog.remove(id)),
     };
     const bodyLog = createFirestoreBodyLog(firestore(), userId, {
-      store: bodyOutbox,
+      store: bodyOutbox.store,
+      refused: bodyOutbox.refused,
       whenReady,
       guard: otherTabs.guard,
     });
