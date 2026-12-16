@@ -1,11 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from "vite-plus/test";
+import type { BodyEntry } from "../../body/domain/bodyEntry";
 import { defaultConfig, type WorkoutMode } from "../../workouts/domain/workout";
 import {
+  bodyExportFileName,
+  buildBodyCsv,
   buildHistoryCsv,
   buildHistoryJson,
   exportFileName,
   localIsoWithOffset,
+  type BodyCsvLabels,
   type ExportLabels,
 } from "./export";
 import type { HistoryEntry } from "./historyEntry";
@@ -432,9 +436,10 @@ describe("buildHistoryJson", () => {
       JSON.stringify(
         {
           app: "SporTime",
-          version: 1,
+          version: 2,
           exportedAt: `2026-12-10T09:15:00.042${offsetOf(exportedAt)}`,
           sessions: [],
+          body: [],
         },
         null,
         2,
@@ -509,7 +514,7 @@ describe("buildHistoryJson", () => {
       at(2026, 11, 10),
     );
     const parsed = JSON.parse(json) as { sessions: object[] };
-    expect(Object.keys(parsed)).toEqual(["app", "version", "exportedAt", "sessions"]);
+    expect(Object.keys(parsed)).toEqual(["app", "version", "exportedAt", "sessions", "body"]);
     expect(parsed.sessions.map((session) => Object.keys(session))).toEqual([
       ["id", "type", "finishedAt", "finishedAtMs", "activeMs", "routine", "exercises"],
       ["id", "type", "finishedAt", "finishedAtMs", "activeMs", "marks", "config"],
@@ -532,6 +537,175 @@ describe("buildHistoryJson", () => {
   it("indents with 2 spaces (D3)", () => {
     const json = buildHistoryJson([], at(2026, 11, 10));
     expect(json.split("\n")[1]).toBe('  "app": "SporTime",');
+  });
+});
+
+/** Spread over three days, given oldest first; one day has every measure, one only lengths. */
+const BODY: BodyEntry[] = [
+  { date: "2026-11-30", weightG: 80_467 },
+  {
+    date: "2026-12-09",
+    weightG: 80_500,
+    waistMm: 813,
+    chestMm: 1_000,
+    hipsMm: 955,
+    armMm: 350,
+    thighMm: 581,
+  },
+  { date: "2026-12-01", waistMm: 100, thighMm: 3_000 },
+];
+
+describe("buildHistoryJson with the body log (body log T4, S9, D7)", () => {
+  const parse = (json: string) => JSON.parse(json) as { version: number; body: object[] };
+
+  it("adds every body entry newest day first, canonical values plus kg and cm, only those present", () => {
+    const parsed = parse(buildHistoryJson([], at(2026, 11, 10), BODY));
+    expect(parsed.version).toBe(2);
+    expect(parsed.body).toEqual([
+      {
+        date: "2026-12-09",
+        weightG: 80_500,
+        weightKg: 80.5,
+        waistMm: 813,
+        waistCm: 81.3,
+        chestMm: 1_000,
+        chestCm: 100,
+        hipsMm: 955,
+        hipsCm: 95.5,
+        armMm: 350,
+        armCm: 35,
+        thighMm: 581,
+        thighCm: 58.1,
+      },
+      { date: "2026-12-01", waistMm: 100, waistCm: 10, thighMm: 3_000, thighCm: 300 },
+      { date: "2026-11-30", weightG: 80_467, weightKg: 80.467 },
+    ]);
+  });
+
+  it("keeps each entry's keys in measure order, the canonical value before its kg or cm", () => {
+    const parsed = parse(buildHistoryJson([], at(2026, 11, 10), BODY));
+    expect(Object.keys(parsed.body[0]!)).toEqual([
+      "date",
+      "weightG",
+      "weightKg",
+      "waistMm",
+      "waistCm",
+      "chestMm",
+      "chestCm",
+      "hipsMm",
+      "hipsCm",
+      "armMm",
+      "armCm",
+      "thighMm",
+      "thighCm",
+    ]);
+  });
+
+  it("writes the sessions exactly as without a body log, and does not reorder the caller's list", () => {
+    const sessions = [routineEntry("r1", at(2026, 11, 9)), timerEntry("t1", at(2026, 11, 8))];
+    const body = [...BODY];
+    const withBody = JSON.parse(buildHistoryJson(sessions, at(2026, 11, 10), body)) as object;
+    const without = JSON.parse(buildHistoryJson(sessions, at(2026, 11, 10))) as object;
+    expect({ ...withBody, body: [] }).toEqual(without);
+    expect(body).toEqual(BODY);
+  });
+});
+
+const BODY_NAMES = {
+  es: {
+    weight: "Peso",
+    waist: "Cintura",
+    chest: "Pecho",
+    hips: "Cadera",
+    arm: "Brazo",
+    thigh: "Muslo",
+  },
+  en: {
+    weight: "Weight",
+    waist: "Waist",
+    chest: "Chest",
+    hips: "Hips",
+    arm: "Arm",
+    thigh: "Thigh",
+  },
+};
+
+/** The body CSV words of each language, as the app gives them (S9, D7). */
+const BODY_LABELS: Record<"en" | "es", BodyCsvLabels> = {
+  es: { date: "Fecha", measure: (measure, unit) => `${BODY_NAMES.es[measure]} (${unit})` },
+  en: { date: "Date", measure: (measure, unit) => `${BODY_NAMES.en[measure]} (${unit})` },
+};
+
+describe("buildBodyCsv (body log T4, S9, D7)", () => {
+  it("writes one row per day, newest first, a column per measure in kg/cm, Spanish decimals quoted", () => {
+    expect(buildBodyCsv(BODY, "es", "metric", BODY_LABELS.es)).toBe(
+      `${BOM}` +
+        [
+          "Fecha,Peso (kg),Cintura (cm),Pecho (cm),Cadera (cm),Brazo (cm),Muslo (cm)",
+          '2026-12-09,"80,5","81,3","100,0","95,5","35,0","58,1"',
+          '2026-12-01,,"10,0",,,,"300,0"',
+          '2026-11-30,"80,5",,,,,',
+        ].join("\r\n") +
+        "\r\n",
+    );
+  });
+
+  it("writes English headers and decimal points, unquoted", () => {
+    expect(buildBodyCsv(BODY, "en", "metric", BODY_LABELS.en)).toBe(
+      `${BOM}` +
+        [
+          "Date,Weight (kg),Waist (cm),Chest (cm),Hips (cm),Arm (cm),Thigh (cm)",
+          "2026-12-09,80.5,81.3,100.0,95.5,35.0,58.1",
+          "2026-12-01,,10.0,,,,300.0",
+          "2026-11-30,80.5,,,,,",
+        ].join("\r\n") +
+        "\r\n",
+    );
+  });
+
+  it("writes values in lb and in with one decimal when that is the preference", () => {
+    const es = buildBodyCsv(BODY, "es", "imperial", BODY_LABELS.es);
+    expect(es).toBe(
+      `${BOM}` +
+        [
+          "Fecha,Peso (lb),Cintura (in),Pecho (in),Cadera (in),Brazo (in),Muslo (in)",
+          '2026-12-09,"177,5","32,0","39,4","37,6","13,8","22,9"',
+          '2026-12-01,,"3,9",,,,"118,1"',
+          '2026-11-30,"177,4",,,,,',
+        ].join("\r\n") +
+        "\r\n",
+    );
+    const en = buildBodyCsv(BODY, "en", "imperial", BODY_LABELS.en);
+    expect(en.split("\r\n").slice(0, 2)).toEqual([
+      `${BOM}Date,Weight (lb),Waist (in),Chest (in),Hips (in),Arm (in),Thigh (in)`,
+      "2026-12-09,177.5,32.0,39.4,37.6,13.8,22.9",
+    ]);
+  });
+
+  it("writes only the headers without entries, and does not reorder the caller's list", () => {
+    expect(buildBodyCsv([], "en", "metric", BODY_LABELS.en)).toBe(
+      `${BOM}Date,Weight (kg),Waist (cm),Chest (cm),Hips (cm),Arm (cm),Thigh (cm)\r\n`,
+    );
+    const body = [...BODY];
+    buildBodyCsv(body, "es", "metric", BODY_LABELS.es);
+    expect(body).toEqual(BODY);
+  });
+
+  it("quotes a header holding a separator (D1)", () => {
+    const labels: BodyCsvLabels = { date: 'Día, "local"', measure: () => "x" };
+    const [header] = buildBodyCsv([], "es", "metric", labels).slice(BOM.length).split("\r\n");
+    expect(header).toBe('"Día, ""local""",x,x,x,x,x,x');
+  });
+});
+
+describe("bodyExportFileName (body log T4, D7)", () => {
+  it("names the body CSV after the local date of the export, in the app's language", () => {
+    expect(bodyExportFileName(new Date(2026, 11, 9, 23, 59), "es")).toBe(
+      "sportime-cuerpo-2026-12-09.csv",
+    );
+    expect(bodyExportFileName(new Date(2026, 0, 5, 0, 1), "en")).toBe(
+      "sportime-body-2026-01-05.csv",
+    );
   });
 });
 

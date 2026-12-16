@@ -245,6 +245,17 @@ export const en: Messages = {
   exportedSessions: (sessions) =>
     `Exported ${sessions} ${sessions === 1 ? "session" : "sessions"}.`,
   exportNothing: "There are no sessions to export.",
+  exportBodyHint:
+    "The JSON also includes your body weight and measurements, which you can download as their own CSV.",
+  downloadBodyCsv: "Download measurements (CSV)",
+  exportingBody: "Reading your measurements…",
+  exportedBodyEntries: (entries) =>
+    `Exported ${entries} ${entries === 1 ? "measurement entry" : "measurement entries"}.`,
+  exportedAll: (sessions, entries) =>
+    `Exported ${sessions} ${sessions === 1 ? "session" : "sessions"} and ${entries} ${entries === 1 ? "measurement entry" : "measurement entries"}.`,
+  exportBodyNothing: "There are no measurements to export.",
+  exportAllNothing: "There are no sessions or measurements to export.",
+  exportBodyFailed: "We couldn't read your measurements to export them. Try again.",
   plateCalculator: "Plate calculator",
   plateTarget: "Total weight",
   plateBar: "Bar",

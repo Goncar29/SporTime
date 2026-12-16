@@ -1,3 +1,11 @@
+import {
+  BODY_MEASURES,
+  MEASURE_FIELDS,
+  newestFirst as newestDayFirst,
+  type BodyEntry,
+  type BodyMeasure,
+} from "../../body/domain/bodyEntry";
+import { formatInput, unitOf, type DisplayUnit, type UnitSystem } from "../../body/domain/units";
 import type { Language } from "../../i18n/domain/language";
 import type { WorkoutMode } from "../../workouts/domain/workout";
 import { isRoutineSession, type HistoryEntry } from "./historyEntry";
@@ -115,14 +123,49 @@ export function buildHistoryCsv(
     }
   }
 
+  return csvText(lines);
+}
+
+/** A BOM, then the records with `,` between fields and CRLF after each (D1). */
+function csvText(lines: readonly string[][]): string {
   return `\uFEFF${lines.map((fields) => fields.join(",")).join("\r\n")}\r\n`;
+}
+
+/** Each measure's value in kg or cm, next to the stored one in the JSON (body log D7). */
+const METRIC_FIELDS = {
+  weight: "weightKg",
+  waist: "waistCm",
+  chest: "chestCm",
+  hips: "hipsCm",
+  arm: "armCm",
+  thigh: "thighCm",
+} as const satisfies Record<BodyMeasure, string>;
+
+/**
+ * A body entry for the JSON (body log S9, D7): its date, then each value it has, canonical
+ * (grams, millimetres) and in kg or cm, exactly.
+ */
+function bodyJsonEntry(entry: BodyEntry): Record<string, string | number> {
+  const result: Record<string, string | number> = { date: entry.date };
+  for (const measure of BODY_MEASURES) {
+    const value = entry[MEASURE_FIELDS[measure]];
+    if (value === undefined) continue;
+    result[MEASURE_FIELDS[measure]] = value;
+    result[METRIC_FIELDS[measure]] = value / (measure === "weight" ? 1000 : 10);
+  }
+  return result;
 }
 
 /**
  * The history as JSON (S1, D3): every session newest first, with its full data. Times carry
- * the local offset and milliseconds; `finishedAtMs` keeps the exact instant.
+ * the local offset and milliseconds; `finishedAtMs` keeps the exact instant. Version 2 adds the
+ * body log, newest day first (body log S9, D7); without one, `body` is empty.
  */
-export function buildHistoryJson(entries: readonly HistoryEntry[], exportedAt: number): string {
+export function buildHistoryJson(
+  entries: readonly HistoryEntry[],
+  exportedAt: number,
+  body: readonly BodyEntry[] = [],
+): string {
   const sessions = newestFirst(entries).map((entry) => {
     const common = {
       id: entry.id,
@@ -139,9 +182,10 @@ export function buildHistoryJson(entries: readonly HistoryEntry[], exportedAt: n
   return JSON.stringify(
     {
       app: "SporTime",
-      version: 1,
+      version: 2,
       exportedAt: localIsoWithOffset(exportedAt, { milliseconds: true }),
       sessions,
+      body: [...body].sort(newestDayFirst).map(bodyJsonEntry),
     },
     null,
     2,
@@ -151,4 +195,48 @@ export function buildHistoryJson(entries: readonly HistoryEntry[], exportedAt: n
 /** `sportime-YYYY-MM-DD.csv` or `.json`, after the local date of the export (D4). */
 export function exportFileName(date: Date, extension: ExportExtension): string {
   return `sportime-${localDay(date)}.${extension}`;
+}
+
+/** App text for the body CSV, in the app's language (body log D7). */
+export interface BodyCsvLabels {
+  /** The date column's header. */
+  date: string;
+  /** A measure column's header, with its unit, like "Peso (kg)". */
+  measure: (measure: BodyMeasure, unit: DisplayUnit) => string;
+}
+
+/**
+ * The body log as CSV (body log S9, D7), with the history CSV's rules (D1): one row per day,
+ * newest first, the date and then a column per measure in the preferred units with one
+ * decimal, empty when not measured. A column per measure lets a spreadsheet chart or sort a
+ * measure as soon as it opens, with no pivot table; each column holds one unit, in its header.
+ */
+export function buildBodyCsv(
+  entries: readonly BodyEntry[],
+  language: Language,
+  units: UnitSystem,
+  labels: BodyCsvLabels,
+): string {
+  const decimal = language === "es" ? "," : ".";
+  const lines = [
+    [
+      quote(labels.date),
+      ...BODY_MEASURES.map((measure) => quote(labels.measure(measure, unitOf(measure, units)))),
+    ],
+  ];
+  for (const entry of [...entries].sort(newestDayFirst)) {
+    lines.push([
+      entry.date,
+      ...BODY_MEASURES.map((measure) => {
+        const value = entry[MEASURE_FIELDS[measure]];
+        return value === undefined ? "" : quote(formatInput(measure, value, units, decimal));
+      }),
+    ]);
+  }
+  return csvText(lines);
+}
+
+/** `sportime-cuerpo-YYYY-MM-DD.csv` in Spanish, `sportime-body-…` in English (body log D7). */
+export function bodyExportFileName(date: Date, language: Language): string {
+  return `sportime-${language === "es" ? "cuerpo" : "body"}-${localDay(date)}.csv`;
 }

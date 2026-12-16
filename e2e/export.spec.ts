@@ -4,6 +4,8 @@ import { openExport } from "./helpers";
 
 /** The fake signed-in user's history (see fakeAuthGateway and fakeHistoryLog). */
 const HISTORY_KEY = "sportime.fakeHistory.e2e-user";
+/** The fake signed-in user's body log (see fakeBodyLog). */
+const BODY_KEY = "sportime.fakeBody.e2e-user";
 
 /**
  * Every test runs in Buenos Aires (UTC-3 all year, no daylight saving), so the CSV's and JSON's
@@ -59,17 +61,32 @@ const TIMER_SESSION = {
 /** Seeded oldest first, so the export's newest-first order is its own doing. */
 const SESSIONS = [TIMER_SESSION, ROUTINE_SESSION];
 
-/** Pins the browser's clock at NOW and seeds the history once, before the app loads. */
-const seed = async (page: Page, sessions: readonly object[] = SESSIONS) => {
+/** Stored oldest first, with the fake's ids, so the export's newest-first order is its own doing. */
+const BODY = [
+  { id: "b1", date: "2026-11-30", waistMm: 813 },
+  { id: "b2", date: "2026-12-08", weightG: 80_500, thighMm: 581 },
+];
+
+/**
+ * Pins the browser's clock at NOW and seeds the history, and optionally the body log and the
+ * unit preference, once, before the app loads.
+ */
+const seed = async (
+  page: Page,
+  sessions: readonly object[] = SESSIONS,
+  { body = [], units }: { body?: readonly object[]; units?: string } = {},
+) => {
   await page.clock.setFixedTime(NOW);
   await page.addInitScript(
-    ({ key, sessions }) => {
+    ({ key, sessions, bodyKey, body, units }) => {
       if (!sessionStorage.getItem("seeded")) {
         localStorage.setItem(key, JSON.stringify(sessions));
+        localStorage.setItem(bodyKey, JSON.stringify(body));
+        if (units) localStorage.setItem("sportime.bodyUnits", units);
         sessionStorage.setItem("seeded", "true");
       }
     },
-    { key: HISTORY_KEY, sessions },
+    { key: HISTORY_KEY, sessions, bodyKey: BODY_KEY, body, units },
   );
 };
 
@@ -126,10 +143,10 @@ test.describe("en español", () => {
     expect(json.name).toBe("sportime-2026-12-09.json");
     const text = json.bytes.toString("utf8");
     // Pretty-printed with two spaces (D3).
-    expect(text.startsWith('{\n  "app": "SporTime",\n  "version": 1,\n')).toBe(true);
+    expect(text.startsWith('{\n  "app": "SporTime",\n  "version": 2,\n')).toBe(true);
     expect(JSON.parse(text)).toEqual({
       app: "SporTime",
-      version: 1,
+      version: 2,
       exportedAt: "2026-12-09T12:00:00.000-03:00",
       sessions: [
         {
@@ -151,8 +168,52 @@ test.describe("en español", () => {
           config: TIMER_SESSION.config,
         },
       ],
+      body: [],
     });
-    await expect(page.getByRole("status")).toHaveText("Se exportaron 2 sesiones.");
+    await expect(page.getByRole("status")).toHaveText(
+      "Se exportaron 2 sesiones y 0 registros de medidas.",
+    );
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("Descargar medidas (CSV) and the JSON carry the body log (body log T4, S9, D7)", async ({
+    page,
+  }) => {
+    await seed(page, [], { body: BODY });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
+
+    await openExport(page, "es");
+    await expect(page.getByText(/El JSON incluye también tu peso y tus medidas/)).toBeVisible();
+    const csv = await downloadFrom(page, "Descargar medidas (CSV)");
+    expect(csv.name).toBe("sportime-cuerpo-2026-12-09.csv");
+    expect([...csv.bytes.subarray(0, 3)]).toEqual(BOM);
+    expect(csv.bytes.toString("utf8")).toBe(
+      "\uFEFF" +
+        [
+          "Fecha,Peso (kg),Cintura (cm),Pecho (cm),Cadera (cm),Brazo (cm),Muslo (cm)",
+          '2026-12-08,"80,5",,,,,"58,1"',
+          '2026-11-30,,"81,3",,,,',
+        ].join("\r\n") +
+        "\r\n",
+    );
+    await expect(page.getByRole("status")).toHaveText("Se exportaron 2 registros de medidas.");
+
+    const json = await downloadFrom(page, "Descargar JSON");
+    expect(json.name).toBe("sportime-2026-12-09.json");
+    expect(JSON.parse(json.bytes.toString("utf8"))).toEqual({
+      app: "SporTime",
+      version: 2,
+      exportedAt: "2026-12-09T12:00:00.000-03:00",
+      sessions: [],
+      body: [
+        { date: "2026-12-08", weightG: 80_500, weightKg: 80.5, thighMm: 581, thighCm: 58.1 },
+        { date: "2026-11-30", waistMm: 813, waistCm: 81.3 },
+      ],
+    });
+    await expect(page.getByRole("status")).toHaveText(
+      "Se exportaron 0 sesiones y 2 registros de medidas.",
+    );
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 
@@ -167,7 +228,9 @@ test.describe("en español", () => {
     await page.getByRole("button", { name: "Descargar CSV", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("No hay sesiones para exportar.");
     await page.getByRole("button", { name: "Descargar JSON", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText("No hay sesiones para exportar.");
+    await expect(page.getByRole("status")).toHaveText("No hay sesiones ni medidas para exportar.");
+    await page.getByRole("button", { name: "Descargar medidas (CSV)", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("No hay medidas para exportar.");
     // A download would have started by now; give a late one the chance to show up.
     await page.waitForTimeout(1_000);
     expect(downloads).toHaveLength(0);
@@ -182,7 +245,7 @@ test.describe("en español", () => {
     await openExport(page, "es");
     await downloadFrom(page, "Descargar CSV");
     await expect(page.getByRole("status")).toHaveText("Se exportaron 2 sesiones.");
-    for (const name of ["Volver", "Descargar CSV", "Descargar JSON"]) {
+    for (const name of ["Volver", "Descargar CSV", "Descargar JSON", "Descargar medidas (CSV)"]) {
       const button = page.getByRole("button", { name, exact: true });
       await expect(button).toBeInViewport({ ratio: 1 });
       const box = await button.boundingBox();
@@ -222,5 +285,27 @@ test.describe("in English", () => {
         "\r\n",
     );
     await expect(page.getByRole("status")).toHaveText("Exported 2 sessions.");
+  });
+
+  test("Download measurements (CSV) writes lb and in when that is the preference (body log T4, S9, D7)", async ({
+    page,
+  }) => {
+    await seed(page, [], { body: BODY, units: "imperial" });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
+
+    await openExport(page, "en");
+    const csv = await downloadFrom(page, "Download measurements (CSV)");
+    expect(csv.name).toBe("sportime-body-2026-12-09.csv");
+    expect(csv.bytes.toString("utf8")).toBe(
+      "\uFEFF" +
+        [
+          "Date,Weight (lb),Waist (in),Chest (in),Hips (in),Arm (in),Thigh (in)",
+          "2026-12-08,177.5,,,,,22.9",
+          "2026-11-30,,32.0,,,,",
+        ].join("\r\n") +
+        "\r\n",
+    );
+    await expect(page.getByRole("status")).toHaveText("Exported 2 measurement entries.");
   });
 });

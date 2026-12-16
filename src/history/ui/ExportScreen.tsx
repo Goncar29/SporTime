@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
+import type { BodyLog, BodyUnitsStore } from "../../body/application/ports";
+import type { BodyEntry } from "../../body/domain/bodyEntry";
+import { parseBodyUnits } from "../../body/domain/units";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { DownloadFile } from "../../shared/ui/downloadFile";
 import { reportStoreFailure, storeFailureMessage } from "../../shared/ui/storeFailure";
 import type { HistoryLog } from "../application/ports";
 import type { HistoryEntry } from "../domain/historyEntry";
 import {
+  bodyExportFileName,
+  buildBodyCsv,
   buildHistoryCsv,
   buildHistoryJson,
   exportFileName,
@@ -18,42 +23,59 @@ const MIME: Record<ExportExtension, string> = {
   json: "application/json",
 };
 
+/** The history as CSV or JSON, or the body log as its own CSV (body log D7). */
+type ExportFormat = ExportExtension | "bodyCsv";
+
 type ExportState =
   | { kind: "idle" }
-  | { kind: "reading" }
-  | { kind: "done"; sessions: number }
+  | { kind: "reading"; format: ExportFormat }
+  /** What was read: a count is null for a log the format does not use. */
+  | { kind: "done"; sessions: number | null; entries: number | null }
   | { kind: "failed"; message: string };
+
+type BodyReader = Pick<BodyLog, "listAll">;
 
 interface ExportScreenProps {
   log: Pick<HistoryLog, "listAll">;
+  /** The body log (body log S9); without it, the JSON has no body entries and no body CSV. */
+  body?: BodyReader | undefined;
+  /** The kg/cm or lb/in preference for the body CSV (D3); without it, metric. */
+  bodyUnits?: Pick<BodyUnitsStore, "get"> | undefined;
   download: DownloadFile;
   /** The moment of the export, which names the file and stamps the JSON (D3, D4). */
   now: () => number;
   onBack: () => void;
 }
 
+/** A log's read on this visit, kept with the log it came from. */
+interface Read<Log, Entry> {
+  log: Log;
+  entries: Entry[];
+}
+
 /**
- * Downloads every session of the history as CSV or JSON (S1, S4, D7), read from the server,
- * so it needs a connection.
+ * Downloads every session of the history as CSV or JSON (S1, S4, D7), and the body log as its
+ * own CSV and inside the JSON (body log S9, D7), read from the server, so it needs a connection.
  */
-export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) {
+export function ExportScreen({ log, body, bodyUnits, download, now, onBack }: ExportScreenProps) {
   const { t, language } = useI18n();
   const [state, setState] = useState<ExportState>({ kind: "idle" });
   const reading = state.kind === "reading";
   /** Whether the page is still open; a read that ends after leaving it is ignored. */
   const open = useRef(true);
   /**
-   * The sessions read on this visit, so the other format does not read them again; kept with
-   * the history they came from, so another history (another account) is always read anew,
-   * even when a read of the previous one ends after the change.
+   * Each log's read on this visit, so another format does not read it again; kept with the log
+   * it came from, so another log (another account) is always read anew, even when a read of
+   * the previous one ends after the change.
    */
-  const read = useRef<{ log: typeof log; entries: HistoryEntry[] } | null>(null);
+  const read = useRef<Read<typeof log, HistoryEntry> | null>(null);
+  const bodyRead = useRef<Read<BodyReader, BodyEntry> | null>(null);
 
-  /** The history the page shows now; a read of an earlier one is never downloaded. */
-  const latest = useRef(log);
+  /** The logs the page shows now; a read of an earlier one is never downloaded. */
+  const latest = useRef({ log, body });
   useEffect(() => {
-    latest.current = log;
-  }, [log]);
+    latest.current = { log, body };
+  }, [log, body]);
 
   useEffect(() => {
     open.current = true;
@@ -62,38 +84,80 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
     };
   }, []);
 
-  const exportAs = async (extension: ExportExtension) => {
-    setState({ kind: "reading" });
+  const exportAs = async (format: ExportFormat) => {
+    setState({ kind: "reading", format });
+    const source = log;
+    const bodySource = body;
+    let operation = "Exporting the history";
+    let fallback = t.exportFailed;
     try {
-      const source = log;
-      const entries = read.current?.log === source ? read.current.entries : await source.listAll();
+      let entries: HistoryEntry[] | null = null;
+      if (format !== "bodyCsv") {
+        entries = read.current?.log === source ? read.current.entries : await source.listAll();
+        read.current = { log: source, entries };
+      }
+      let bodyEntries: BodyEntry[] | null = null;
+      if (format !== "csv" && bodySource) {
+        operation = "Exporting the body log";
+        fallback = t.exportBodyFailed;
+        bodyEntries =
+          bodyRead.current?.log === bodySource
+            ? bodyRead.current.entries
+            : await bodySource.listAll();
+        bodyRead.current = { log: bodySource, entries: bodyEntries };
+      }
       if (!open.current) return;
-      if (latest.current !== source) {
-        // The history changed (another account) while reading: nothing of the old one is saved.
+      if (latest.current.log !== source || latest.current.body !== bodySource) {
+        // A log changed (another account) while reading: nothing of the old one is saved.
         setState({ kind: "idle" });
         return;
       }
-      read.current = { log: source, entries };
-      if (entries.length > 0) {
-        const at = now();
+      const at = now();
+      if (format === "bodyCsv") {
+        if (bodyEntries && bodyEntries.length > 0) {
+          const units = parseBodyUnits(bodyUnits?.get() ?? null);
+          const text = buildBodyCsv(bodyEntries, language, units, {
+            date: t.exportColumns.date,
+            measure: (measure, unit) => t.bodyField(t.bodyMeasures[measure], unit),
+          });
+          download(bodyExportFileName(new Date(at), language), text, MIME.csv);
+        }
+      } else if (entries && (entries.length > 0 || (bodyEntries?.length ?? 0) > 0)) {
         const text =
-          extension === "csv"
+          format === "csv"
             ? buildHistoryCsv(entries, language, {
                 columns: t.exportColumns,
                 routine: t.exportRoutine,
                 timer: t.exportTimer,
                 mode: (mode) => t.modes[mode].label,
               })
-            : buildHistoryJson(entries, at);
-        download(exportFileName(new Date(at), extension), text, MIME[extension]);
+            : buildHistoryJson(entries, at, bodyEntries ?? []);
+        download(exportFileName(new Date(at), format), text, MIME[format]);
       }
-      setState({ kind: "done", sessions: entries.length });
+      setState({
+        kind: "done",
+        sessions: entries?.length ?? null,
+        entries: bodyEntries?.length ?? null,
+      });
     } catch (error) {
       // Logged even after leaving the page: slow, abandoned reads are the ones worth knowing.
-      const kind = reportStoreFailure("Exporting the history", error);
+      const kind = reportStoreFailure(operation, error);
       if (!open.current) return;
-      setState({ kind: "failed", message: storeFailureMessage(t, kind, t.exportFailed) });
+      setState({ kind: "failed", message: storeFailureMessage(t, kind, fallback) });
     }
+  };
+
+  const doneMessage = (sessions: number | null, entries: number | null): string => {
+    if (sessions === null) return entries ? t.exportedBodyEntries(entries) : t.exportBodyNothing;
+    if (entries === null) return sessions ? t.exportedSessions(sessions) : t.exportNothing;
+    return sessions || entries ? t.exportedAll(sessions, entries) : t.exportAllNothing;
+  };
+
+  const formats: ExportFormat[] = body ? ["csv", "json", "bodyCsv"] : ["csv", "json"];
+  const labels: Record<ExportFormat, string> = {
+    csv: t.downloadCsv,
+    json: t.downloadJson,
+    bodyCsv: t.downloadBodyCsv,
   };
 
   return (
@@ -106,19 +170,20 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
       </header>
       <section className={accountStyles.section}>
         <p className={accountStyles.body}>{t.exportIntro}</p>
+        {body && <p className={accountStyles.body}>{t.exportBodyHint}</p>}
         <p className={accountStyles.body}>{t.exportExcelHint}</p>
       </section>
       <div className={styles.actions}>
-        {(["csv", "json"] as const).map((extension) => (
+        {formats.map((format) => (
           <button
-            key={extension}
+            key={format}
             className={styles.download}
             disabled={reading}
             onClick={() => {
-              void exportAs(extension);
+              void exportAs(format);
             }}
           >
-            {extension === "csv" ? t.downloadCsv : t.downloadJson}
+            {labels[format]}
           </button>
         ))}
       </div>
@@ -130,10 +195,10 @@ export function ExportScreen({ log, download, now, onBack }: ExportScreenProps) 
         state.kind !== "idle" && (
           <p className={styles.status} role="status">
             {state.kind === "reading"
-              ? t.exporting
-              : state.sessions === 0
-                ? t.exportNothing
-                : t.exportedSessions(state.sessions)}
+              ? state.format === "bodyCsv"
+                ? t.exportingBody
+                : t.exporting
+              : doneMessage(state.sessions, state.entries)}
           </p>
         )
       )}

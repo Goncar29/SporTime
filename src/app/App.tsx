@@ -1016,6 +1016,8 @@ export function App({
         return (
           <ExportScreen
             log={history}
+            body={body}
+            bodyUnits={timer.bodyUnitsStore}
             download={download}
             now={() => timer.clock.now()}
             onBack={openProfile}

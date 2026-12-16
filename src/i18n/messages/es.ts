@@ -252,6 +252,19 @@ export const es: Messages = {
   exportedSessions: (sessions) =>
     sessions === 1 ? "Se exportó 1 sesión." : `Se exportaron ${sessions} sesiones.`,
   exportNothing: "No hay sesiones para exportar.",
+  exportBodyHint:
+    "El JSON incluye también tu peso y tus medidas, que puedes descargar aparte en su propio CSV.",
+  downloadBodyCsv: "Descargar medidas (CSV)",
+  exportingBody: "Leyendo tus medidas…",
+  exportedBodyEntries: (entries) =>
+    entries === 1
+      ? "Se exportó 1 registro de medidas."
+      : `Se exportaron ${entries} registros de medidas.`,
+  exportedAll: (sessions, entries) =>
+    `Se exportaron ${sessions} ${sessions === 1 ? "sesión" : "sesiones"} y ${entries} ${entries === 1 ? "registro" : "registros"} de medidas.`,
+  exportBodyNothing: "No hay medidas para exportar.",
+  exportAllNothing: "No hay sesiones ni medidas para exportar.",
+  exportBodyFailed: "No pudimos leer tus medidas para exportarlas. Inténtalo de nuevo.",
   plateCalculator: "Calculadora de discos",
   plateTarget: "Peso total",
   plateBar: "Barra",

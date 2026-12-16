@@ -175,6 +175,19 @@ export interface Messages {
   exporting: string;
   exportedSessions(sessions: number): string;
   exportNothing: string;
+  /** The body log in the export (body log T4, S9, D7), shown only with a body log. */
+  exportBodyHint: string;
+  downloadBodyCsv: string;
+  /** While every body entry is read from the server. */
+  exportingBody: string;
+  exportedBodyEntries(entries: number): string;
+  /** The JSON with a body log: its sessions and body entries. */
+  exportedAll(sessions: number, entries: number): string;
+  exportBodyNothing: string;
+  /** The JSON with a body log, when neither has anything. */
+  exportAllNothing: string;
+  /** When reading the body log fails for a reason nothing more specific explains. */
+  exportBodyFailed: string;
   /** The plate calculator (plate calculator T2, S1-S4, S8, D4, D5): the Profile item and its page. */
   plateCalculator: string;
   /** The target weight field; the unit is chosen next to it. */

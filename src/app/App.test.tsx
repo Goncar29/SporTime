@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { deleteAccount as deleteAccountOf } from "../account/application/deleteAccount";
 import type { OtherTabsStatus } from "../account/application/ports";
 import type { BodyLog } from "../body/application/ports";
@@ -666,6 +666,57 @@ describe("tab navigation", () => {
 
     click("Back");
     expect(heading("Profile")).toBeInTheDocument();
+  });
+
+  it("exports the body log from Export my data, in the kept units, with a body log (body log T4, S9, D7)", async () => {
+    // Logs of their own, removed at the end: this block does not clear the storage between tests.
+    onTestFinished(() => {
+      localStorage.removeItem("sportime.fakeBody.body-export");
+      localStorage.removeItem("sportime.fakeHistory.body-export");
+    });
+    const body = createFakeBodyLog("body-export");
+    await body.save({ date: "2026-12-01", weightG: 80_500 });
+    const download = vi.fn<DownloadFile>();
+    const history = createFakeHistoryLog("body-export");
+    const { timer } = setup({ body, download, history });
+    Object.assign(timer.bodyUnitsStore, { get: () => "imperial" });
+    click("Profile");
+    click("Export my data");
+
+    click("Download measurements (CSV)");
+    expect(await screen.findByText("Exported 1 measurement entry.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    // The test clock reads 0, so the file is named after that instant's local day.
+    const day = new Date(0);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    expect(download).toHaveBeenCalledExactlyOnceWith(
+      `sportime-body-${date}.csv`,
+      "\uFEFFDate,Weight (lb),Waist (in),Chest (in),Hips (in),Arm (in),Thigh (in)\r\n" +
+        "2026-12-01,177.5,,,,,\r\n",
+      "text/csv;charset=utf-8",
+    );
+
+    click("Download JSON");
+    expect(
+      await screen.findByText("Exported 0 sessions and 1 measurement entry."),
+    ).toBeInTheDocument();
+    expect(download).toHaveBeenLastCalledWith(
+      exportFileName(new Date(0), "json"),
+      buildHistoryJson([], 0, [{ date: "2026-12-01", weightG: 80_500 }]),
+      "application/json",
+    );
+  });
+
+  it("offers no measurements download without a body log", () => {
+    setup();
+    click("Profile");
+    click("Export my data");
+    expect(screen.getByRole("button", { name: "Download JSON" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Download measurements (CSV)" }),
+    ).not.toBeInTheDocument();
   });
 
   it("opens the plate calculator from Profile, keeps the choice on the device and returns there (S1, D3, D4)", () => {
