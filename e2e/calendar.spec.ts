@@ -118,7 +118,9 @@ test.describe("in English", () => {
     await expect(rows.nth(0)).toContainText("30:00");
     await expect(rows.nth(1)).toContainText("Tabata");
     await expect(rows.nth(1)).toContainText("04:00");
-    await expect(day.getByRole("button")).toHaveCount(0);
+    // Each row opens its session (history-session-edit S4); none deletes it.
+    await expect(day.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+    await expect(day.getByRole("button", { name: /^Open / })).toHaveCount(2);
 
     // ‹ goes to last month, with its trained day; › comes back and stops there (D2).
     await calendar.getByRole("button", { name: "Previous month" }).click();

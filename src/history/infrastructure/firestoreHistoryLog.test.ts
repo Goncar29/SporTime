@@ -3,7 +3,7 @@ import type { OutboxStore } from "../../shared/application/outbox";
 import { HISTORY_WINDOW } from "../application/ports";
 import { defaultConfig, toStoredConfig } from "../../workouts/domain/workout";
 import type { HistoryDraft, HistoryEntry } from "../domain/historyEntry";
-import type { RoutineSessionDraft } from "../domain/routineSession";
+import type { RoutineSession, RoutineSessionDraft } from "../domain/routineSession";
 import { createFirestoreHistoryLog } from "./firestoreHistoryLog";
 import { createLocalStorageHistoryOutboxes } from "./historyOutboxStores";
 
@@ -14,6 +14,9 @@ const firestore = vi.hoisted(() => ({
   calls: [] as string[],
   setDoc: vi.fn((_ref: { path: string }, _data?: unknown) => Promise.resolve()),
   deleteDoc: vi.fn((_ref: { path: string }) => Promise.resolve()),
+  updateDoc: vi.fn((_ref: { path: string }, _data?: unknown) => Promise.resolve()),
+  /** Paths the server holds, as getDocFromServer reads them; null when it cannot be reached. */
+  onServer: new Set<string>() as Set<string> | null,
   getCountFromServer: vi.fn((_query: unknown) => Promise.resolve({ data: () => ({ count: 3 }) })),
   /** The ids new documents get, in order; then "new-id". */
   ids: [] as string[],
@@ -35,6 +38,12 @@ vi.mock("firebase/firestore", () => ({
   getDocFromCache: (ref: { path: string }) => {
     firestore.calls.push(`cacheRead ${ref.path}`);
     return Promise.resolve({ exists: () => firestore.cached.has(ref.path) });
+  },
+  getDocFromServer: (ref: { path: string }) => {
+    firestore.calls.push(`serverRead ${ref.path}`);
+    const onServer = firestore.onServer;
+    if (!onServer) return Promise.reject(new Error("offline"));
+    return Promise.resolve({ exists: () => onServer.has(ref.path) });
   },
   getDocsFromServer: (q: { path: string; constraints: Record<string, unknown>[] }) => {
     firestore.serverQueries.push(q);
@@ -61,6 +70,7 @@ vi.mock("firebase/firestore", () => ({
   getCountFromServer: firestore.getCountFromServer,
   setDoc: firestore.setDoc,
   deleteDoc: firestore.deleteDoc,
+  updateDoc: firestore.updateDoc,
 }));
 
 const NEW = "users/u1/history/new-id";
@@ -74,7 +84,8 @@ const draft: HistoryDraft = {
 
 type Guard = <T>(write: () => Promise<T>) => Promise<T>;
 
-function setup(guard?: Guard) {
+/** Without `ready`, the account never gets ready, so nothing held is sent meanwhile. */
+function setup(guard?: Guard, ready = true) {
   let items: { id: string; draft: HistoryDraft }[] = [];
   const store: OutboxStore<HistoryDraft> = {
     load: () => items,
@@ -82,13 +93,14 @@ function setup(guard?: Guard) {
       items = next;
     },
   };
+  const routineStore = memoryStore();
   const log = createFirestoreHistoryLog({} as never, "u1", {
     store,
-    routineStore: memoryStore(),
-    whenReady: () => Promise.resolve(true),
+    routineStore,
+    whenReady: () => (ready ? Promise.resolve(true) : new Promise<boolean>(() => undefined)),
     guard,
   });
-  return { log, store };
+  return { log, store, routineStore };
 }
 
 function memoryStore(): OutboxStore<HistoryDraft> {
@@ -377,6 +389,159 @@ describe("history writes", () => {
         path: "users/u1/history",
         constraints: [{ where: ["finishedAt", ">=", 100] }, { where: ["finishedAt", "<", 200] }],
       });
+    });
+  });
+
+  describe("editing a routine session (history-session-edit T2, S1, S2, S7, S9, D3)", () => {
+    const PATH = "users/u1/history/r1";
+    const edited: RoutineSession = {
+      id: "r1",
+      routine: "Día A",
+      exercises: [
+        { name: "Press banca", sets: [{ reps: 10, weight: 60, weightUnit: "kg" }, { reps: 8 }] },
+      ],
+      finishedAt: 1_700_000_000_000,
+      activeMs: 1_800_000,
+      editedAt: 1_700_000_100_000,
+    };
+    const { id: _id, ...editedDraft } = edited;
+    const storedEdit = {
+      routine: "Día A",
+      exercises: "Press banca\t10x60kg 8",
+      finishedAt: 1_700_000_000_000,
+      activeMs: 1_800_000,
+      editedAt: 1_700_000_100_000,
+    };
+    const refusal = () => Object.assign(new Error("denied"), { code: "permission-denied" });
+
+    beforeEach(() => {
+      firestore.updateDoc.mockReset();
+      firestore.onServer = new Set();
+    });
+
+    it("writes the whole edited session, with editedAt, settling when the server answers", async () => {
+      firestore.updateDoc.mockResolvedValue(undefined);
+      const { log } = setup();
+      await expect(log.update(edited)).resolves.toBeUndefined();
+      expect(firestore.updateDoc).toHaveBeenCalledExactlyOnceWith(
+        { path: PATH, id: "r1" },
+        storedEdit,
+      );
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+    });
+
+    it("updates while holding the lock, until Firestore's cache has it, but not the server's answer", async () => {
+      firestore.updateDoc.mockImplementation((ref) => {
+        firestore.calls.push(`updateDoc ${ref.path}`);
+        return neverAnswered();
+      });
+      const { log } = setup(recordingGuard());
+      void log.update(edited);
+      await settle();
+      expect(firestore.calls).toEqual(["lock", `updateDoc ${PATH}`, `cacheRead ${PATH}`, "unlock"]);
+    });
+
+    it("revises a session still held on this device, so only the edited version is ever sent (S9)", async () => {
+      const { log, routineStore } = setup(undefined, false);
+      const { editedAt: _editedAt, ...original } = editedDraft;
+      routineStore.save([{ id: "r1", draft: { ...original, exercises: [{ sets: [{}] }] } }]);
+      let listed: HistoryEntry[] = [];
+      const stop = log.subscribe(
+        (items) => {
+          listed = items;
+        },
+        () => undefined,
+      );
+      expect(listed).toEqual([{ id: "r1", ...original, exercises: [{ sets: [{}] }] }]);
+      await expect(log.update(edited)).resolves.toBeUndefined();
+      expect(routineStore.load()).toEqual([{ id: "r1", draft: editedDraft }]);
+      // Still held, and listed as the edited version.
+      expect(listed).toEqual([edited]);
+      expect(firestore.updateDoc).not.toHaveBeenCalled();
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+      stop();
+    });
+
+    it("sends every stored key, so a removed weight, set or exercise is gone (T2b)", async () => {
+      firestore.updateDoc.mockResolvedValue(undefined);
+      const { log } = setup();
+      // Against `edited` ("Press banca\t10x60kg 8"), this drops the first set's weight and the second set.
+      const trimmed: RoutineSession = {
+        ...edited,
+        exercises: [{ name: "Press banca", sets: [{ reps: 10 }] }],
+      };
+      await log.update(trimmed);
+      const [, sent] = firestore.updateDoc.mock.calls[0] ?? [];
+      expect(sent).toEqual({ ...storedEdit, exercises: "Press banca\t10" });
+      expect(Object.keys(sent as object).sort()).toEqual(
+        ["activeMs", "editedAt", "exercises", "finishedAt", "routine"].sort(),
+      );
+    });
+
+    it("refuses an entry without a valid editedAt before revising the outbox or writing (T2b, R4-001)", async () => {
+      const { log, routineStore } = setup(undefined, false);
+      firestore.cached.add(PATH);
+      const held = [{ id: "r1", draft: { ...editedDraft, activeMs: 1 } }];
+      routineStore.save(held);
+      const { editedAt: _editedAt, ...withoutEditedAt } = edited;
+      for (const entry of [
+        withoutEditedAt,
+        { ...edited, editedAt: 1.5 },
+        { ...edited, editedAt: "later" as unknown as number },
+        { ...edited, editedAt: edited.finishedAt - 1 },
+        { ...edited, editedAt: -1 },
+      ]) {
+        await expect(log.update(entry)).rejects.toThrow();
+      }
+      expect(routineStore.load()).toEqual(held);
+      expect(firestore.updateDoc).not.toHaveBeenCalled();
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+    });
+
+    it("also updates it in Firestore when the held session was already handed to its cache", async () => {
+      firestore.updateDoc.mockResolvedValue(undefined);
+      firestore.cached.add(PATH);
+      const { log, routineStore } = setup(undefined, false);
+      routineStore.save([{ id: "r1", draft: { ...editedDraft, activeMs: 1 } }]);
+      await log.update(edited);
+      expect(routineStore.load()).toEqual([{ id: "r1", draft: editedDraft }]);
+      expect(firestore.updateDoc).toHaveBeenCalledExactlyOnceWith(
+        { path: PATH, id: "r1" },
+        storedEdit,
+      );
+    });
+
+    it("refuses a timer session without writing anything (S2)", async () => {
+      const { log, store, routineStore } = setup(undefined, false);
+      store.save([{ id: "t1", draft }]);
+      await expect(log.update({ id: "t1", ...draft })).rejects.toThrow();
+      expect(firestore.updateDoc).not.toHaveBeenCalled();
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+      expect(store.load()).toEqual([{ id: "t1", draft }]);
+      expect(routineStore.load()).toEqual([]);
+    });
+
+    it("writes nothing when the lock refuses, and passes the refusal on", async () => {
+      const lockRefusal = new Error("signed out in another tab");
+      const { log } = setup(() => Promise.reject(lockRefusal));
+      await expect(log.update(edited)).rejects.toBe(lockRefusal);
+      expect(firestore.updateDoc).not.toHaveBeenCalled();
+    });
+
+    it("says not-found when the server refused because the session was deleted elsewhere", async () => {
+      firestore.updateDoc.mockRejectedValue(refusal());
+      const { log } = setup();
+      await expect(log.update(edited)).rejects.toMatchObject({ code: "not-found" });
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+    });
+
+    it("passes the refusal on when the session is still there, or the server cannot be asked", async () => {
+      firestore.updateDoc.mockRejectedValue(refusal());
+      firestore.onServer = new Set([PATH]);
+      const { log } = setup();
+      await expect(log.update(edited)).rejects.toMatchObject({ code: "permission-denied" });
+      firestore.onServer = null;
+      await expect(log.update(edited)).rejects.toMatchObject({ code: "permission-denied" });
     });
   });
 });

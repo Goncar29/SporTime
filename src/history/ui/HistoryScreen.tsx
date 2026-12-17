@@ -1,17 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { StoreFailureKind } from "../../shared/domain/storeFailure";
-import { reportStoreFailure, storeFailureMessage } from "../../shared/ui/storeFailure";
+import {
+  reportStoreFailure,
+  storeFailureMessage,
+  storeFailureReason,
+} from "../../shared/ui/storeFailure";
 import { useLiveList } from "../../shared/ui/useLiveList";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import { loadedSince } from "../domain/calendar";
 import type { HistoryEntry } from "../domain/historyEntry";
+import type { RoutineSession } from "../domain/routineSession";
 import { streakEdge, trainedExercises, weekStart, weeklyStreak } from "../domain/progress";
 import { allRecords } from "../domain/records";
 import styles from "./HistoryScreen.module.css";
 import { PersonalRecords } from "./PersonalRecords";
 import { ProgressChart } from "./ProgressChart";
+import { SessionDetail } from "./SessionDetail";
 import { SessionRow } from "./SessionRow";
 import { TrainingCalendar } from "./TrainingCalendar";
 
@@ -24,6 +31,15 @@ interface HistoryScreenProps {
    * opens History (JD-A-002); none when it was saved.
    */
   saveFailure?: StoreFailureKind | null;
+}
+
+/** A session's edit the server refused once its detail was left: which session, and why. */
+interface EditFailure {
+  id: string;
+  /** The routine's name and when it finished, as the session was before the edit. */
+  name: string;
+  finishedAt: number;
+  kind: StoreFailureKind;
 }
 
 const HISTORY_VIEWS = ["sessions", "calendar", "progress"] as const;
@@ -96,6 +112,58 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
   // Without sessions there is no switch, so come back to them for when they return (R3-003).
   if (items?.length === 0 && view !== "sessions") setView("sessions");
 
+  /**
+   * The session whose detail is shown (history-session-edit T3, S4), by id so it follows the live
+   * list. The list stays rendered, hidden, under it: going back finds the view, the calendar's
+   * month and day, and the row that opened it as they were.
+   */
+  const [opened, setOpened] = useState<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const openSession = (entry: HistoryEntry) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpened(entry.id);
+  };
+  const closeSession = () => {
+    setOpened(null);
+  };
+  useEffect(() => {
+    if (opened !== null) return;
+    const back = opener.current;
+    opener.current = null;
+    if (back?.isConnected) back.focus();
+  }, [opened]);
+
+  /** Each session's latest save, by id, so only that one's refusal is said (T6). */
+  const latestSaves = useRef(new Map<string, number>());
+  const [editFailure, setEditFailure] = useState<EditFailure | null>(null);
+  /**
+   * Saves a session's edit (history-session-edit T4, T6, S6, S9), not awaited: the server never
+   * answers offline, and the log shows the change at once. A refusal of a save that a newer one of
+   * the same session superseded is not said. Otherwise `onRefused` says it on the detail, where
+   * the typed values come back, and returns false once that detail was left: then it is said
+   * here, naming the session, so it is never lost.
+   */
+  const saveSession = (
+    session: RoutineSession,
+    before: RoutineSession,
+    onRefused: (kind: StoreFailureKind) => boolean,
+  ) => {
+    const number = (latestSaves.current.get(session.id) ?? 0) + 1;
+    latestSaves.current.set(session.id, number);
+    setEditFailure((previous) => (previous?.id === session.id ? null : previous));
+    log.update(session).catch((error: unknown) => {
+      const kind = reportStoreFailure("Editing a finished session", error);
+      if (latestSaves.current.get(session.id) !== number) return;
+      if (onRefused(kind)) return;
+      setEditFailure({
+        id: session.id,
+        name: before.routine,
+        finishedAt: before.finishedAt,
+        kind,
+      });
+    });
+  };
+
   const remove = (entry: HistoryEntry) => {
     setPending(null);
     setRemoveFailure(null);
@@ -111,99 +179,132 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
   const streak = loadedStreak + (counted?.extra ?? 0);
 
   return (
-    <main className={styles.page}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>{t.history}</h1>
-      </header>
+    <>
+      <main className={styles.page} hidden={opened !== null}>
+        <header className={styles.header}>
+          <h1 className={styles.title}>{t.history}</h1>
+        </header>
 
-      {streak > 0 && (
-        <p className={styles.streak}>
-          {counted?.atLeast ? t.weeklyStreakAtLeast(streak) : t.weeklyStreak(streak)}
-        </p>
-      )}
+        {streak > 0 && (
+          <p className={styles.streak}>
+            {counted?.atLeast ? t.weeklyStreakAtLeast(streak) : t.weeklyStreak(streak)}
+          </p>
+        )}
 
-      {saveFailure && (
-        <p className={styles.error} role="alert">
-          {storeFailureMessage(t, saveFailure, t.sessionSaveFailed)}
-        </p>
-      )}
+        {saveFailure && (
+          <p className={styles.error} role="alert">
+            {storeFailureMessage(t, saveFailure, t.sessionSaveFailed)}
+          </p>
+        )}
 
-      {failed && (
-        <p className={styles.error} role="alert">
-          {storeFailureMessage(t, failure ?? "unknown", t.loadHistoryFailed)}
-        </p>
-      )}
+        {failed && (
+          <p className={styles.error} role="alert">
+            {storeFailureMessage(t, failure ?? "unknown", t.loadHistoryFailed)}
+          </p>
+        )}
 
-      {removeFailure && (
-        <p className={styles.error} role="alert">
-          {storeFailureMessage(t, removeFailure, t.deleteSessionFailed)}
-        </p>
-      )}
+        {removeFailure && (
+          <p className={styles.error} role="alert">
+            {storeFailureMessage(t, removeFailure, t.deleteSessionFailed)}
+          </p>
+        )}
 
-      {items === null && !failed && <p className={styles.empty}>{t.loading}</p>}
+        {editFailure && (
+          <p className={styles.error} role="alert">
+            {[
+              t.sessionUpdateFailedOf(
+                isolate(editFailure.name),
+                dates.format(editFailure.finishedAt),
+              ),
+              storeFailureReason(t, editFailure.kind),
+            ]
+              .filter((part) => part !== null)
+              .join(" ")}
+          </p>
+        )}
 
-      {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
+        {items === null && !failed && <p className={styles.empty}>{t.loading}</p>}
 
-      {items && items.length > 0 && (
-        <div className={styles.views} role="group" aria-label={t.historyView}>
-          {HISTORY_VIEWS.map((option) => (
-            <button
-              key={option}
-              className={styles.view}
-              aria-pressed={option === view}
-              onClick={() => {
-                setView(option);
-              }}
-            >
-              {viewLabels[option]}
-            </button>
-          ))}
-        </div>
-      )}
+        {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
 
-      {items && items.length > 0 && view === "calendar" && (
-        <TrainingCalendar entries={items} now={time} since={loadedSince(items, full)} />
-      )}
+        {items && items.length > 0 && (
+          <div className={styles.views} role="group" aria-label={t.historyView}>
+            {HISTORY_VIEWS.map((option) => (
+              <button
+                key={option}
+                className={styles.view}
+                aria-pressed={option === view}
+                onClick={() => {
+                  setView(option);
+                }}
+              >
+                {viewLabels[option]}
+              </button>
+            ))}
+          </div>
+        )}
 
-      {items && view === "progress" && (
-        <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
-      )}
+        {items && items.length > 0 && view === "calendar" && (
+          <TrainingCalendar
+            entries={items}
+            now={time}
+            since={loadedSince(items, full)}
+            onOpen={openSession}
+          />
+        )}
 
-      {items && view === "progress" && (
-        <PersonalRecords entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
-      )}
+        {items && view === "progress" && (
+          <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+        )}
 
-      {items &&
-        view === "progress" &&
-        trainedExercises(items).length === 0 &&
-        allRecords(items).length === 0 && <p className={styles.empty}>{t.progressEmpty}</p>}
+        {items && view === "progress" && (
+          <PersonalRecords entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+        )}
 
-      {items && items.length > 0 && view === "sessions" && (
-        <ul className={styles.list}>
-          {items.map((entry) => (
-            <SessionRow
-              key={entry.id}
-              entry={entry}
-              when={dates.format(entry.finishedAt)}
-              onRemove={() => {
-                setPending(entry);
-              }}
-            />
-          ))}
-        </ul>
-      )}
+        {items &&
+          view === "progress" &&
+          trainedExercises(items).length === 0 &&
+          allRecords(items).length === 0 && <p className={styles.empty}>{t.progressEmpty}</p>}
 
-      {pending && (
-        <ConfirmDialog
-          title={t.confirmDeleteSession}
-          onConfirm={() => {
-            remove(pending);
-          }}
-          onCancel={() => {
-            setPending(null);
-          }}
+        {items && items.length > 0 && view === "sessions" && (
+          <ul className={styles.list}>
+            {items.map((entry) => (
+              <SessionRow
+                key={entry.id}
+                entry={entry}
+                when={dates.format(entry.finishedAt)}
+                onOpen={() => {
+                  openSession(entry);
+                }}
+                onRemove={() => {
+                  setPending(entry);
+                }}
+              />
+            ))}
+          </ul>
+        )}
+
+        {pending && (
+          <ConfirmDialog
+            title={t.confirmDeleteSession}
+            onConfirm={() => {
+              remove(pending);
+            }}
+            onCancel={() => {
+              setPending(null);
+            }}
+          />
+        )}
+      </main>
+      {opened !== null && (
+        <SessionDetail
+          key={opened}
+          entry={items?.find(({ id }) => id === opened) ?? null}
+          now={now}
+          onSave={saveSession}
+          onBack={closeSession}
         />
       )}
-    </main>
+    </>
   );
 }

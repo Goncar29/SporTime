@@ -156,7 +156,7 @@ describe("ownership", () => {
     });
   }
 
-  it("keeps a history entry immutable", async () => {
+  it("keeps a timer session immutable (history-session-edit S2, D3)", async () => {
     await seed(entryPath("alice"), entry);
     const changed = { ...entry, config: defaultConfig("amrap") };
     await assertFails(
@@ -356,7 +356,7 @@ describe("routine session in the history (S1, S4, S6)", () => {
     await assertFails(add({ ...session, activeMs: 1.5 }));
   });
 
-  it("refuses a timer session mixed with a routine's fields, and keeps entries unchangeable", async () => {
+  it("refuses a timer session mixed with a routine's fields, and a change without editedAt", async () => {
     const timer = { config, finishedAt: 5, activeMs: 10, marks: 2 };
     await assertFails(add({ ...timer, routine: "x" }));
     await assertFails(add({ ...timer, exercises: "Remo\t10" }));
@@ -372,6 +372,261 @@ describe("routine session in the history (S1, S4, S6)", () => {
     await assertFails(add({ ...session, config }));
     const { exercises: _, ...withoutExercises } = session;
     await assertFails(add(withoutExercises));
+  });
+});
+
+describe("editing a routine session in the history (history-session-edit T2, S1, S2, S3, S7, D3)", () => {
+  const path = "users/alice/history/r1";
+  const finishedAt = 1_700_000_000_000;
+  const original = toStoredRoutineSession({
+    routine: "Día A",
+    exercises: [{ name: "Press banca", sets: [{ reps: 10, weight: 60, weightUnit: "kg" }] }],
+    finishedAt,
+    activeMs: 1_800_000,
+  });
+  const edited = toStoredRoutineSession({
+    routine: "Día A",
+    exercises: [
+      { name: "Press inclinado", sets: [{ reps: 9, weight: 62.5, weightUnit: "lb" }, { reps: 8 }] },
+      { name: "Remo", sets: [{}] },
+    ],
+    finishedAt: finishedAt - 3_600_000,
+    activeMs: 2_400_000,
+    editedAt: finishedAt + 60_000,
+  });
+  const editedAt = finishedAt + 60_000;
+  const write = (data: object, db = asUser("alice")) => setDoc(doc(db, path), data);
+  const timer = { config: toStoredConfig(config), finishedAt, activeMs: 10, marks: 2 };
+
+  it("lets the owner replace a routine session with an edited one carrying editedAt", async () => {
+    expect(edited).toHaveProperty("editedAt", finishedAt + 60_000);
+    await seed(path, original);
+    await assertSucceeds(write(edited));
+    // Edited again, and as an update of every field, as the app sends it.
+    await assertSucceeds(
+      updateDoc(doc(asUser("alice"), path), { ...edited, editedAt: finishedAt + 120_000 }),
+    );
+    await assertSucceeds(write({ ...edited, editedAt: finishedAt + 120_000 }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      const stored = await getDoc(doc(context.firestore(), path));
+      expect(stored.data()).toEqual({ ...edited, editedAt: finishedAt + 120_000 });
+    });
+  });
+
+  it("accepts editedAt equal to finishedAt, and a session created with editedAt (held, then revised)", async () => {
+    await seed(path, original);
+    await assertSucceeds(write({ ...original, editedAt: finishedAt }));
+    await assertSucceeds(setDoc(freshDoc("history"), edited));
+  });
+
+  it("refuses an edit without editedAt, also one that drops it", async () => {
+    await seed(path, original);
+    const { editedAt: _editedAt, ...withoutEditedAt } = edited;
+    await assertFails(write(withoutEditedAt));
+    await assertFails(updateDoc(doc(asUser("alice"), path), { activeMs: 1 }));
+    await seed(path, edited);
+    await assertFails(write(withoutEditedAt));
+    await assertFails(updateDoc(doc(asUser("alice"), path), { editedAt: deleteField() }));
+  });
+
+  it("refuses a partial update after an edit, which would keep the old editedAt (T2b, R1-001)", async () => {
+    await seed(path, edited);
+    await assertFails(updateDoc(doc(asUser("alice"), path), { activeMs: 1 }));
+    await assertFails(updateDoc(doc(asUser("alice"), path), { exercises: "Remo\t5" }));
+    // The whole session again, changed, but with the stored editedAt.
+    await assertFails(write({ ...edited, activeMs: 1 }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      const stored = await getDoc(doc(context.firestore(), path));
+      expect(stored.data()).toEqual(edited);
+    });
+  });
+
+  it("allows a second edit with a new editedAt, and the resend of it (T2b)", async () => {
+    await seed(path, edited);
+    const again = { ...edited, activeMs: 1, editedAt: editedAt + 1 };
+    await assertSucceeds(updateDoc(doc(asUser("alice"), path), again));
+    // An outbox resend of the edit already written is an identical rewrite.
+    await assertSucceeds(write(again));
+    await assertSucceeds(updateDoc(doc(asUser("alice"), path), again));
+  });
+
+  it("refuses an edit whose editedAt is older than the stored one, even when it differs (T2c, L10)", async () => {
+    await seed(path, edited);
+    const changed = { ...edited, activeMs: 1 };
+    for (const older of [editedAt - 1, finishedAt]) {
+      await assertFails(write({ ...changed, editedAt: older }));
+      await assertFails(updateDoc(doc(asUser("alice"), path), { ...changed, editedAt: older }));
+    }
+    await env.withSecurityRulesDisabled(async (context) => {
+      const stored = await getDoc(doc(context.firestore(), path));
+      expect(stored.data()).toEqual(edited);
+    });
+    await assertSucceeds(write({ ...changed, editedAt: editedAt + 1 }));
+  });
+
+  it("refuses renaming the routine on an edit (T2c, S3, L10)", async () => {
+    await seed(path, original);
+    await assertFails(write({ ...edited, routine: "Día B" }));
+    await assertFails(updateDoc(doc(asUser("alice"), path), { ...edited, routine: "Día B" }));
+    await assertFails(
+      updateDoc(doc(asUser("alice"), path), { routine: "Día B", editedAt: finishedAt + 1 }),
+    );
+    await seed(path, edited);
+    await assertFails(write({ ...edited, routine: "Día B", editedAt: editedAt + 1 }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      const stored = await getDoc(doc(context.firestore(), path));
+      expect(stored.data()).toEqual(edited);
+    });
+    // The same name, edited, still passes.
+    await assertSucceeds(write({ ...edited, editedAt: editedAt + 1 }));
+  });
+
+  it("refuses updating a session that does not exist (T2b)", async () => {
+    await assertFails(updateDoc(doc(asUser("alice"), path), edited));
+    await env.withSecurityRulesDisabled(async (context) => {
+      expect((await getDoc(doc(context.firestore(), path))).exists()).toBe(false);
+    });
+  });
+
+  it("refuses an edit that moves finishedAt after editedAt (T2b)", async () => {
+    await seed(path, original);
+    await assertFails(write({ ...edited, finishedAt: editedAt + 1 }));
+    await assertFails(
+      updateDoc(doc(asUser("alice"), path), { ...edited, finishedAt: editedAt + 1 }),
+    );
+    await assertSucceeds(write({ ...edited, finishedAt: editedAt }));
+  });
+
+  it("refuses editedAt before the session finished or not a timestamp, on create and on edit", async () => {
+    await seed(path, original);
+    for (const editedAt of [edited.finishedAt - 1, -1, 1.5, "today", null, MAX_TIMESTAMP_MS + 1]) {
+      await assertFails(write({ ...edited, editedAt }));
+      await assertFails(setDoc(freshDoc("history"), { ...edited, editedAt }));
+    }
+  });
+
+  it("refuses turning a routine session into a timer session, or a timer session into a routine session", async () => {
+    await seed(path, original);
+    await assertFails(write(timer));
+    await assertFails(write({ ...timer, editedAt: finishedAt + 1 }));
+    await seed(path, timer);
+    await assertFails(write(edited));
+    await assertFails(write({ ...edited, editedAt: finishedAt + 1 }));
+  });
+
+  it("refuses an edited session with an extra field, or out of the limits", async () => {
+    await seed(path, original);
+    await assertFails(write({ ...edited, note: "x" }));
+    await assertFails(write({ ...edited, marks: 0 }));
+    await assertFails(updateDoc(doc(asUser("alice"), path), { ...edited, config: timer.config }));
+    for (const exercises of [
+      "Remo\t1000",
+      "Remo\t0",
+      "Remo\tx1001kg",
+      `Remo\t${Array(SESSION_LIMITS.setsPerExercise + 1)
+        .fill("5")
+        .join(" ")}`,
+      Array(SESSION_LIMITS.exercises + 1)
+        .fill("Remo\t10")
+        .join("\n"),
+      "",
+    ]) {
+      await assertFails(write({ ...edited, exercises }));
+    }
+    for (const change of [
+      { activeMs: 604_800_001 },
+      { activeMs: -1 },
+      { finishedAt: -1 },
+      { routine: "  " },
+    ]) {
+      await assertFails(write({ ...edited, ...change }));
+    }
+  });
+
+  it("refuses an edit by another user or anyone signed out, and leaves the session as it was", async () => {
+    await seed(path, original);
+    await assertFails(write(edited, asUser("mallory")));
+    await assertFails(write(edited, asGuest()));
+    await env.withSecurityRulesDisabled(async (context) => {
+      const stored = await getDoc(doc(context.firestore(), path));
+      expect(stored.data()).toEqual(original);
+    });
+  });
+
+  it("still accepts an identical rewrite of a timer session and of an edited session", async () => {
+    await seed(path, timer);
+    await assertSucceeds(write(timer));
+    await seed(path, edited);
+    await assertSucceeds(write(edited));
+  });
+});
+
+describe("editing a routine session: verifier probes (history-session-edit T2c, L10)", () => {
+  const path = "users/alice/history/p1";
+  const finishedAt = 1_700_000_000_000;
+  const E = finishedAt + 60_000;
+  const stored = toStoredRoutineSession({
+    routine: "Día A",
+    exercises: [{ name: "Remo", sets: [{ reps: 10 }] }],
+    finishedAt,
+    activeMs: 1_800_000,
+    editedAt: E,
+  });
+  const next = { ...stored, activeMs: 1, editedAt: E + 1 };
+  const timer = { config: toStoredConfig(config), finishedAt, activeMs: 10, marks: 2 };
+  // withSecurityRulesDisabled does not pass the callback's result back.
+  const storedNow = async () => {
+    let data: unknown;
+    await env.withSecurityRulesDisabled(async (context) => {
+      data = (await getDoc(doc(context.firestore(), path))).data();
+    });
+    return data;
+  };
+
+  it("refuses another user and anyone signed out on setDoc, updateDoc and create", async () => {
+    await seed(path, stored);
+    for (const db of [asUser("mallory"), asGuest()]) {
+      await assertFails(setDoc(doc(db, path), next));
+      await assertFails(updateDoc(doc(db, path), next));
+      await assertFails(setDoc(doc(db, "users/alice/history/new"), next));
+    }
+    expect(await storedNow()).toEqual(stored);
+  });
+
+  it("refuses an updateDoc of a timer session carrying editedAt", async () => {
+    await seed(path, timer);
+    await assertFails(updateDoc(doc(asUser("alice"), path), { editedAt: E }));
+    await assertFails(updateDoc(doc(asUser("alice"), path), { ...timer, editedAt: E }));
+    expect(await storedNow()).toEqual(timer);
+  });
+
+  it("refuses editedAt of the wrong type, and an extra editedAtMs", async () => {
+    await seed(path, stored);
+    for (const editedAt of [E + 0.5, String(E + 1), true, {}, [E + 1]]) {
+      await assertFails(setDoc(doc(asUser("alice"), path), { ...next, editedAt }));
+      await assertFails(updateDoc(doc(asUser("alice"), path), { ...next, editedAt }));
+    }
+    await assertFails(setDoc(doc(asUser("alice"), path), { ...next, editedAtMs: E + 1 }));
+    await assertFails(updateDoc(doc(asUser("alice"), path), { ...next, editedAtMs: E + 1 }));
+    expect(await storedNow()).toEqual(stored);
+  });
+
+  it("accepts an edit to a session exactly at the limits", async () => {
+    const routine = "r".repeat(40);
+    await seed(path, { ...stored, routine });
+    const line = `${"n".repeat(40)}\t${Array(SESSION_LIMITS.setsPerExercise).fill("999x1000.0lb").join(" ")}`;
+    const exercises = Array(SESSION_LIMITS.exercises).fill(line).join("\n");
+    const atLimits = { ...next, routine, exercises, activeMs: 604_800_000 };
+    await assertSucceeds(updateDoc(doc(asUser("alice"), path), atLimits));
+    await assertSucceeds(setDoc(doc(asUser("alice"), path), { ...atLimits, editedAt: E + 2 }));
+    expect(await storedNow()).toEqual({ ...atLimits, editedAt: E + 2 });
+  });
+
+  it("refuses an update with a fresh editedAt after the session was deleted, and keeps it missing", async () => {
+    await seed(path, stored);
+    await assertSucceeds(deleteDoc(doc(asUser("alice"), path)));
+    await assertFails(updateDoc(doc(asUser("alice"), path), next));
+    expect(await storedNow()).toBeUndefined();
   });
 });
 

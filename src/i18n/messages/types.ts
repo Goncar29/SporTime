@@ -535,4 +535,48 @@ export interface Messages {
   bodyChartLast(value: string): string;
   /** The measure has entries, none in the range chosen. */
   bodyChartNone: string;
+  /**
+   * A History session row's button that opens its detail (history-session-edit T3, S4): `name` is
+   * a routine's name, which arrives isolated, or a timer's mode label, which arrives as is; `when`
+   * as the row shows it.
+   */
+  openSession(name: string, when: string): string;
+  /** The detail's mark for a session edited after it finished (S7). */
+  sessionEdited: string;
+  sessionWhen: string;
+  sessionDuration: string;
+  /** The title of the detail's table of exercises (S5). */
+  sessionExercises: string;
+  /** The title of a timer session's settings, shown read-only (D1). */
+  timerSettings: string;
+  /** The detail opened was deleted meanwhile (here or on another device). */
+  sessionGone: string;
+  /** The edit form (T4, S3): its title and fields. */
+  editSession: string;
+  sessionDate: string;
+  sessionTime: string;
+  durationMinutes: string;
+  durationSeconds: string;
+  setNumber(position: number): string;
+  addSet: string;
+  removeSet(set: number, exercise: number): string;
+  exerciseNameTooLong(max: number): string;
+  sessionNeedsSet: string;
+  sessionNeedsExercise: string;
+  sessionExerciseLimit(max: number): string;
+  sessionDateInvalid: string;
+  sessionTimeInvalid: string;
+  sessionInFuture: string;
+  sessionDurationInvalid: string;
+  sessionDurationTooLong: string;
+  /** Asked before saving the edit (S6). */
+  confirmSaveSession: string;
+  confirmSaveSessionMessage: string;
+  sessionUpdated: string;
+  sessionUpdateFailed: string;
+  /**
+   * In History, a save of a session's edit refused after its detail was left (T6, S6, S9): which
+   * session, by its routine name, isolated, and `when` as its row shows it; why follows apart.
+   */
+  sessionUpdateFailedOf(name: string, when: string): string;
 }

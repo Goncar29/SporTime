@@ -1,9 +1,8 @@
-/* Two columns; the delete button, when there is one, opens a third beside both rows. */
+/* The session's summary, a button when it opens its detail, and its delete button beside it. */
 .item {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 12px;
-  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border-radius: 12px;
   background: var(--surface);
 }
@@ -13,7 +12,37 @@
   background: var(--ground);
 }
 
+/* Two columns: the name and the duration, then when and what was logged. */
+.summary {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+/* The whole summary is the tap target; it looks like the row, not like a button. */
+.open {
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.open:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
 .mode {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 1.375rem;
   font-weight: 800;
   text-transform: uppercase;
@@ -32,11 +61,10 @@
 }
 
 .remove {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  align-self: center;
+  flex-shrink: 0;
   width: 48px;
   height: 48px;
+  margin-inline-end: 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
   color: var(--muted);

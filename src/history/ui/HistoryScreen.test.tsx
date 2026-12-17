@@ -37,6 +37,7 @@ const logOf = (
   },
   add: () => Promise.resolve(),
   remove: () => Promise.resolve(),
+  update: () => Promise.resolve(),
   countFinishedBetween,
   listAll: () => Promise.resolve(list),
 });
@@ -544,7 +545,10 @@ describe("HistoryScreen", () => {
       expect(within(item!).getByText("Día A")).toBeInTheDocument();
       expect(within(item!).getByText("30:00")).toBeInTheDocument();
       expect(within(item!).getByText("2 exercises · 3 sets")).toBeInTheDocument();
-      expect(day.queryByRole("button")).not.toBeInTheDocument();
+      // Each one opens its detail (history-session-edit S4); none is deleted from here.
+      expect(day.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(
+        [expect.stringMatching(/^Open \u2068Día A\u2069, /)],
+      );
       expect(sessions()).toHaveLength(0);
     });
 

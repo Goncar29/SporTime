@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, type Firestore } from "firebase/firestore";
+import { deleteDoc, doc, getDoc, setDoc, type Firestore } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createFirestoreHistoryLog } from "../src/history/infrastructure/firestoreHistoryLog";
 import { createFirestoreWorkoutLibrary } from "../src/workouts/infrastructure/firestoreWorkoutLibrary";
@@ -202,6 +202,84 @@ describe("Firestore history log", () => {
     expect(entry).toMatchObject({ routine: "Día A", finishedAt: 8 });
     expect(store.load()).toEqual([]);
     expect(routineStore.load()).toEqual([]);
+  });
+});
+
+describe("editing a routine session through the real rules (history-session-edit T2, S1, S2, S7, D3)", () => {
+  const session = {
+    routine: "Día A",
+    exercises: [
+      { name: "Press banca", sets: [{ reps: 10, weight: 60, weightUnit: "kg" as const }] },
+    ],
+    finishedAt: 1_000,
+    activeMs: 60_000,
+  };
+
+  it("replaces the stored session with the edited one, editedAt included, and lists it", async () => {
+    const log = logFor("alice");
+    await log.add(session);
+    const [entry] = await nextValue(log.subscribe, (items) => items.length === 1);
+    const edited = {
+      id: entry?.id ?? "",
+      routine: "Día A",
+      exercises: [
+        {
+          name: "Press inclinado",
+          sets: [{ reps: 9, weight: 62.5, weightUnit: "lb" as const }, {}],
+        },
+      ],
+      finishedAt: 900,
+      activeMs: 90_000,
+      editedAt: 5_000,
+    };
+    await log.update(edited);
+    const [listed] = await nextValue(log.subscribe, (items) => items[0]?.finishedAt === 900);
+    expect(listed).toEqual(edited);
+    await env.withSecurityRulesDisabled(async (context) => {
+      const stored = await getDoc(doc(context.firestore(), `users/alice/history/${edited.id}`));
+      expect(stored.data()).toEqual({
+        routine: "Día A",
+        exercises: "Press inclinado\t9x62.5lb -",
+        finishedAt: 900,
+        activeMs: 90_000,
+        editedAt: 5_000,
+      });
+    });
+  });
+
+  it("is refused for a timer session, which stays as it was (S2)", async () => {
+    const log = logFor("alice");
+    const timer = { config: defaultConfig("tabata"), finishedAt: 7, activeMs: 1_000, marks: 0 };
+    await log.add(timer);
+    const [entry] = await nextValue(log.subscribe, (items) => items.length === 1);
+    await expect(log.update({ ...entry!, activeMs: 2_000 })).rejects.toThrow();
+    // Sent to the server, which refuses it (the session is still there, so not not-found).
+    await expect(
+      log.update({ id: entry?.id ?? "", ...session, editedAt: 2_000 }),
+    ).rejects.toMatchObject({ code: "permission-denied" });
+    expect(await nextValue(log.subscribe, (items) => items.length === 1)).toEqual([
+      { id: entry?.id, ...timer },
+    ]);
+  });
+
+  it("says not-found for a session deleted elsewhere, and never brings it back", async () => {
+    const log = logFor("alice");
+    await log.add(session);
+    const [entry] = await nextValue(log.subscribe, (items) => items.length === 1);
+    const id = entry?.id ?? "";
+    await env.withSecurityRulesDisabled(async (context) => {
+      await deleteDoc(doc(context.firestore(), `users/alice/history/${id}`));
+    });
+    await expect(logFor("alice").update({ id, ...session, editedAt: 2_000 })).rejects.toMatchObject(
+      {
+        code: "not-found",
+      },
+    );
+    await env.withSecurityRulesDisabled(async (context) => {
+      expect((await getDoc(doc(context.firestore(), `users/alice/history/${id}`))).exists()).toBe(
+        false,
+      );
+    });
   });
 });
 

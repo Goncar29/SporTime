@@ -11,6 +11,7 @@ import {
 } from "../../history/domain/records";
 import {
   SESSION_LIMITS,
+  parseLoggedReps,
   type LoggedSet,
   type RoutineSessionDraft,
 } from "../../history/domain/routineSession";
@@ -19,7 +20,6 @@ import { focusIsLost } from "../../shared/ui/useHeadingFocus";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { PlateSettingsStore } from "../../plates/application/ports";
 import {
-  ROUTINE_LIMITS,
   WEIGHT_UNITS,
   formatReps,
   formatRest,
@@ -64,16 +64,6 @@ interface Inputs {
   reps: string;
   weight: string;
   unit: WeightUnit;
-}
-
-/** Reads the reps of a set done: one whole number, or nothing; null when invalid. */
-function parseSetReps(text: string): number | null | undefined {
-  const trimmed = text.trim();
-  if (trimmed === "") return undefined;
-  if (!/^\d{1,4}$/.test(trimmed)) return null;
-  const reps = Number(trimmed);
-  const { min, max } = ROUTINE_LIMITS.reps;
-  return reps >= min && reps <= max ? reps : null;
 }
 
 /**
@@ -211,7 +201,7 @@ export function TrainingScreen({
   const change = (next: Partial<Inputs>) => {
     setTyped({ ...inputs, ...next });
   };
-  const reps = parseSetReps(inputs.reps);
+  const reps = parseLoggedReps(inputs.reps);
   const weight = parseWeightInput(inputs.weight);
   const invalid = reps === null || weight === null;
 

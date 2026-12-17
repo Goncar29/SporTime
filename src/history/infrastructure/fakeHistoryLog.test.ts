@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { defaultConfig } from "../../workouts/domain/workout";
 import type { HistoryEntry } from "../domain/historyEntry";
+import type { RoutineSession } from "../domain/routineSession";
 import { createFakeHistoryLog } from "./fakeHistoryLog";
 
 const at = (finishedAt: number) => ({
@@ -52,5 +53,73 @@ describe("createFakeHistoryLog", () => {
 
   it("lists nothing for a user with no sessions", async () => {
     await expect(createFakeHistoryLog("nobody").listAll()).resolves.toEqual([]);
+  });
+
+  describe("update (history-session-edit T1, S1, S2)", () => {
+    const routine = {
+      routine: "Día A",
+      exercises: [
+        { name: "Press banca", sets: [{ reps: 10, weight: 60, weightUnit: "kg" as const }] },
+      ],
+      finishedAt: 50,
+      activeMs: 1_000,
+    };
+
+    async function stored(log: ReturnType<typeof createFakeHistoryLog>) {
+      return log.listAll();
+    }
+
+    it("replaces a routine session with its edited version", async () => {
+      const log = createFakeHistoryLog("u1");
+      await log.add(at(10));
+      await log.add(routine);
+      const [session] = (await stored(log)).filter((entry) => "routine" in entry);
+      const edited: RoutineSession = {
+        ...(session as RoutineSession),
+        exercises: [{ name: "Remo", sets: [{ reps: 12 }, {}] }],
+        finishedAt: 40,
+        activeMs: 2_000,
+        editedAt: 60,
+      };
+      await log.update(edited);
+      const listed = await stored(log);
+      expect(listed).toHaveLength(2);
+      expect(listed.find(({ id }) => id === edited.id)).toEqual(edited);
+    });
+
+    it("refuses to change a timer session, leaving it as it was (S2)", async () => {
+      const log = createFakeHistoryLog("u1");
+      await log.add(at(10));
+      const [timer] = await stored(log);
+      await expect(log.update({ ...timer!, finishedAt: 11 })).rejects.toThrow();
+      await expect(stored(log)).resolves.toEqual([timer]);
+    });
+
+    it("refuses to turn a timer session into a routine session", async () => {
+      const log = createFakeHistoryLog("u1");
+      await log.add(at(10));
+      const [timer] = await stored(log);
+      await expect(log.update({ id: timer!.id, ...routine, editedAt: 60 })).rejects.toThrow();
+      await expect(stored(log)).resolves.toEqual([timer]);
+    });
+
+    it("refuses an edit without a valid editedAt, leaving the session as it was (T2b)", async () => {
+      const log = createFakeHistoryLog("u1");
+      await log.add(routine);
+      const [session] = await stored(log);
+      for (const editedAt of [undefined, 1.5, "later" as unknown as number, 49, -1]) {
+        await expect(log.update({ ...session!, activeMs: 2_000, editedAt })).rejects.toThrow();
+      }
+      await expect(stored(log)).resolves.toEqual([session]);
+    });
+
+    it("never brings back a session deleted meanwhile", async () => {
+      const log = createFakeHistoryLog("u1");
+      await log.add(routine);
+      const [session] = await stored(log);
+      await log.remove(session!.id);
+      await expect(log.update({ ...session!, editedAt: 60 })).rejects.toThrow();
+      await expect(stored(log)).resolves.toEqual([]);
+    });
   });
 });
