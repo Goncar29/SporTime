@@ -147,6 +147,34 @@ describe("applySessionEdit", () => {
     ]);
   });
 
+  it("refuses a weight above 1000 in either unit (T2b)", () => {
+    const errors = errorsOf(
+      applySessionEdit(
+        session,
+        edit({
+          exercises: [
+            {
+              name: "A",
+              sets: [
+                { reps: "", weight: "1001", unit: "kg" },
+                { reps: "5", weight: "1000.5", unit: "lb" },
+                { reps: "", weight: "9999", unit: "lb" },
+                { reps: "", weight: "10000", unit: "kg" },
+              ],
+            },
+          ],
+        }),
+        NOW,
+      ),
+    );
+    expect(errors.exercise[0]?.set).toEqual([
+      { weight: "invalid" },
+      { weight: "invalid" },
+      { weight: "invalid" },
+      { weight: "invalid" },
+    ]);
+  });
+
   it("refuses a weight with a unit it does not know", () => {
     const errors = errorsOf(
       applySessionEdit(
@@ -231,9 +259,26 @@ describe("applySessionEdit", () => {
   });
 
   it("refuses a date or time it cannot read", () => {
-    for (const date of ["", "2026-02-30", "2026-13-01", "12/12/2026", "1969-12-31"]) {
+    for (const date of [
+      "",
+      "2026-02-30",
+      "2026-13-01",
+      "12/12/2026",
+      "1969-12-31",
+      // February 29 in a year that is not a leap year (T2b).
+      "2026-02-29",
+      "2100-02-29",
+      // Year 1, which Date would read as 1901 if given as a number below 100 (T2b).
+      "0001-01-01",
+      "0099-06-15",
+    ]) {
       expect(errorsOf(applySessionEdit(session, edit({ date }), NOW)).date).toBe("invalid");
     }
+    // February 29 in a leap year is a date.
+    expect(
+      sessionOf(applySessionEdit(session, edit({ date: "2024-02-29", time: "10:00" }), NOW))
+        .finishedAt,
+    ).toBe(new Date(2024, 1, 29, 10, 0).getTime());
     for (const time of ["", "24:00", "7:5", "12:60", "noon"]) {
       expect(errorsOf(applySessionEdit(session, edit({ time }), NOW)).time).toBe("invalid");
     }
@@ -292,6 +337,16 @@ describe("applySessionEdit", () => {
     const kept = sessionOf(applySessionEdit(ahead, sessionEditOf(ahead), NOW));
     expect(kept.finishedAt).toBe(NOW + 60_000);
     expect(kept.editedAt).toBe(NOW + 60_000);
+  });
+
+  it("gives a second edit a newer editedAt than the stored one, as the rules require (S7, D3)", () => {
+    // Edited before with a clock ahead of this one: the next mark still moves forward.
+    const ahead = { ...session, finishedAt: NOW + 60_000, editedAt: NOW + 60_000 };
+    expect(sessionOf(applySessionEdit(ahead, sessionEditOf(ahead), NOW)).editedAt).toBe(
+      NOW + 60_001,
+    );
+    const sameMs = { ...session, editedAt: NOW };
+    expect(sessionOf(applySessionEdit(sameMs, sessionEditOf(sameMs), NOW)).editedAt).toBe(NOW + 1);
   });
 
   it("reports every field error at once and has none when valid", () => {

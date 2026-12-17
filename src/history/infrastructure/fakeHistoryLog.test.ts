@@ -103,6 +103,16 @@ describe("createFakeHistoryLog", () => {
       await expect(stored(log)).resolves.toEqual([timer]);
     });
 
+    it("refuses an edit without a valid editedAt, leaving the session as it was (T2b)", async () => {
+      const log = createFakeHistoryLog("u1");
+      await log.add(routine);
+      const [session] = await stored(log);
+      for (const editedAt of [undefined, 1.5, "later" as unknown as number, 49, -1]) {
+        await expect(log.update({ ...session!, activeMs: 2_000, editedAt })).rejects.toThrow();
+      }
+      await expect(stored(log)).resolves.toEqual([session]);
+    });
+
     it("never brings back a session deleted meanwhile", async () => {
       const log = createFakeHistoryLog("u1");
       await log.add(routine);

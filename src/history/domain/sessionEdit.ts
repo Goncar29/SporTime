@@ -240,8 +240,9 @@ export function applySessionEdit(
       exercises: exercises.map(({ exercise }) => exercise),
       finishedAt,
       activeMs,
-      // Never before it finished, even when that was stored by a clock ahead of this one.
-      editedAt: Math.max(Math.trunc(now), finishedAt),
+      // Never before it finished, even when that was stored by a clock ahead of this one, and
+      // always after an earlier edit: the rules refuse an edit that keeps the stored mark.
+      editedAt: Math.max(Math.trunc(now), finishedAt, (original.editedAt ?? -1) + 1),
     },
   };
 }

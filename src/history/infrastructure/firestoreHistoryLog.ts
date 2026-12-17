@@ -28,7 +28,7 @@ import {
   type HistoryDraft,
   type HistoryEntry,
 } from "../domain/historyEntry";
-import { toStoredRoutineSession } from "../domain/routineSession";
+import { isEditedAt, toStoredRoutineSession } from "../domain/routineSession";
 import { toStoredConfig } from "../../workouts/domain/workout";
 import { routeHistoryDrafts } from "./historyOutboxStores";
 
@@ -146,6 +146,11 @@ export function createFirestoreHistoryLog(
       // Timer sessions never change (history-session-edit S2); the rules refuse it too.
       if (!isRoutineSession(entry)) {
         throw new Error(`Only routine sessions can be edited: ${entry.id}`);
+      }
+      // An edit says when it was made (S7, D3). Without it, updateDoc would keep the stored mark;
+      // refused before the outbox is revised, so nothing changes.
+      if (!isEditedAt(entry.editedAt, entry.finishedAt)) {
+        throw new Error(`An edited session needs a valid editedAt: ${entry.id}`);
       }
       const { id, ...draft } = entry;
       const ref = doc(history, id);

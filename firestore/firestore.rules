@@ -437,12 +437,15 @@ service cloud.firestore {
       // Timer sessions never change (only an identical rewrite, as the SDK resends). A routine
       // session may be replaced by its edited version (history-session-edit S1, S2, D3): both
       // the stored and the new document are routine sessions, and the new one says when it was
-      // edited. Updating a document that does not exist is refused here too (resource is null).
+      // edited, at a time other than the stored mark, so a partial update cannot keep a stale one
+      // (T2b). Updating a document that does not exist is refused here too (resource is null).
       allow update: if isOwner(uid)
         && (isUnchanged()
           || (isRoutineSession(resource.data)
             && isRoutineSession(request.resource.data)
-            && 'editedAt' in request.resource.data));
+            && 'editedAt' in request.resource.data
+            && (!('editedAt' in resource.data)
+              || request.resource.data.editedAt != resource.data.editedAt)));
     }
 
     // One local day of body weight and measurements (T2, D2, D4), mirroring BodyEntry in

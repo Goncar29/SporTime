@@ -445,9 +445,57 @@ describe("history writes", () => {
       const { log, routineStore } = setup(undefined, false);
       const { editedAt: _editedAt, ...original } = editedDraft;
       routineStore.save([{ id: "r1", draft: { ...original, exercises: [{ sets: [{}] }] } }]);
+      let listed: HistoryEntry[] = [];
+      const stop = log.subscribe(
+        (items) => {
+          listed = items;
+        },
+        () => undefined,
+      );
+      expect(listed).toEqual([{ id: "r1", ...original, exercises: [{ sets: [{}] }] }]);
       await expect(log.update(edited)).resolves.toBeUndefined();
       expect(routineStore.load()).toEqual([{ id: "r1", draft: editedDraft }]);
+      // Still held, and listed as the edited version.
+      expect(listed).toEqual([edited]);
       expect(firestore.updateDoc).not.toHaveBeenCalled();
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+      stop();
+    });
+
+    it("sends every stored key, so a removed weight, set or exercise is gone (T2b)", async () => {
+      firestore.updateDoc.mockResolvedValue(undefined);
+      const { log } = setup();
+      // Against `edited` ("Press banca\t10x60kg 8"), this drops the first set's weight and the second set.
+      const trimmed: RoutineSession = {
+        ...edited,
+        exercises: [{ name: "Press banca", sets: [{ reps: 10 }] }],
+      };
+      await log.update(trimmed);
+      const [, sent] = firestore.updateDoc.mock.calls[0] ?? [];
+      expect(sent).toEqual({ ...storedEdit, exercises: "Press banca\t10" });
+      expect(Object.keys(sent as object).sort()).toEqual(
+        ["activeMs", "editedAt", "exercises", "finishedAt", "routine"].sort(),
+      );
+    });
+
+    it("refuses an entry without a valid editedAt before revising the outbox or writing (T2b, R4-001)", async () => {
+      const { log, routineStore } = setup(undefined, false);
+      firestore.cached.add(PATH);
+      const held = [{ id: "r1", draft: { ...editedDraft, activeMs: 1 } }];
+      routineStore.save(held);
+      const { editedAt: _editedAt, ...withoutEditedAt } = edited;
+      for (const entry of [
+        withoutEditedAt,
+        { ...edited, editedAt: 1.5 },
+        { ...edited, editedAt: "later" as unknown as number },
+        { ...edited, editedAt: edited.finishedAt - 1 },
+        { ...edited, editedAt: -1 },
+      ]) {
+        await expect(log.update(entry)).rejects.toThrow();
+      }
+      expect(routineStore.load()).toEqual(held);
+      expect(firestore.updateDoc).not.toHaveBeenCalled();
+      expect(firestore.setDoc).not.toHaveBeenCalled();
     });
 
     it("also updates it in Firestore when the held session was already handed to its cache", async () => {

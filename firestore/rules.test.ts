@@ -394,6 +394,7 @@ describe("editing a routine session in the history (history-session-edit T2, S1,
     activeMs: 2_400_000,
     editedAt: finishedAt + 60_000,
   });
+  const editedAt = finishedAt + 60_000;
   const write = (data: object, db = asUser("alice")) => setDoc(doc(db, path), data);
   const timer = { config: toStoredConfig(config), finishedAt, activeMs: 10, marks: 2 };
 
@@ -426,6 +427,45 @@ describe("editing a routine session in the history (history-session-edit T2, S1,
     await seed(path, edited);
     await assertFails(write(withoutEditedAt));
     await assertFails(updateDoc(doc(asUser("alice"), path), { editedAt: deleteField() }));
+  });
+
+  it("refuses a partial update after an edit, which would keep the old editedAt (T2b, R1-001)", async () => {
+    await seed(path, edited);
+    await assertFails(updateDoc(doc(asUser("alice"), path), { activeMs: 1 }));
+    await assertFails(updateDoc(doc(asUser("alice"), path), { exercises: "Remo\t5" }));
+    // The whole session again, changed, but with the stored editedAt.
+    await assertFails(write({ ...edited, activeMs: 1 }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      const stored = await getDoc(doc(context.firestore(), path));
+      expect(stored.data()).toEqual(edited);
+    });
+  });
+
+  it("allows a second edit with a new editedAt, and the resend of it (T2b)", async () => {
+    await seed(path, edited);
+    const again = { ...edited, activeMs: 1, editedAt: editedAt + 1 };
+    await assertSucceeds(updateDoc(doc(asUser("alice"), path), again));
+    // An outbox resend of the edit already written is an identical rewrite.
+    await assertSucceeds(write(again));
+    await assertSucceeds(updateDoc(doc(asUser("alice"), path), again));
+    // A device whose clock is behind still marks a different time.
+    await assertSucceeds(write({ ...again, editedAt: finishedAt }));
+  });
+
+  it("refuses updating a session that does not exist (T2b)", async () => {
+    await assertFails(updateDoc(doc(asUser("alice"), path), edited));
+    await env.withSecurityRulesDisabled(async (context) => {
+      expect((await getDoc(doc(context.firestore(), path))).exists()).toBe(false);
+    });
+  });
+
+  it("refuses an edit that moves finishedAt after editedAt (T2b)", async () => {
+    await seed(path, original);
+    await assertFails(write({ ...edited, finishedAt: editedAt + 1 }));
+    await assertFails(
+      updateDoc(doc(asUser("alice"), path), { ...edited, finishedAt: editedAt + 1 }),
+    );
+    await assertSucceeds(write({ ...edited, finishedAt: editedAt }));
   });
 
   it("refuses editedAt before the session finished or not a timestamp, on create and on edit", async () => {

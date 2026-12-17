@@ -75,7 +75,7 @@ export function parseLoggedReps(text: string): number | null | undefined {
 }
 
 /** An edit time the rules accept: a timestamp, not before the session finished. */
-function isEditedAt(value: unknown, finishedAt: number): value is number {
+export function isEditedAt(value: unknown, finishedAt: number): value is number {
   return isTimestamp(value) && value >= 0 && value >= finishedAt;
 }
 

@@ -253,9 +253,10 @@ describe("editing a routine session through the real rules (history-session-edit
     await log.add(timer);
     const [entry] = await nextValue(log.subscribe, (items) => items.length === 1);
     await expect(log.update({ ...entry!, activeMs: 2_000 })).rejects.toThrow();
+    // Sent to the server, which refuses it (the session is still there, so not not-found).
     await expect(
       log.update({ id: entry?.id ?? "", ...session, editedAt: 2_000 }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "permission-denied" });
     expect(await nextValue(log.subscribe, (items) => items.length === 1)).toEqual([
       { id: entry?.id, ...timer },
     ]);
