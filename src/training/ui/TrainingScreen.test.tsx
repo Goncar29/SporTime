@@ -166,6 +166,20 @@ it("keeps the focus in the finish dialog when a rest ends by itself under it", (
 });
 
 /** A session kept in the history with the given exercises. */
+it("still reads the reps of a set as before: 1 to 999, or empty (history-session-edit T1)", () => {
+  setup();
+  const reps = screen.getByLabelText("Reps");
+  const setDone = () => screen.getByRole("button", { name: "Set done" });
+  for (const value of ["0", "1000", "8-10", "1.5"]) {
+    fireEvent.change(reps, { target: { value } });
+    expect(setDone()).toBeDisabled();
+  }
+  for (const value of ["1", " 999 ", ""]) {
+    fireEvent.change(reps, { target: { value } });
+    expect(setDone()).toBeEnabled();
+  }
+});
+
 function session(exercises: { name?: string; sets: LoggedSet[] }[]): HistoryEntry {
   return { id: "s1", routine: "Push", exercises, finishedAt: 1, activeMs: 60_000 };
 }

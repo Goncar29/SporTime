@@ -33,6 +33,11 @@ export interface RoutineSessionDraft {
   exercises: LoggedExercise[];
   finishedAt: number;
   activeMs: number;
+  /**
+   * When it was last edited (history-session-edit S7, D3), in this device's milliseconds, never
+   * before `finishedAt`; absent for a session never edited.
+   */
+  editedAt?: number;
 }
 
 export interface RoutineSession extends RoutineSessionDraft {
@@ -50,12 +55,28 @@ export interface StoredRoutineSession {
   exercises: string;
   finishedAt: number;
   activeMs: number;
+  editedAt?: number;
 }
 
 const SET = /^(?:([1-9]\d{0,2})?(?:x(\d{1,4}(?:\.\d)?)(kg|lb))?|-)$/;
 
 function intIn(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+/** Reads the reps of a set done: one whole number, or nothing; null when invalid. */
+export function parseLoggedReps(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === "") return undefined;
+  if (!/^\d{1,4}$/.test(trimmed)) return null;
+  const reps = Number(trimmed);
+  const { min, max } = ROUTINE_LIMITS.reps;
+  return reps >= min && reps <= max ? reps : null;
+}
+
+/** An edit time the rules accept: a timestamp, not before the session finished. */
+function isEditedAt(value: unknown, finishedAt: number): value is number {
+  return isTimestamp(value) && value >= 0 && value >= finishedAt;
 }
 
 function sanitizeSet(raw: unknown): LoggedSet | null {
@@ -118,7 +139,7 @@ function setToText({ reps, weight, weightUnit }: LoggedSet): string {
 
 function sanitizeSession(raw: unknown): RoutineSessionDraft | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { routine, exercises, finishedAt, activeMs } = raw as Record<string, unknown>;
+  const { routine, exercises, finishedAt, activeMs, editedAt } = raw as Record<string, unknown>;
   const name = typeof routine === "string" ? normalizeRoutineName(routine) : null;
   if (name === null || !isTimestamp(finishedAt) || !intIn(activeMs, 0, MAX_ACTIVE_MS)) return null;
   const list =
@@ -129,7 +150,10 @@ function sanitizeSession(raw: unknown): RoutineSessionDraft | null {
         : [];
   const kept = list.flatMap((exercise) => exercise ?? []).slice(0, SESSION_LIMITS.exercises);
   if (kept.length === 0) return null;
-  return { routine: name, exercises: kept, finishedAt, activeMs };
+  const session: RoutineSessionDraft = { routine: name, exercises: kept, finishedAt, activeMs };
+  // An edit time the rules would refuse is dropped, not the session.
+  if (isEditedAt(editedAt, finishedAt)) session.editedAt = editedAt;
+  return session;
 }
 
 /** Reads a session in the stored form or the app's own; null when nothing in it can be shown. */
@@ -144,10 +168,13 @@ export function toStoredRoutineSession(draft: RoutineSessionDraft): StoredRoutin
     .slice(0, SESSION_LIMITS.exercises)
     .map(({ name, sets }) => `${name ?? ""}\t${sets.map(setToText).join(" ")}`)
     .join("\n");
-  return {
+  const stored: StoredRoutineSession = {
     routine: draft.routine,
     exercises,
     finishedAt: draft.finishedAt,
     activeMs: Math.min(MAX_ACTIVE_MS, Math.max(0, Math.trunc(draft.activeMs))),
   };
+  // Only a time the rules accept; a session never edited is stored exactly as before.
+  if (isEditedAt(draft.editedAt, draft.finishedAt)) stored.editedAt = draft.editedAt;
+  return stored;
 }

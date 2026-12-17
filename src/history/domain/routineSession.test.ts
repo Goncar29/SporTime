@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   SESSION_LIMITS,
+  parseLoggedReps,
   parseRoutineSession,
   toStoredRoutineSession,
   type RoutineSessionDraft,
@@ -114,5 +115,50 @@ describe("limits shared with the rules", () => {
       toStoredRoutineSession({ ...draft, exercises: [{ name, sets: [{ reps: 1 }] }] }).exercises;
     expect(line("Re\tmo\u0085")).toBe("Re mo\t1");
     expect(line("😀".repeat(21))).toBe("\t1");
+  });
+});
+
+describe("editedAt (history-session-edit T1, S7, D3)", () => {
+  const edited: RoutineSessionDraft = { ...draft, editedAt: 5_000 };
+
+  it("is stored and read back when a session was edited", () => {
+    const written = toStoredRoutineSession(edited);
+    expect(written).toEqual({ ...stored, editedAt: 5_000 });
+    expect(parseRoutineSession("s1", written)).toEqual({ id: "s1", ...edited });
+    expect(parseRoutineSession("s1", edited)).toEqual({ id: "s1", ...edited });
+  });
+
+  it("is left out of a session never edited, exactly as before", () => {
+    expect(toStoredRoutineSession(draft)).not.toHaveProperty("editedAt");
+    expect(parseRoutineSession("s1", stored)).not.toHaveProperty("editedAt");
+  });
+
+  it("is dropped when it is not a time the rules accept: before finishing, or not a timestamp", () => {
+    for (const editedAt of [999, -1, 1.5, "5000", null]) {
+      const raw = { ...stored, editedAt };
+      expect(parseRoutineSession("s1", raw)).toEqual({ id: "s1", ...draft });
+      expect(toStoredRoutineSession({ ...draft, editedAt } as RoutineSessionDraft)).toEqual(stored);
+    }
+    expect(toStoredRoutineSession({ ...draft, editedAt: draft.finishedAt })).toEqual({
+      ...stored,
+      editedAt: draft.finishedAt,
+    });
+  });
+});
+
+describe("parseLoggedReps", () => {
+  it("reads one whole number from 1 to 999, trimmed", () => {
+    expect(parseLoggedReps("1")).toBe(1);
+    expect(parseLoggedReps(" 12 ")).toBe(12);
+    expect(parseLoggedReps("999")).toBe(999);
+    expect(parseLoggedReps("0010")).toBe(10);
+  });
+
+  it("is undefined when empty and null when invalid", () => {
+    expect(parseLoggedReps("")).toBeUndefined();
+    expect(parseLoggedReps("   ")).toBeUndefined();
+    for (const text of ["0", "1000", "8-10", "1.5", "-3", "abc", "12345"]) {
+      expect(parseLoggedReps(text)).toBeNull();
+    }
   });
 });
