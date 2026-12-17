@@ -13,6 +13,12 @@ export interface HistoryLog {
   /** Settles when the server answers; the entry disappears from the list right away. */
   remove(id: string): Promise<void>;
   /**
+   * Replaces a routine session with its edited version (history-session-edit S1, S2), shown
+   * right away; settles when the server answers, which never happens offline. Rejects a timer
+   * session, and a session that is not a routine session where it is stored.
+   */
+  update(entry: HistoryEntry): Promise<void>;
+  /**
    * How many sessions finished from `from` up to, not including, `to` (T13, S15), asked of the
    * server: fails offline. Read only, about one read per call.
    */

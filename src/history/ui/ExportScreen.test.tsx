@@ -85,6 +85,7 @@ function renderIn(
     subscribe: () => () => undefined,
     add: () => Promise.resolve(),
     remove: () => Promise.resolve(),
+    update: () => Promise.resolve(),
     countFinishedBetween: () => Promise.resolve(0),
     listAll: readAll,
   };
@@ -322,6 +323,7 @@ describe("ExportScreen", () => {
       subscribe: () => () => undefined,
       add: () => Promise.resolve(),
       remove: () => Promise.resolve(),
+      update: () => Promise.resolve(),
       countFinishedBetween: () => Promise.resolve(0),
       listAll,
     });
@@ -357,6 +359,7 @@ describe("ExportScreen", () => {
       subscribe: () => () => undefined,
       add: () => Promise.resolve(),
       remove: () => Promise.resolve(),
+      update: () => Promise.resolve(),
       countFinishedBetween: () => Promise.resolve(0),
       listAll,
     });
@@ -420,6 +423,7 @@ function renderWithBody(
     subscribe: () => () => undefined,
     add: () => Promise.resolve(),
     remove: () => Promise.resolve(),
+    update: () => Promise.resolve(),
     countFinishedBetween: () => Promise.resolve(0),
     listAll: readAll,
   };

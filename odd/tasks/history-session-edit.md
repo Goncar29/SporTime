@@ -24,7 +24,7 @@ Decisions (agent, not user requirements):
 
 ## Tasks
 
-- [x] T1 (S2, S3, D2) Domain: session edit draft (from a stored routine session), validation and conversion back, optional `editedAt`, logged-reps parser moved to the domain. Route: worker, test-first. Commit: see T2 line (T1 domain slice)
+- [x] T1 (S2, S3, D2) Domain: session edit draft (from a stored routine session), validation and conversion back, optional `editedAt`, logged-reps parser moved to the domain. Route: worker, test-first. Commit: 1a7c6a2 (slice boundary: 707 lines with the feature document; tests are ~60%)
 - [ ] T2 (S1, S7, S9, D3, D4) HistoryLog port `update` and the fake (moved from T1: the fake does not typecheck without the port, and the port not without Firestore), Firestore update with outbox (like firestoreRoutineLibrary), `editedAt`, rules + rules tests, export field. Route: test-first; risk items 1, 2 -> own commit + gentle-ai-verify. Commit:
 - [ ] T3 (S4, S5, D1) Session detail screen opened from Sessions and Calendar: table one row per exercise, timer config read-only, "editada" mark, i18n. Route: test-first. Commit:
 - [ ] T4 (S3, S6, S7) Edit mode on the detail screen: edit fields, add/remove sets and exercises, date/time, duration, confirm dialog, errors, i18n. Route: test-first. Commit:

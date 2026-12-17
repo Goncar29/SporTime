@@ -37,6 +37,7 @@ const logOf = (
   },
   add: () => Promise.resolve(),
   remove: () => Promise.resolve(),
+  update: () => Promise.resolve(),
   countFinishedBetween,
   listAll: () => Promise.resolve(list),
 });

@@ -67,12 +67,17 @@ service cloud.firestore {
     // `exercises` is one string, an exercise per line (at most 150): a name of up to 40
     // characters without control characters, a tab, then 1 to 20 sets separated by one space.
     // A set is reps (1 to 999), `x` and a weight (0 to 1000, one decimal) with kg or lb, either
-    // part alone, or `-` when nothing was logged.
+    // part alone, or `-` when nothing was logged. `editedAt` (history-session-edit S7, D3), when
+    // the session was last edited, in the device's milliseconds, is optional and never before
+    // `finishedAt`; a session held on a device and edited before it was first sent carries it
+    // already when it is created.
     function isRoutineSession(data) {
-      return hasExactly(data, ['routine', 'exercises', 'finishedAt', 'activeMs'])
+      return data.keys().hasAll(['routine', 'exercises', 'finishedAt', 'activeMs'])
+        && data.keys().hasOnly(['routine', 'exercises', 'finishedAt', 'activeMs', 'editedAt'])
         && isLine(data.routine, 40)
         && isTimestamp(data.finishedAt)
         && intBetween(data.activeMs, 0, 604800000)
+        && (!('editedAt' in data) || (isTimestamp(data.editedAt) && data.editedAt >= data.finishedAt))
         && data.exercises.split('\n').size() <= 150
         && data.exercises.matches('[^\\p{Cc}]{0,40}\\t([1-9][0-9]{0,2}(x(1000(\\.0)?|([1-9][0-9]{0,2}|0)(\\.[0-9])?)(kg|lb))?|x(1000(\\.0)?|([1-9][0-9]{0,2}|0)(\\.[0-9])?)(kg|lb)|-)( ([1-9][0-9]{0,2}(x(1000(\\.0)?|([1-9][0-9]{0,2}|0)(\\.[0-9])?)(kg|lb))?|x(1000(\\.0)?|([1-9][0-9]{0,2}|0)(\\.[0-9])?)(kg|lb)|-)){0,19}(\\n[^\\p{Cc}]{0,40}\\t([1-9][0-9]{0,2}(x(1000(\\.0)?|([1-9][0-9]{0,2}|0)(\\.[0-9])?)(kg|lb))?|x(1000(\\.0)?|([1-9][0-9]{0,2}|0)(\\.[0-9])?)(kg|lb)|-)( ([1-9][0-9]{0,2}(x(1000(\\.0)?|([1-9][0-9]{0,2}|0)(\\.[0-9])?)(kg|lb))?|x(1000(\\.0)?|([1-9][0-9]{0,2}|0)(\\.[0-9])?)(kg|lb)|-)){0,19})*');
     }
@@ -429,7 +434,15 @@ service cloud.firestore {
       allow read, delete: if isOwner(uid);
       allow create: if isOwner(uid)
         && (isHistoryEntry(request.resource.data) || isRoutineSession(request.resource.data));
-      allow update: if isOwner(uid) && isUnchanged();
+      // Timer sessions never change (only an identical rewrite, as the SDK resends). A routine
+      // session may be replaced by its edited version (history-session-edit S1, S2, D3): both
+      // the stored and the new document are routine sessions, and the new one says when it was
+      // edited. Updating a document that does not exist is refused here too (resource is null).
+      allow update: if isOwner(uid)
+        && (isUnchanged()
+          || (isRoutineSession(resource.data)
+            && isRoutineSession(request.resource.data)
+            && 'editedAt' in request.resource.data));
     }
 
     // One local day of body weight and measurements (T2, D2, D4), mirroring BodyEntry in

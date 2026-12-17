@@ -313,6 +313,17 @@ describe("buildHistoryCsv", () => {
     expect(durations).toEqual(["0", "0", "1", "1", "62"]);
   });
 
+  it("writes an edited session's rows like any other: no column for the edit (history-session-edit D4)", () => {
+    const finishedAt = at(2026, 11, 9);
+    expect(
+      buildHistoryCsv(
+        [routineEntry("r1", finishedAt, { editedAt: at(2026, 11, 10) })],
+        "es",
+        LABELS,
+      ),
+    ).toBe(buildHistoryCsv([routineEntry("r1", finishedAt)], "es", LABELS));
+  });
+
   it("lists sessions newest first, whatever the given order (D2)", () => {
     const old = at(2026, 0, 1);
     const mid = at(2026, 5, 1);
@@ -519,6 +530,33 @@ describe("buildHistoryJson", () => {
       ["id", "type", "finishedAt", "finishedAtMs", "activeMs", "routine", "exercises"],
       ["id", "type", "finishedAt", "finishedAtMs", "activeMs", "marks", "config"],
     ]);
+  });
+
+  it("adds when an edited routine session was edited, after its exercises (history-session-edit D4)", () => {
+    const finishedAt = at(2026, 11, 9);
+    const editedAt = at(2026, 11, 10, 9, 15, 250);
+    const json = buildHistoryJson(
+      [routineEntry("r1", finishedAt, { editedAt }), routineEntry("r0", at(2026, 11, 8))],
+      at(2026, 11, 10),
+    );
+    const parsed = JSON.parse(json) as { sessions: Record<string, unknown>[] };
+    expect(Object.keys(parsed.sessions[0]!)).toEqual([
+      "id",
+      "type",
+      "finishedAt",
+      "finishedAtMs",
+      "activeMs",
+      "routine",
+      "exercises",
+      "editedAt",
+      "editedAtMs",
+    ]);
+    expect(parsed.sessions[0]).toMatchObject({
+      editedAt: `2026-12-10T09:15:00.250${offsetOf(editedAt)}`,
+      editedAtMs: editedAt,
+    });
+    expect(parsed.sessions[1]).not.toHaveProperty("editedAt");
+    expect(parsed.sessions[1]).not.toHaveProperty("editedAtMs");
   });
 
   it("lists sessions newest first (D3)", () => {

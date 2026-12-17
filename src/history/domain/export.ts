@@ -165,7 +165,8 @@ function bodyJsonEntry(entry: BodyEntry): Record<string, string | number> {
 /**
  * The history as JSON (S1, D3): every session newest first, with its full data. Times carry
  * the local offset and milliseconds; `finishedAtMs` keeps the exact instant. Version 2 adds the
- * body log, newest day first (body log S9, D7); without one, `body` is empty.
+ * body log, newest day first (body log S9, D7); without one, `body` is empty. A routine session
+ * that was edited also has `editedAt` and `editedAtMs`, written like `finishedAt`.
  */
 export function buildHistoryJson(
   entries: readonly HistoryEntry[],
@@ -181,7 +182,15 @@ export function buildHistoryJson(
       activeMs: entry.activeMs,
     };
     if (isRoutineSession(entry)) {
-      return { ...common, routine: entry.routine, exercises: entry.exercises };
+      const routine = { ...common, routine: entry.routine, exercises: entry.exercises };
+      // When it was last edited (history-session-edit D4), only for a session that was.
+      return entry.editedAt === undefined
+        ? routine
+        : {
+            ...routine,
+            editedAt: localIsoWithOffset(entry.editedAt, { milliseconds: true }),
+            editedAtMs: entry.editedAt,
+          };
     }
     return { ...common, marks: entry.marks, config: entry.config };
   });

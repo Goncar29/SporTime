@@ -4,6 +4,7 @@ import {
   doc,
   getCountFromServer,
   getDocFromCache,
+  getDocFromServer,
   getDocsFromServer,
   limit,
   onSnapshot,
@@ -11,11 +12,14 @@ import {
   query,
   setDoc,
   startAfter,
+  updateDoc,
   where,
+  type DocumentReference,
   type Firestore,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { withOutbox, type HeldWrites, type OutboxStore } from "../../shared/application/outbox";
+import { storeFailureCode } from "../../shared/domain/storeFailure";
 import { isInLocalCache } from "../../shared/firebase/localCache";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import {
@@ -57,6 +61,24 @@ function answerLater(answer: Promise<void>): { answer: Promise<void> } {
   // Read after the guard ends; until then a refusal must not count as unhandled.
   answer.catch(() => undefined);
   return { answer };
+}
+
+/**
+ * The server checks the rules before it checks that the document exists, and the update rule
+ * reads the stored session, so editing one deleted elsewhere comes back as permission-denied.
+ * Asking the server tells the two apart; when it cannot be asked, the refusal stands.
+ */
+async function explainRefusal(ref: DocumentReference, error: unknown): Promise<unknown> {
+  if (storeFailureCode(error) !== "permission-denied") return error;
+  try {
+    if ((await getDocFromServer(ref)).exists()) return error;
+  } catch {
+    return error;
+  }
+  return Object.assign(new Error("The session no longer exists"), {
+    code: "not-found",
+    cause: error,
+  });
 }
 
 export function createFirestoreHistoryLog(
@@ -119,6 +141,33 @@ export function createFirestoreHistoryLog(
         return removed;
       });
       await answer;
+    },
+    async update(entry) {
+      // Timer sessions never change (history-session-edit S2); the rules refuse it too.
+      if (!isRoutineSession(entry)) {
+        throw new Error(`Only routine sessions can be edited: ${entry.id}`);
+      }
+      const { id, ...draft } = entry;
+      const ref = doc(history, id);
+      const sent = await guard(async () => {
+        // Revised first, so a session still waiting in the outbox sends this version and never
+        // the old one (S9).
+        const heldHere = outbox.revise(id, draft);
+        // Once the outbox has handed it to Firestore, or it was never here, Firestore updates it.
+        if (heldHere && !(await isInLocalCache(() => getDocFromCache(ref)))) return null;
+        // Every field of the stored session, so it replaces the whole session (D3). An update,
+        // unlike setDoc, fails for a session deleted elsewhere instead of bringing it back.
+        const updated = answerLater(updateDoc(ref, { ...toStoredRoutineSession(draft) }));
+        // Firestore answers in order, so once this read answers, the edit is in the cache.
+        await getDocFromCache(ref).catch(() => undefined);
+        return updated;
+      });
+      if (!sent) return;
+      try {
+        await sent.answer;
+      } catch (error) {
+        throw await explainRefusal(ref, error);
+      }
     },
     async countFinishedBetween(from, to) {
       // A range on one field, so no composite index; one read per 1,000 counted.
