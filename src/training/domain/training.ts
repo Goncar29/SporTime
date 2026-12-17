@@ -11,7 +11,7 @@ import {
   type Exercise,
   type Routine,
 } from "../../routines/domain/routine";
-import { GROUP_LIMITS } from "../../routines/domain/groups";
+import { GROUP_LIMITS, groupLetter, stageGroups } from "../../routines/domain/groups";
 import { isTimestamp } from "../../shared/domain/timestamp";
 import type { Timeline } from "../../workouts/domain/timeline";
 
@@ -87,29 +87,28 @@ export function startTraining(routine: Routine, now: number): Training {
   };
 }
 
-/** The routine's groups moved onto the flattened exercises, dropping any cut by the limit. */
+/**
+ * The routine's groups moved onto the flattened exercises, in order and lettered as the routine
+ * shows them however it lists them (T7), dropping any cut by the limit.
+ */
 function trainingGroups(routine: Routine, count: number): TrainingGroup[] {
-  const starts: number[] = [];
-  let start = 0;
-  for (const stage of routine.stages) {
-    starts.push(start);
-    start += stage.exercises.length;
-  }
-  const lettered = new Map<number, number>();
-  return (routine.groups ?? []).flatMap((group) => {
-    const index = lettered.get(group.stage) ?? 0;
-    lettered.set(group.stage, index + 1);
-    const offset = starts[group.stage];
-    if (offset === undefined || offset + group.last >= count) return [];
-    return [
-      {
-        first: offset + group.first,
-        last: offset + group.last,
-        rounds: group.rounds,
-        restSeconds: group.restSeconds,
-        letter: String.fromCharCode(65 + index),
-      },
-    ];
+  let offset = 0;
+  return routine.stages.flatMap((stage, stageIndex) => {
+    const start = offset;
+    offset += stage.exercises.length;
+    return stageGroups(routine.groups, stageIndex).flatMap((group) =>
+      start + group.last >= count
+        ? []
+        : [
+            {
+              first: start + group.first,
+              last: start + group.last,
+              rounds: group.rounds,
+              restSeconds: group.restSeconds,
+              letter: groupLetter(routine.groups, group),
+            },
+          ],
+    );
   });
 }
 

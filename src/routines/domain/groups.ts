@@ -146,6 +146,31 @@ export function sanitizeGroups(stages: Grouped["stages"], raw: unknown): Exercis
   return kept;
 }
 
+/**
+ * The groups of the stage at `stage`, by their first exercise, however `groups` lists them, so
+ * the view, the editor and a training show them in the same order (routine-groups T7).
+ */
+export function stageGroups(
+  groups: readonly ExerciseGroup[] | undefined,
+  stage: number,
+): ExerciseGroup[] {
+  return (groups ?? []).filter((group) => group.stage === stage).sort(byPosition);
+}
+
+/**
+ * A group's letter by its place among its stage's `groups`, however they are listed: A for the
+ * one starting first, B for the next one… The view, the editor and a training all use it.
+ */
+export function groupLetter(
+  groups: readonly ExerciseGroup[] | undefined,
+  group: ExerciseGroup,
+): string {
+  const before = (groups ?? []).filter(
+    (other) => other.stage === group.stage && other.first < group.first,
+  );
+  return String.fromCharCode(65 + before.length);
+}
+
 /** The index in `routine.groups` of the group holding that exercise, or -1. */
 export function groupAt(routine: Grouped, stage: number, exercise: number): number {
   return (routine.groups ?? []).findIndex(

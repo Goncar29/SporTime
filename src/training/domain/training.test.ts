@@ -226,6 +226,24 @@ describe("training a group (routine-groups S4, S5, D4)", () => {
     ]);
   });
 
+  it("orders and letters the groups by their place, however the routine lists them (T7)", () => {
+    const unsorted: Routine = {
+      ...grouped,
+      groups: [
+        { stage: 1, first: 0, last: 1, rounds: 3, restSeconds: 75 },
+        { stage: 0, first: 2, last: 4, rounds: 2, restSeconds: 0 },
+        { stage: 0, first: 0, last: 1, rounds: 2, restSeconds: 120 },
+      ],
+    };
+    const training = startTraining(unsorted, 0);
+    expect(training.groups).toEqual(startTraining(grouped, 0).groups);
+    expect(groupPlace(training, 0)).toMatchObject({ tag: "A1" });
+    expect(groupPlace(training, 3)).toMatchObject({ tag: "B2" });
+    expect(groupPlace(training, 7)).toMatchObject({ tag: "A2" });
+    // Kept on the device, it reads back with its groups.
+    expect(parseTraining(JSON.parse(JSON.stringify(training)))).toEqual(training);
+  });
+
   it("leaves a routine without groups exactly as before", () => {
     expect("groups" in startTraining(routine, 0)).toBe(false);
   });

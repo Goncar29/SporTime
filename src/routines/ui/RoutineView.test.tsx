@@ -522,4 +522,39 @@ describe("groups (routine groups T4, S1-S4, D2)", () => {
       "A3 Curl",
     ]);
   });
+
+  it("shows two groups of a stage by their place, however they are listed (T7)", () => {
+    renderIn("es-AR", {
+      ...routine,
+      stages: [
+        {
+          exercises: [
+            { name: "Press", repsMin: 8 },
+            { name: "Remo", repsMin: 10 },
+            { name: "Fondos", repsMin: 12 },
+            { name: "Curl", repsMin: 12 },
+            { name: "Dominadas", repsMin: 6 },
+          ],
+        },
+      ],
+      // Listed out of order: the later group first.
+      groups: [
+        { stage: 0, first: 3, last: 4, rounds: 2, restSeconds: 60 },
+        { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+      ],
+    });
+    const table = screen.getByRole("table", { name: "Etapa 1" });
+    const headers = within(table).getAllByRole("rowheader");
+    expect(headers).toHaveLength(2);
+    expect(headers[0]).toHaveTextContent("Superserie A: 3 vueltas, pausa de 90'' tras cada vuelta");
+    expect(headers[1]).toHaveTextContent("Superserie B: 2 vueltas, pausa de 60'' tras cada vuelta");
+    const cells = within(table).getAllByRole("cell").map(spokenText);
+    expect(cells.filter((_, index) => index % 2 === 0)).toEqual([
+      "A1 Press",
+      "A2 Remo",
+      "Fondos",
+      "B1 Curl",
+      "B2 Dominadas",
+    ]);
+  });
 });

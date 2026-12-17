@@ -421,4 +421,40 @@ describe("reordering exercises and grouping them (routine groups T4, S1-S4, S8, 
       { stage: 0, first: 0, last: 3, rounds: 2, restSeconds: 30 },
     ]);
   });
+
+  it("letters two groups of a stage by their place, however they are listed, as the view does (T7)", () => {
+    renderSpanish(
+      routineOf(
+        [
+          {
+            exercises: [
+              { name: "Press" },
+              { name: "Remo" },
+              { name: "Fondos" },
+              { name: "Curl" },
+              { name: "Dominadas" },
+            ],
+          },
+        ],
+        // Listed out of order: the later group first.
+        [
+          { stage: 0, first: 3, last: 4, rounds: 2, restSeconds: 60 },
+          { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+        ],
+      ),
+    );
+    const first = screen.getByRole("group", { name: "Superserie A" });
+    const second = screen.getByRole("group", { name: "Superserie B" });
+    const inside = (box: HTMLElement) =>
+      within(box)
+        .getAllByRole("textbox", { name: "Nombre del ejercicio" })
+        .map((input) => (input as HTMLInputElement).value);
+    expect(inside(first)).toEqual(["Press", "Remo"]);
+    expect(inside(second)).toEqual(["Curl", "Dominadas"]);
+    expect(within(first).getByRole("textbox", { name: "Vueltas" })).toHaveValue("3");
+    expect(within(second).getByRole("textbox", { name: "Vueltas" })).toHaveValue("2");
+    expect(screen.getByRole("group", { name: "Ejercicio 2 · A2" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Ejercicio 4 · B1" })).toBeInTheDocument();
+    expect(names()).toEqual(["Press", "Remo", "Fondos", "Curl", "Dominadas"]);
+  });
 });

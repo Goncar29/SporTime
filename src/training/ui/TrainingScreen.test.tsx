@@ -629,6 +629,37 @@ describe("training a group (routine-groups S4, S5)", () => {
     expect(screen.getByText("Siguiente: A2 ⁨Row⁩, vuelta 1 de 3")).toBeInTheDocument();
   });
 
+  it("letters two groups of a stage as the routine shows them, however they are listed (T7)", () => {
+    setup({
+      trained: {
+        ...supersetRoutine,
+        stages: [
+          {
+            exercises: [
+              { name: "Press" },
+              { name: "Row" },
+              { name: "Plank" },
+              { name: "Curl" },
+              { name: "Dips" },
+            ],
+          },
+        ],
+        // Listed out of order: the later group first, a plain exercise between them.
+        groups: [
+          { stage: 0, first: 3, last: 4, rounds: 2, restSeconds: 60 },
+          { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+        ],
+      },
+    });
+    expect(heading()).toHaveAccessibleName("A1 Press");
+    expect(screen.getByText("Superset A · round 1 of 3")).toBeInTheDocument();
+    for (let index = 0; index < 3; index++) {
+      fireEvent.click(screen.getByRole("button", { name: "Next exercise" }));
+    }
+    expect(heading()).toHaveAccessibleName("B1 Curl");
+    expect(screen.getByText("Superset B · round 1 of 2")).toBeInTheDocument();
+  });
+
   it("keeps the rest after every set of an exercise outside any group", () => {
     const { rests } = setup();
     fireEvent.click(setDone());

@@ -8,11 +8,13 @@ import {
   encodeGroups,
   groupAt,
   groupError,
+  groupLetter,
   moveExercise,
   removeExercise,
   removeGroup,
   removeStage,
   sanitizeGroups,
+  stageGroups,
   updateGroup,
   type ExerciseGroup,
 } from "./groups";
@@ -328,5 +330,25 @@ describe("editing grouped exercises (D3)", () => {
       });
       expect(removeGroup(routine, 7)).toEqual(routine);
     });
+  });
+});
+
+describe("a stage's groups and their letters, however they are listed (T7)", () => {
+  // Out of order: the later group of stage 0 first, with a plain exercise (2) between them.
+  const unsorted = [group(0, 3, 4), group(1, 0, 1), group(0, 0, 1)];
+
+  it("lists a stage's groups by their first exercise", () => {
+    expect(stageGroups(unsorted, 0)).toEqual([group(0, 0, 1), group(0, 3, 4)]);
+    expect(stageGroups(unsorted, 1)).toEqual([group(1, 0, 1)]);
+    expect(stageGroups(unsorted, 2)).toEqual([]);
+    expect(stageGroups(undefined, 0)).toEqual([]);
+    // The list given is left as it was.
+    expect(unsorted[0]).toEqual(group(0, 3, 4));
+  });
+
+  it("letters a group by its place among its stage's groups: A, B…", () => {
+    expect(groupLetter(unsorted, group(0, 0, 1))).toBe("A");
+    expect(groupLetter(unsorted, group(0, 3, 4))).toBe("B");
+    expect(groupLetter(unsorted, group(1, 0, 1))).toBe("A");
   });
 });

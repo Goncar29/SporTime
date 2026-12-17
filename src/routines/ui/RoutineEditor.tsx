@@ -23,6 +23,7 @@ import {
   addGroup,
   groupAt,
   groupError,
+  groupLetter,
   moveExercise,
   removeExercise,
   removeGroup,
@@ -93,12 +94,9 @@ const typedGroup = ({ stage, first, last, roundsText, restText }: GroupForm): Ex
   restSeconds: parseGroupRest(restText),
 });
 
-/** A group's letter within its stage: A for the first, B for the next one… */
-const letterOf = (groups: readonly ExerciseGroup[], index: number) => {
-  const group = groups[index]!;
-  const before = groups.filter((other) => other.stage === group.stage && other.first < group.first);
-  return String.fromCharCode(65 + before.length);
-};
+/** The letter of the group at `index` within its stage, as the view and a training show it. */
+const letterOf = (groups: readonly ExerciseGroup[], index: number) =>
+  groupLetter(groups, groups[index]!);
 
 interface RoutineEditorProps {
   /** The routine to edit, or null to create one. */

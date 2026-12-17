@@ -35,6 +35,7 @@ import {
   isGooglePhoto,
   normalizeEmail,
 } from "../src/directory/domain/directory";
+import { decodeGroups } from "../src/routines/domain/groups";
 import {
   ROUTINE_LIMITS,
   isLocalLink,
@@ -1264,6 +1265,68 @@ describe("routine groups (routine-groups T2)", () => {
       "0:0-1:3:90\n",
       "0:0-1:3:90;0:0-1:3:90x",
     ]) {
+      await assertFails(setDoc(freshDoc("routines"), { ...grouped, groups }));
+      await assertFails(updateDoc(ref(), { groups }));
+    }
+    expect(await storedGroups()).toBe("0:0-1:3:90");
+  });
+
+  it("accepts each field at its limit and refuses one past, as the app reads it (verify L13)", async () => {
+    await seed(routinePath("alice"), grouped);
+    const accepted = [
+      // The lowest stage, exercise, rounds and rest; then the highest of each.
+      "0:0-1:1:0",
+      "9:13-14:20:3600",
+      "0:0-14:3:90",
+      // Every length of rounds and rest the pattern spells out.
+      "0:0-1:9:90",
+      "0:0-1:10:90",
+      "0:0-1:19:90",
+      "0:0-1:3:9",
+      "0:0-1:3:10",
+      "0:0-1:3:99",
+      "0:0-1:3:100",
+      "0:0-1:3:999",
+      "0:0-1:3:1000",
+      "0:0-1:3:2999",
+      "0:0-1:3:3000",
+      "0:0-1:3:3599",
+    ];
+    for (const groups of accepted) {
+      expect(decodeGroups(groups), groups).not.toBeNull();
+      await assertSucceeds(setDoc(freshDoc("routines"), { ...grouped, groups }));
+      await assertSucceeds(updateDoc(ref(), { groups }));
+      expect(await storedGroups()).toBe(groups);
+    }
+
+    await seed(routinePath("alice"), grouped);
+    const refused = [
+      // One past each limit.
+      "10:0-1:3:90",
+      "0:14-15:3:90",
+      "0:0-15:3:90",
+      "0:0-1:0:90",
+      "0:0-1:21:90",
+      "0:0-1:3:3601",
+      "0:0-1:3:3610",
+      "0:0-1:3:3700",
+      "0:0-1:3:4000",
+      "0:0-1:3:10000",
+      "-1:0-1:3:90",
+      "0:-1-1:3:90",
+      // Leading zeros.
+      "00:0-1:3:90",
+      "0:0-1:01:90",
+      "0:0-1:3:00",
+      "0:0-1:3:090",
+      // Digits that only look like 0 to 9.
+      "\u0660:0-1:3:90",
+      "0:0-1:\u0663:90",
+      "0:0-1:\uff13:90",
+      "0:0-\u06f1:3:90",
+    ];
+    for (const groups of refused) {
+      expect(decodeGroups(groups), groups).toBeNull();
       await assertFails(setDoc(freshDoc("routines"), { ...grouped, groups }));
       await assertFails(updateDoc(ref(), { groups }));
     }

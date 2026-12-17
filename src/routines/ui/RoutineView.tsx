@@ -13,7 +13,7 @@ import {
   type Sender,
   type Stage,
 } from "../domain/routine";
-import type { ExerciseGroup } from "../domain/groups";
+import { groupLetter, stageGroups, type ExerciseGroup } from "../domain/groups";
 import { ReceivedFrom } from "./ReceivedFrom";
 import styles from "./RoutineView.module.css";
 
@@ -183,7 +183,7 @@ export function RoutineView({
           key={index}
           stage={stage}
           position={index + 1}
-          groups={(routine.groups ?? []).filter((group) => group.stage === index)}
+          groups={stageGroups(routine.groups, index)}
         />
       ))}
 
@@ -223,7 +223,7 @@ type Column = "reps" | "rest" | "weight";
 interface StageTableProps {
   stage: Stage;
   position: number;
-  /** The stage's supersets and circuits, in order (S1, S2). */
+  /** The stage's supersets and circuits, by their first exercise (S1, S2; stageGroups). */
   groups: readonly ExerciseGroup[];
 }
 
@@ -299,11 +299,11 @@ function StageTable({ stage, position, groups }: StageTableProps) {
   // a header row with its rounds and rest (S3, S4).
   const bodies: ReactNode[] = [];
   let next = 0;
-  groups.forEach((group, index) => {
+  for (const group of groups) {
     if (group.first > next) {
       bodies.push(<tbody key={`plain:${next}`}>{rowsOf(next, group.first - 1)}</tbody>);
     }
-    const letter = String.fromCharCode(65 + index);
+    const letter = groupLetter(groups, group);
     const title = t.groupTitle(group.last - group.first + 1, letter);
     bodies.push(
       <tbody key={`group:${group.first}`} className={styles.groupBody}>
@@ -316,7 +316,7 @@ function StageTable({ stage, position, groups }: StageTableProps) {
       </tbody>,
     );
     next = group.last + 1;
-  });
+  }
   if (next < stage.exercises.length) {
     bodies.push(<tbody key={`plain:${next}`}>{rowsOf(next, stage.exercises.length - 1)}</tbody>);
   }

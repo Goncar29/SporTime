@@ -317,6 +317,55 @@ describe("a copy with groups (routine-groups T3, S6, D1)", () => {
     }
   });
 
+  it("receives each field at its limit, and groups listed out of order in their order (verify L13, T7)", () => {
+    for (const [groups, expected] of [
+      ["0:0-1:1:0", [{ stage: 0, first: 0, last: 1, rounds: 1, restSeconds: 0 }]],
+      ["1:0-2:20:3600", [{ stage: 1, first: 0, last: 2, rounds: 20, restSeconds: 3_600 }]],
+      [
+        "1:1-2:4:0;0:0-1:3:90",
+        [
+          { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+          { stage: 1, first: 1, last: 2, rounds: 4, restSeconds: 0 },
+        ],
+      ],
+    ] as const) {
+      expect(receivedRoutine("c", inboxData(copyOf(grouped), { groups }))?.groups, groups).toEqual(
+        expected,
+      );
+    }
+  });
+
+  it("refuses a copy with any field one past its limit, a leading zero or a look-alike digit (verify L13)", () => {
+    for (const groups of [
+      "10:0-1:3:90",
+      "0:0-1:3:-1",
+      "0:-1-1:3:90",
+      "00:0-1:3:90",
+      "0:0-1:03:90",
+      "0:0-1:3:090",
+      "0:0-1:3:00",
+      "0:0-1:3:3610",
+      "0:0-1:3:4000",
+      "0:0-1:3:10000",
+      " 0:0-1:3:90",
+      "0:0-1:3:90\n",
+      "0:0-1:3:90,1:1-2:4:0",
+      "\u0660:0-1:3:90",
+      "0:0-1:\u0663:90",
+      "0:0-1:\uff13:90",
+    ]) {
+      expect(
+        receivedRoutine("c", inboxData(copyOf(grouped), { groups })),
+        JSON.stringify(groups),
+      ).toBeNull();
+    }
+    // A group of a stage sent with no exercises.
+    expect(receivedRoutine("c", inboxData(copyOf(piernas), { groups: "1:0-1:3:90" }))).toBeNull();
+    // The same copies are received without the groups they carried.
+    expect(receivedRoutine("c", inboxData(copyOf(piernas)))).not.toBeNull();
+    expect(receivedRoutine("c", inboxData(copyOf(grouped)))).not.toBeNull();
+  });
+
   it("can always say who sent it, so an app that cannot open it shows it (T29 W5)", () => {
     expect(copySender(inboxData(copyOf(grouped)))).toEqual({
       uid: "alice",
