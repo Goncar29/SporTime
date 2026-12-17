@@ -10,7 +10,7 @@ button.danger {
   background: #ff8a75;
 }
 
-/* A change that is not a deletion (tone="default"), such as saving edits: the app's accent. */
+/* A change that is not a deletion (tone="primary"), such as saving edits: the app's accent. */
 button.primary {
   border: 0;
   color: var(--ink);

@@ -580,4 +580,6 @@ export const es: Messages = {
   confirmSaveSessionMessage: "Los récords y el progreso se recalculan con los nuevos datos.",
   sessionUpdated: "Cambios guardados.",
   sessionUpdateFailed: "No se pudieron guardar los cambios.",
+  sessionUpdateFailedOf: (name, when) =>
+    `No se pudieron guardar los cambios de ${name} del ${when}.`,
 };

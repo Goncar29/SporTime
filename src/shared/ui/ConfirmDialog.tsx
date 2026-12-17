@@ -10,16 +10,16 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   /**
-   * `danger` (the default) for a deletion; `default` for a change that is not one, such as saving
+   * `danger` (the default) for a deletion; `primary` for a change that is not one, such as saving
    * edits, which then needs its own `message` and `confirmLabel`.
    */
-  tone?: "danger" | "default";
+  tone?: "danger" | "primary";
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 /**
- * Asks before an irreversible deletion (or, with `tone="default"`, another change). Focus starts on Cancel, so a stray Enter keeps the data;
+ * Asks before an irreversible deletion (or, with `tone="primary"`, another change). Focus starts on Cancel, so a stray Enter keeps the data;
  * the Modal shell keeps Tab inside and gives focus back to whatever opened the dialog.
  */
 export function ConfirmDialog({

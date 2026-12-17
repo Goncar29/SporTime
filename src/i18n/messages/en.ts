@@ -561,4 +561,5 @@ export const en: Messages = {
   confirmSaveSessionMessage: "Records and progress are recalculated with the new data.",
   sessionUpdated: "Changes saved.",
   sessionUpdateFailed: "The changes could not be saved.",
+  sessionUpdateFailedOf: (name, when) => `The changes to ${name} of ${when} could not be saved.`,
 };

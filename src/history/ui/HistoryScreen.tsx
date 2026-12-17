@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { StoreFailureKind } from "../../shared/domain/storeFailure";
-import { reportStoreFailure, storeFailureMessage } from "../../shared/ui/storeFailure";
+import {
+  reportStoreFailure,
+  storeFailureMessage,
+  storeFailureReason,
+} from "../../shared/ui/storeFailure";
 import { useLiveList } from "../../shared/ui/useLiveList";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import { loadedSince } from "../domain/calendar";
 import type { HistoryEntry } from "../domain/historyEntry";
+import type { RoutineSession } from "../domain/routineSession";
 import { streakEdge, trainedExercises, weekStart, weeklyStreak } from "../domain/progress";
 import { allRecords } from "../domain/records";
 import styles from "./HistoryScreen.module.css";
@@ -25,6 +31,15 @@ interface HistoryScreenProps {
    * opens History (JD-A-002); none when it was saved.
    */
   saveFailure?: StoreFailureKind | null;
+}
+
+/** A session's edit the server refused once its detail was left: which session, and why. */
+interface EditFailure {
+  id: string;
+  /** The routine's name and when it finished, as the session was before the edit. */
+  name: string;
+  finishedAt: number;
+  kind: StoreFailureKind;
 }
 
 const HISTORY_VIEWS = ["sessions", "calendar", "progress"] as const;
@@ -118,6 +133,37 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
     if (back?.isConnected) back.focus();
   }, [opened]);
 
+  /** Each session's latest save, by id, so only that one's refusal is said (T6). */
+  const latestSaves = useRef(new Map<string, number>());
+  const [editFailure, setEditFailure] = useState<EditFailure | null>(null);
+  /**
+   * Saves a session's edit (history-session-edit T4, T6, S6, S9), not awaited: the server never
+   * answers offline, and the log shows the change at once. A refusal of a save that a newer one of
+   * the same session superseded is not said. Otherwise `onRefused` says it on the detail, where
+   * the typed values come back, and returns false once that detail was left: then it is said
+   * here, naming the session, so it is never lost.
+   */
+  const saveSession = (
+    session: RoutineSession,
+    before: RoutineSession,
+    onRefused: (kind: StoreFailureKind) => boolean,
+  ) => {
+    const number = (latestSaves.current.get(session.id) ?? 0) + 1;
+    latestSaves.current.set(session.id, number);
+    setEditFailure((previous) => (previous?.id === session.id ? null : previous));
+    log.update(session).catch((error: unknown) => {
+      const kind = reportStoreFailure("Editing a finished session", error);
+      if (latestSaves.current.get(session.id) !== number) return;
+      if (onRefused(kind)) return;
+      setEditFailure({
+        id: session.id,
+        name: before.routine,
+        finishedAt: before.finishedAt,
+        kind,
+      });
+    });
+  };
+
   const remove = (entry: HistoryEntry) => {
     setPending(null);
     setRemoveFailure(null);
@@ -160,6 +206,20 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
         {removeFailure && (
           <p className={styles.error} role="alert">
             {storeFailureMessage(t, removeFailure, t.deleteSessionFailed)}
+          </p>
+        )}
+
+        {editFailure && (
+          <p className={styles.error} role="alert">
+            {[
+              t.sessionUpdateFailedOf(
+                isolate(editFailure.name),
+                dates.format(editFailure.finishedAt),
+              ),
+              storeFailureReason(t, editFailure.kind),
+            ]
+              .filter((part) => part !== null)
+              .join(" ")}
           </p>
         )}
 
@@ -240,8 +300,8 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
         <SessionDetail
           key={opened}
           entry={items?.find(({ id }) => id === opened) ?? null}
-          log={log}
           now={now}
+          onSave={saveSession}
           onBack={closeSession}
         />
       )}

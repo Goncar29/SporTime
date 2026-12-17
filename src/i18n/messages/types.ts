@@ -536,8 +536,9 @@ export interface Messages {
   /** The measure has entries, none in the range chosen. */
   bodyChartNone: string;
   /**
-   * A History session row's button that opens its detail (history-session-edit T3, S4); `name`
-   * arrives isolated, `when` as the row shows it.
+   * A History session row's button that opens its detail (history-session-edit T3, S4): `name` is
+   * a routine's name, which arrives isolated, or a timer's mode label, which arrives as is; `when`
+   * as the row shows it.
    */
   openSession(name: string, when: string): string;
   /** The detail's mark for a session edited after it finished (S7). */
@@ -573,4 +574,9 @@ export interface Messages {
   confirmSaveSessionMessage: string;
   sessionUpdated: string;
   sessionUpdateFailed: string;
+  /**
+   * In History, a save of a session's edit refused after its detail was left (T6, S6, S9): which
+   * session, by its routine name, isolated, and `when` as its row shows it; why follows apart.
+   */
+  sessionUpdateFailedOf(name: string, when: string): string;
 }

@@ -4,11 +4,11 @@ import { ROUTINE_LIMITS, WEIGHT_UNITS, type WeightUnit } from "../../routines/do
 import routineStyles from "../../routines/ui/RoutineView.module.css";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import fieldStyles from "../../shared/ui/Field.module.css";
-import { reportStoreFailure, storeFailureMessage } from "../../shared/ui/storeFailure";
+import type { StoreFailureKind } from "../../shared/domain/storeFailure";
+import { storeFailureMessage } from "../../shared/ui/storeFailure";
 import { formatClock } from "../../timer/domain/format";
 import { MARK_KINDS, modeDefinition, type WorkoutConfig } from "../../workouts/domain/workout";
-import type { HistoryLog } from "../application/ports";
-import { isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
+import { MAX_ACTIVE_MS, isRoutineSession, type HistoryEntry } from "../domain/historyEntry";
 import { SESSION_LIMITS, type LoggedExercise, type RoutineSession } from "../domain/routineSession";
 import {
   applySessionEdit,
@@ -22,12 +22,35 @@ import styles from "./SessionDetail.module.css";
 
 const EMPTY = "—";
 
+/**
+ * The edit inputs' lengths, from the limits the domain checks (D2): enough for every valid value
+ * and for one just past a limit, which is then said to be wrong rather than silently cut off.
+ */
+const MAX_LENGTH = {
+  /** The most minutes a session lasts, MAX_ACTIVE_MS (a week, 10080). */
+  minutes: String(Math.floor(MAX_ACTIVE_MS / 60_000)).length,
+  /** 0 to 59. */
+  seconds: 2,
+  /** One digit past ROUTINE_LIMITS.reps.max (999), as the reps parser reads up to four. */
+  reps: String(ROUTINE_LIMITS.reps.max).length + 1,
+  /** ROUTINE_LIMITS.weight.max (1000) with a decimal separator and one decimal, like 1000.0. */
+  weight: String(ROUTINE_LIMITS.weight.max).length + 2,
+} as const;
+
 interface SessionDetailProps {
   /** The session opened, as the live list has it now; null once it is no longer there. */
   entry: HistoryEntry | null;
-  log: HistoryLog;
   /** The current time: the latest day and time an edit may finish at, and when it was edited. */
   now: () => number;
+  /**
+   * Saves an edit, not awaited. If the server refuses it, `onRefused` is called with why and
+   * returns whether this detail is still open to say it; History says it otherwise.
+   */
+  onSave: (
+    session: RoutineSession,
+    before: RoutineSession,
+    onRefused: (kind: StoreFailureKind) => boolean,
+  ) => void;
   onBack: () => void;
 }
 
@@ -50,10 +73,10 @@ function dayText(time: number): string {
  * History's Sessions or Calendar: its name, when, how long, whether it was edited, and a routine's
  * exercises one row each like a routine's table, or a timer's settings, read-only. A routine
  * session can be edited; the save is confirmed first and not awaited (the log shows it at once
- * and the server never answers offline): if it then fails, why is said and the form comes back
- * with what was typed.
+ * and the server never answers offline): if it then fails while the screen is still open, why
+ * is said and the form comes back with what was typed; once it was left, History says it.
  */
-export function SessionDetail({ entry, log, now, onBack }: SessionDetailProps) {
+export function SessionDetail({ entry, now, onSave, onBack }: SessionDetailProps) {
   const { t, language } = useI18n();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
@@ -62,8 +85,14 @@ export function SessionDetail({ entry, log, now, onBack }: SessionDetailProps) {
   const [confirming, setConfirming] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  /** The latest save's number, so only its own failure withdraws what it changed. */
-  const saves = useRef(0);
+  /** Whether the screen is still shown, so a late refusal is said here or left to History. */
+  const shownNow = useRef(false);
+  useEffect(() => {
+    shownNow.current = true;
+    return () => {
+      shownNow.current = false;
+    };
+  }, []);
   /** The session last seen, to name the screen once it is gone. */
   const [last, setLast] = useState<HistoryEntry | null>(entry);
   if (entry !== null && entry !== last) setLast(entry);
@@ -113,19 +142,18 @@ export function SessionDetail({ entry, log, now, onBack }: SessionDetailProps) {
     }
     const typed = editing;
     const said = t.sessionUpdated;
-    const current = ++saves.current;
     setEditing(null);
     setFailure(null);
     setStatus(said);
-    // Not awaited: the server never answers offline, and the change is already shown.
-    log.update(result.session).catch((error: unknown) => {
-      const kind = reportStoreFailure("Editing a finished session", error);
-      setFailure(storeFailureMessage(t, kind, t.sessionUpdateFailed));
-      if (saves.current !== current) return;
+    // Only the latest save of the session is reported (a newer one supersedes it).
+    onSave(result.session, typed.original, (kind) => {
+      if (!shownNow.current) return false;
       // Not saved after all: withdraw what this save said and give back what was typed, unless
       // another edit was started since.
+      setFailure(storeFailureMessage(t, kind, t.sessionUpdateFailed));
       setStatus((previous) => (previous === said ? null : previous));
       setEditing((previous) => previous ?? typed);
+      return true;
     });
   };
 
@@ -221,7 +249,7 @@ export function SessionDetail({ entry, log, now, onBack }: SessionDetailProps) {
           title={t.confirmSaveSession}
           message={t.confirmSaveSessionMessage}
           confirmLabel={t.saveChanges}
-          tone="default"
+          tone="primary"
           onConfirm={save}
           onCancel={() => {
             setConfirming(false);
@@ -468,7 +496,7 @@ function EditForm({ edit, errors, today, dateRef, onChange, onSubmit, onCancel }
               className={fieldStyles.input}
               inputMode="numeric"
               autoComplete="off"
-              maxLength={5}
+              maxLength={MAX_LENGTH.minutes}
               value={edit.minutes}
               aria-invalid={durationError !== undefined}
               aria-describedby={error("duration", durationError !== undefined)}
@@ -483,7 +511,7 @@ function EditForm({ edit, errors, today, dateRef, onChange, onSubmit, onCancel }
               className={fieldStyles.input}
               inputMode="numeric"
               autoComplete="off"
-              maxLength={2}
+              maxLength={MAX_LENGTH.seconds}
               value={edit.seconds}
               aria-invalid={durationError !== undefined}
               aria-describedby={error("duration", durationError !== undefined)}
@@ -631,7 +659,7 @@ function ExerciseFields({
                   className={fieldStyles.input}
                   inputMode="numeric"
                   autoComplete="off"
-                  maxLength={4}
+                  maxLength={MAX_LENGTH.reps}
                   value={set.reps}
                   aria-invalid={repsError}
                   aria-describedby={repsError ? `${id}-${index}-reps` : undefined}
@@ -646,7 +674,7 @@ function ExerciseFields({
                   className={fieldStyles.input}
                   inputMode="decimal"
                   autoComplete="off"
-                  maxLength={20}
+                  maxLength={MAX_LENGTH.weight}
                   value={set.weight}
                   aria-invalid={weightError}
                   aria-describedby={weightError ? `${id}-${index}-weight` : undefined}

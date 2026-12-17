@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { isolate } from "../../i18n/messages/isolate";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import { defaultConfig } from "../../workouts/domain/workout";
 import type { HistoryLog } from "../application/ports";
@@ -183,11 +184,13 @@ describe("Session detail (history-session-edit T3, S4, S5, S7, D1)", () => {
     renderWith("es");
     open(/^Abrir .*Día A/);
     expect(detail().getByText(longWhen("es", FINISHED))).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("table"))
-        .getAllByRole("columnheader")
-        .map((header) => header.textContent),
-    ).toEqual(["Ejercicio", "RepeticionesReps", "Peso"]);
+    // By accessible name: the short label beside the full one is hidden from it.
+    const headers = within(screen.getByRole("table"));
+    expect(headers.getAllByRole("columnheader")).toEqual(
+      ["Ejercicio", "Repeticiones", "Peso"].map((name) =>
+        headers.getByRole("columnheader", { name }),
+      ),
+    );
     expect(screen.getByRole("button", { name: "Volver" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Editar" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Volver" }));
@@ -267,6 +270,7 @@ describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", 
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Día A" })).toHaveFocus();
     expect(screen.getByText("Edited")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Changes saved.");
     expect(detail().getByText("45:00")).toBeInTheDocument();
@@ -316,6 +320,7 @@ describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", 
 
     fireEvent.click(form().getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Día A" })).toHaveFocus();
     expect(tableRows()[0]).toEqual(["Press banca", "10 | 8", "60 kg | —"]);
     expect(screen.queryByText("Edited")).not.toBeInTheDocument();
     expect(stored()[0]).toEqual(routine);
@@ -389,6 +394,17 @@ describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", 
     save();
     fireEvent.click(dialog().getByRole("button", { name: "Save changes" }));
     expect(tableRows()).toEqual([["Remo", "12"]]);
+  });
+
+  it("limits each field to the length its domain limit needs", () => {
+    startEditing();
+    // Minutes up to a week (10080), seconds up to 59, reps one digit past 999 and a weight
+    // like 1000.0, so a value just over a limit is said to be wrong rather than cut off.
+    expect(form().getByLabelText("Minutes")).toHaveAttribute("maxlength", "5");
+    expect(form().getByLabelText("Seconds")).toHaveAttribute("maxlength", "2");
+    expect(set(1, 1).getByLabelText("Reps")).toHaveAttribute("maxlength", "4");
+    expect(set(1, 1).getByLabelText("Weight")).toHaveAttribute("maxlength", "6");
+    expect(exercise(1).getByLabelText("Exercise name")).toHaveAttribute("maxlength", "40");
   });
 
   it("stops adding exercises at 150", () => {
@@ -480,5 +496,145 @@ describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", 
     fireEvent.click(confirm.getByRole("button", { name: "Guardar cambios" }));
     expect(screen.getByText("Editada")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Cambios guardados.");
+  });
+});
+
+describe("A save's failure that arrives later (history-session-edit T6, S6, S9)", () => {
+  /** Saves that settle only when the test says, in the order they were made. */
+  const heldUpdates = () => {
+    const held: { resolve: () => void; reject: (error: unknown) => void }[] = [];
+    const update = () =>
+      new Promise<void>((resolve, reject) => {
+        held.push({ resolve, reject });
+      });
+    return { held, update };
+  };
+  const refusal = (code: string) => Object.assign(new Error(code), { code });
+  const editAndSave = (reps: string, language: "en" | "es" = "en") => {
+    const en = language === "en";
+    fireEvent.click(screen.getByRole("button", { name: en ? "Edit" : "Editar" }));
+    const form = within(screen.getByRole("form", { name: en ? "Edit session" : "Editar sesión" }));
+    const first = within(form.getByRole("group", { name: en ? "Exercise 1" : "Ejercicio 1" }));
+    fireEvent.change(
+      within(first.getByRole("group", { name: en ? "Set 1" : "Serie 1" })).getByLabelText("Reps"),
+      {
+        target: { value: reps },
+      },
+    );
+    fireEvent.click(form.getByRole("button", { name: en ? "Save changes" : "Guardar cambios" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: en ? "Save changes" : "Guardar cambios",
+      }),
+    );
+  };
+  const settle = async (step: () => void) => {
+    await act(async () => {
+      step();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    return () => {
+      vi.restoreAllMocks();
+    };
+  });
+
+  it.each([
+    ["not-found", " That workout no longer exists: it was deleted on another device."],
+    [
+      "permission-denied",
+      " The server refused the change. Update the app; if it keeps happening, write to us.",
+    ],
+    ["internal", ""],
+  ])(
+    "reports a %s refusal in History, naming the session, once Back was pressed",
+    async (code, reason) => {
+      const { held, update } = heldUpdates();
+      renderWith("en", [routine, timer], (log) => ({ ...log, update }));
+      open(/^Open .*Día A/);
+      editAndSave("11");
+      expect(screen.getByRole("status")).toHaveTextContent("Changes saved.");
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      await settle(() => {
+        held[0]?.reject(refusal(code));
+      });
+      expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+      expect(screen.getByRole("alert").textContent).toBe(
+        `The changes to ${isolate("Día A")} of ${longWhen("en", FINISHED)} could not be saved.${reason}`,
+      );
+      expect(stored()[0]).toEqual(routine);
+    },
+  );
+
+  it("says it in Spanish", async () => {
+    const { held, update } = heldUpdates();
+    renderWith("es", [routine, timer], (log) => ({ ...log, update }));
+    open(/^Abrir .*Día A/);
+    editAndSave("11", "es");
+    fireEvent.click(screen.getByRole("button", { name: "Volver" }));
+    await settle(() => {
+      held[0]?.reject(refusal("not-found"));
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      `No se pudieron guardar los cambios de ${isolate("Día A")} del ${longWhen("es", FINISHED)}. Ese entrenamiento ya no existe: se borró en otro dispositivo.`,
+    );
+  });
+
+  it("withdraws the report once the session is saved again", async () => {
+    const { held, update } = heldUpdates();
+    renderWith("en", [routine, timer], (log) => ({ ...log, update }));
+    open(/^Open .*Día A/);
+    editAndSave("11");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await settle(() => {
+      held[0]?.reject(refusal("internal"));
+    });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    open(/^Open .*Día A/);
+    editAndSave("12");
+    await settle(() => {
+      held[1]?.resolve();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows no failure for a save superseded by a newer one, on the detail", async () => {
+    const { held, update } = heldUpdates();
+    renderWith("en", [routine, timer], (log) => ({ ...log, update }));
+    open(/^Open .*Día A/);
+    editAndSave("11");
+    editAndSave("12");
+    await settle(() => {
+      held[1]?.resolve();
+      held[0]?.reject(refusal("not-found"));
+    });
+    expect(held).toHaveLength(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Changes saved.");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows no failure for a superseded save that fails after Back", async () => {
+    const { held, update } = heldUpdates();
+    renderWith("en", [routine, timer], (log) => ({ ...log, update }));
+    open(/^Open .*Día A/);
+    editAndSave("11");
+    editAndSave("12");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await settle(() => {
+      held[1]?.resolve();
+      held[0]?.reject(refusal("not-found"));
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
