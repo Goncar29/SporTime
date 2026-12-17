@@ -535,4 +535,42 @@ export interface Messages {
   bodyChartLast(value: string): string;
   /** The measure has entries, none in the range chosen. */
   bodyChartNone: string;
+  /**
+   * A History session row's button that opens its detail (history-session-edit T3, S4); `name`
+   * arrives isolated, `when` as the row shows it.
+   */
+  openSession(name: string, when: string): string;
+  /** The detail's mark for a session edited after it finished (S7). */
+  sessionEdited: string;
+  sessionWhen: string;
+  sessionDuration: string;
+  /** The title of the detail's table of exercises (S5). */
+  sessionExercises: string;
+  /** The title of a timer session's settings, shown read-only (D1). */
+  timerSettings: string;
+  /** The detail opened was deleted meanwhile (here or on another device). */
+  sessionGone: string;
+  /** The edit form (T4, S3): its title and fields. */
+  editSession: string;
+  sessionDate: string;
+  sessionTime: string;
+  durationMinutes: string;
+  durationSeconds: string;
+  setNumber(position: number): string;
+  addSet: string;
+  removeSet(set: number, exercise: number): string;
+  exerciseNameTooLong(max: number): string;
+  sessionNeedsSet: string;
+  sessionNeedsExercise: string;
+  sessionExerciseLimit(max: number): string;
+  sessionDateInvalid: string;
+  sessionTimeInvalid: string;
+  sessionInFuture: string;
+  sessionDurationInvalid: string;
+  sessionDurationTooLong: string;
+  /** Asked before saving the edit (S6). */
+  confirmSaveSession: string;
+  confirmSaveSessionMessage: string;
+  sessionUpdated: string;
+  sessionUpdateFailed: string;
 }

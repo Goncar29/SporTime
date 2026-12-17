@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { StoreFailureKind } from "../../shared/domain/storeFailure";
 import { reportStoreFailure, storeFailureMessage } from "../../shared/ui/storeFailure";
@@ -12,6 +12,7 @@ import { allRecords } from "../domain/records";
 import styles from "./HistoryScreen.module.css";
 import { PersonalRecords } from "./PersonalRecords";
 import { ProgressChart } from "./ProgressChart";
+import { SessionDetail } from "./SessionDetail";
 import { SessionRow } from "./SessionRow";
 import { TrainingCalendar } from "./TrainingCalendar";
 
@@ -96,6 +97,27 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
   // Without sessions there is no switch, so come back to them for when they return (R3-003).
   if (items?.length === 0 && view !== "sessions") setView("sessions");
 
+  /**
+   * The session whose detail is shown (history-session-edit T3, S4), by id so it follows the live
+   * list. The list stays rendered, hidden, under it: going back finds the view, the calendar's
+   * month and day, and the row that opened it as they were.
+   */
+  const [opened, setOpened] = useState<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const openSession = (entry: HistoryEntry) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpened(entry.id);
+  };
+  const closeSession = () => {
+    setOpened(null);
+  };
+  useEffect(() => {
+    if (opened !== null) return;
+    const back = opener.current;
+    opener.current = null;
+    if (back?.isConnected) back.focus();
+  }, [opened]);
+
   const remove = (entry: HistoryEntry) => {
     setPending(null);
     setRemoveFailure(null);
@@ -111,99 +133,118 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
   const streak = loadedStreak + (counted?.extra ?? 0);
 
   return (
-    <main className={styles.page}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>{t.history}</h1>
-      </header>
+    <>
+      <main className={styles.page} hidden={opened !== null}>
+        <header className={styles.header}>
+          <h1 className={styles.title}>{t.history}</h1>
+        </header>
 
-      {streak > 0 && (
-        <p className={styles.streak}>
-          {counted?.atLeast ? t.weeklyStreakAtLeast(streak) : t.weeklyStreak(streak)}
-        </p>
-      )}
+        {streak > 0 && (
+          <p className={styles.streak}>
+            {counted?.atLeast ? t.weeklyStreakAtLeast(streak) : t.weeklyStreak(streak)}
+          </p>
+        )}
 
-      {saveFailure && (
-        <p className={styles.error} role="alert">
-          {storeFailureMessage(t, saveFailure, t.sessionSaveFailed)}
-        </p>
-      )}
+        {saveFailure && (
+          <p className={styles.error} role="alert">
+            {storeFailureMessage(t, saveFailure, t.sessionSaveFailed)}
+          </p>
+        )}
 
-      {failed && (
-        <p className={styles.error} role="alert">
-          {storeFailureMessage(t, failure ?? "unknown", t.loadHistoryFailed)}
-        </p>
-      )}
+        {failed && (
+          <p className={styles.error} role="alert">
+            {storeFailureMessage(t, failure ?? "unknown", t.loadHistoryFailed)}
+          </p>
+        )}
 
-      {removeFailure && (
-        <p className={styles.error} role="alert">
-          {storeFailureMessage(t, removeFailure, t.deleteSessionFailed)}
-        </p>
-      )}
+        {removeFailure && (
+          <p className={styles.error} role="alert">
+            {storeFailureMessage(t, removeFailure, t.deleteSessionFailed)}
+          </p>
+        )}
 
-      {items === null && !failed && <p className={styles.empty}>{t.loading}</p>}
+        {items === null && !failed && <p className={styles.empty}>{t.loading}</p>}
 
-      {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
+        {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
 
-      {items && items.length > 0 && (
-        <div className={styles.views} role="group" aria-label={t.historyView}>
-          {HISTORY_VIEWS.map((option) => (
-            <button
-              key={option}
-              className={styles.view}
-              aria-pressed={option === view}
-              onClick={() => {
-                setView(option);
-              }}
-            >
-              {viewLabels[option]}
-            </button>
-          ))}
-        </div>
-      )}
+        {items && items.length > 0 && (
+          <div className={styles.views} role="group" aria-label={t.historyView}>
+            {HISTORY_VIEWS.map((option) => (
+              <button
+                key={option}
+                className={styles.view}
+                aria-pressed={option === view}
+                onClick={() => {
+                  setView(option);
+                }}
+              >
+                {viewLabels[option]}
+              </button>
+            ))}
+          </div>
+        )}
 
-      {items && items.length > 0 && view === "calendar" && (
-        <TrainingCalendar entries={items} now={time} since={loadedSince(items, full)} />
-      )}
+        {items && items.length > 0 && view === "calendar" && (
+          <TrainingCalendar
+            entries={items}
+            now={time}
+            since={loadedSince(items, full)}
+            onOpen={openSession}
+          />
+        )}
 
-      {items && view === "progress" && (
-        <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
-      )}
+        {items && view === "progress" && (
+          <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+        )}
 
-      {items && view === "progress" && (
-        <PersonalRecords entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
-      )}
+        {items && view === "progress" && (
+          <PersonalRecords entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+        )}
 
-      {items &&
-        view === "progress" &&
-        trainedExercises(items).length === 0 &&
-        allRecords(items).length === 0 && <p className={styles.empty}>{t.progressEmpty}</p>}
+        {items &&
+          view === "progress" &&
+          trainedExercises(items).length === 0 &&
+          allRecords(items).length === 0 && <p className={styles.empty}>{t.progressEmpty}</p>}
 
-      {items && items.length > 0 && view === "sessions" && (
-        <ul className={styles.list}>
-          {items.map((entry) => (
-            <SessionRow
-              key={entry.id}
-              entry={entry}
-              when={dates.format(entry.finishedAt)}
-              onRemove={() => {
-                setPending(entry);
-              }}
-            />
-          ))}
-        </ul>
-      )}
+        {items && items.length > 0 && view === "sessions" && (
+          <ul className={styles.list}>
+            {items.map((entry) => (
+              <SessionRow
+                key={entry.id}
+                entry={entry}
+                when={dates.format(entry.finishedAt)}
+                onOpen={() => {
+                  openSession(entry);
+                }}
+                onRemove={() => {
+                  setPending(entry);
+                }}
+              />
+            ))}
+          </ul>
+        )}
 
-      {pending && (
-        <ConfirmDialog
-          title={t.confirmDeleteSession}
-          onConfirm={() => {
-            remove(pending);
-          }}
-          onCancel={() => {
-            setPending(null);
-          }}
+        {pending && (
+          <ConfirmDialog
+            title={t.confirmDeleteSession}
+            onConfirm={() => {
+              remove(pending);
+            }}
+            onCancel={() => {
+              setPending(null);
+            }}
+          />
+        )}
+      </main>
+      {opened !== null && (
+        <SessionDetail
+          key={opened}
+          entry={items?.find(({ id }) => id === opened) ?? null}
+          log={log}
+          now={now}
+          onBack={closeSession}
         />
       )}
-    </main>
+    </>
   );
 }

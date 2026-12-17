@@ -1,0 +1,484 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { I18nProvider } from "../../i18n/ui/I18nProvider";
+import { defaultConfig } from "../../workouts/domain/workout";
+import type { HistoryLog } from "../application/ports";
+import type { HistoryEntry } from "../domain/historyEntry";
+import { createFakeHistoryLog } from "../infrastructure/fakeHistoryLog";
+import { HistoryScreen } from "./HistoryScreen";
+
+/** Thursday 2026-12-10, local time. */
+const NOW = new Date(2026, 11, 10, 12).getTime();
+const FINISHED = new Date(2026, 11, 9, 18, 30).getTime();
+const KEY = "sportime.fakeHistory.u1";
+
+const routine: HistoryEntry = {
+  id: "r1",
+  routine: "Día A",
+  exercises: [
+    { name: "Press banca", sets: [{ reps: 10, weight: 60, weightUnit: "kg" }, { reps: 8 }] },
+    { name: "Remo", sets: [{ reps: 12 }] },
+  ],
+  finishedAt: FINISHED,
+  activeMs: 1_830_000,
+};
+
+const timer: HistoryEntry = {
+  id: "t1",
+  config: defaultConfig("tabata"),
+  finishedAt: new Date(2026, 11, 3, 18).getTime(),
+  activeMs: 240_000,
+  marks: 0,
+};
+
+const stored = () => JSON.parse(localStorage.getItem(KEY) ?? "[]") as HistoryEntry[];
+
+function renderWith(
+  language: "en" | "es",
+  list: HistoryEntry[] = [routine, timer],
+  change: (log: HistoryLog) => HistoryLog = (log) => log,
+) {
+  localStorage.setItem(KEY, JSON.stringify(list));
+  const log = change(createFakeHistoryLog("u1"));
+  const store = { get: () => language, set: () => undefined };
+  render(
+    <I18nProvider store={store} browserLanguages={[language]}>
+      <HistoryScreen log={log} now={() => NOW} />
+    </I18nProvider>,
+  );
+  return log;
+}
+
+const longWhen = (language: string, at: number) =>
+  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" }).format(at);
+
+/** The screen shown: History stays rendered, hidden, under the detail. */
+const detail = () => within(screen.getByRole("main"));
+
+const open = (name: RegExp) => {
+  const button = screen.getByRole("button", { name });
+  button.focus();
+  fireEvent.click(button);
+  return button;
+};
+
+/** The table's rows below its header, as their cells' texts; a set per list item. */
+const tableRows = () =>
+  within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => {
+          const items = cell.querySelectorAll("li");
+          return items.length === 0
+            ? cell.textContent
+            : [...items].map((item) => item.textContent).join(" | ");
+        }),
+    );
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+describe("Session detail (history-session-edit T3, S4, S5, S7, D1)", () => {
+  it("opens a routine session from Sessions with its table, one row per exercise, and goes back", () => {
+    renderWith("en");
+    const opener = open(/^Open .*Día A/);
+    expect(screen.getByRole("heading", { level: 1, name: "Día A" })).toHaveFocus();
+    expect(screen.queryByRole("heading", { level: 1, name: "History" })).not.toBeInTheDocument();
+    expect(detail().getByText(longWhen("en", FINISHED))).toBeInTheDocument();
+    expect(detail().getByText("30:30")).toBeInTheDocument();
+    expect(screen.queryByText("Edited")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("table"))
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Exercise", "Reps", "Weight"]);
+    expect(tableRows()).toEqual([
+      ["Press banca", "10 | 8", "60 kg | —"],
+      ["Remo", "12", "—"],
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sessions" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /^Open .*Día A/ })).toBe(opener);
+    expect(opener).toHaveFocus();
+  });
+
+  it("shows a timer session's settings read-only, without editing (D1, S2)", () => {
+    renderWith("en");
+    open(/^Open Tabata/);
+    expect(screen.getByRole("heading", { level: 1, name: "Tabata" })).toBeInTheDocument();
+    expect(detail().getByText("04:00")).toBeInTheDocument();
+    const settings = within(screen.getByRole("region", { name: "Timer settings" }));
+    const pairs = settings
+      .getAllByRole("term")
+      .map((term) => `${term.textContent}: ${term.nextElementSibling?.textContent}`);
+    expect(pairs).toEqual([
+      "Get ready: 00:10",
+      "Work: 00:20",
+      "Rest: 00:10",
+      "Rounds: 8",
+      "Sets: 1",
+      "Rest between sets: 01:00",
+    ]);
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("marks an edited session (S7)", () => {
+    renderWith("es", [{ ...routine, editedAt: NOW - 1000 }]);
+    open(/^Abrir .*Día A/);
+    expect(screen.getByText("Editada")).toBeInTheDocument();
+  });
+
+  it("opens from the calendar's day and goes back to the same day (S4)", () => {
+    renderWith("en");
+    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    fireEvent.click(screen.getByRole("button", { name: "December 9: 1 routine" }));
+    const day = within(screen.getByRole("region", { name: "Sessions on December 9" }));
+    const opener = day.getByRole("button", { name: /^Open .*Día A/ });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByRole("heading", { level: 1, name: "Día A" })).toBeInTheDocument();
+    expect(tableRows()).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Calendar" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "December 9: 1 routine" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("region", { name: "Sessions on December 9" })).toBeInTheDocument();
+    expect(opener).toHaveFocus();
+    // Still only listed there: no deleting from the calendar.
+    expect(screen.queryByRole("button", { name: /^Delete session/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps a row's delete button deleting, without opening the session", () => {
+    renderWith("en");
+    fireEvent.click(
+      screen.getByRole("button", { name: `Delete session of ${longWhen("en", FINISHED)}` }),
+    );
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+    );
+    expect(stored().map(({ id }) => id)).toEqual(["t1"]);
+    expect(screen.queryByRole("button", { name: /^Open .*Día A/ })).not.toBeInTheDocument();
+  });
+
+  it("says it in Spanish", () => {
+    renderWith("es");
+    open(/^Abrir .*Día A/);
+    expect(detail().getByText(longWhen("es", FINISHED))).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("table"))
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["Ejercicio", "RepeticionesReps", "Peso"]);
+    expect(screen.getByRole("button", { name: "Volver" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Volver" }));
+    open(/^Abrir Tabata/);
+    expect(screen.getByRole("region", { name: "Configuración del timer" })).toBeInTheDocument();
+  });
+
+  it("says when the session opened is no longer in the history", () => {
+    const log = renderWith("en");
+    open(/^Open .*Día A/);
+    act(() => {
+      void log.remove("r1");
+    });
+    expect(screen.getByText("This session is no longer in your history.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+  });
+});
+
+describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", () => {
+  const form = () => within(screen.getByRole("form", { name: "Edit session" }));
+  const exercise = (position: number) =>
+    within(form().getByRole("group", { name: `Exercise ${position}` }));
+  const set = (exercisePosition: number, position: number) =>
+    within(exercise(exercisePosition).getByRole("group", { name: `Set ${position}` }));
+  const type = (element: HTMLElement, value: string) => {
+    fireEvent.change(element, { target: { value } });
+  };
+  const startEditing = (language: "en" | "es" = "en", list?: HistoryEntry[]) => {
+    const log = renderWith(language, list);
+    open(language === "en" ? /^Open .*Día A/ : /^Abrir .*Día A/);
+    fireEvent.click(screen.getByRole("button", { name: language === "en" ? "Edit" : "Editar" }));
+    return log;
+  };
+  const save = () => {
+    fireEvent.click(form().getByRole("button", { name: "Save changes" }));
+  };
+  const dialog = () => within(screen.getByRole("alertdialog"));
+
+  it("fills the form from the session", () => {
+    startEditing();
+    expect(form().getByLabelText("Date")).toHaveValue("2026-12-09");
+    expect(form().getByLabelText("Time")).toHaveValue("18:30");
+    expect(form().getByLabelText("Minutes")).toHaveValue("30");
+    expect(form().getByLabelText("Seconds")).toHaveValue("30");
+    expect(exercise(1).getByLabelText("Exercise name")).toHaveValue("Press banca");
+    expect(set(1, 1).getByLabelText("Reps")).toHaveValue("10");
+    expect(set(1, 1).getByLabelText("Weight")).toHaveValue("60");
+    expect(set(1, 1).getByLabelText("Weight unit")).toHaveValue("kg");
+    expect(set(1, 2).getByLabelText("Reps")).toHaveValue("8");
+    expect(set(1, 2).getByLabelText("Weight")).toHaveValue("");
+    expect(exercise(2).getByLabelText("Exercise name")).toHaveValue("Remo");
+    expect(form().queryByRole("group", { name: "Exercise 3" })).not.toBeInTheDocument();
+    expect(form().getByLabelText("Date")).toHaveFocus();
+  });
+
+  it("saves the edited values after confirming, marks the session edited and shows them (S3, S6, S7)", () => {
+    startEditing();
+    type(exercise(1).getByLabelText("Exercise name"), "Press inclinado");
+    type(set(1, 2).getByLabelText("Reps"), "9");
+    type(set(1, 2).getByLabelText("Weight"), "62.5");
+    type(set(1, 2).getByLabelText("Weight unit"), "lb");
+    type(form().getByLabelText("Date"), "2026-12-08");
+    type(form().getByLabelText("Time"), "07:15");
+    type(form().getByLabelText("Minutes"), "45");
+    type(form().getByLabelText("Seconds"), "0");
+    save();
+
+    expect(
+      dialog().getByRole("heading", { name: "Save the changes to this session?" }),
+    ).toBeInTheDocument();
+    const confirm = dialog().getByRole("button", { name: "Save changes" });
+    expect(confirm.className).not.toMatch(/danger/);
+    expect(stored()[0]).toEqual(routine);
+    fireEvent.click(confirm);
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.getByText("Edited")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Changes saved.");
+    expect(detail().getByText("45:00")).toBeInTheDocument();
+    const when = new Date(2026, 11, 8, 7, 15).getTime();
+    expect(detail().getByText(longWhen("en", when))).toBeInTheDocument();
+    expect(tableRows()).toEqual([
+      ["Press inclinado", "10 | 9", "60 kg | 62.5 lb"],
+      ["Remo", "12", "—"],
+    ]);
+    expect(stored().find(({ id }) => id === "r1")).toEqual({
+      id: "r1",
+      routine: "Día A",
+      exercises: [
+        {
+          name: "Press inclinado",
+          sets: [
+            { reps: 10, weight: 60, weightUnit: "kg" },
+            { reps: 9, weight: 62.5, weightUnit: "lb" },
+          ],
+        },
+        { name: "Remo", sets: [{ reps: 12 }] },
+      ],
+      finishedAt: when,
+      activeMs: 2_700_000,
+      editedAt: NOW,
+    });
+  });
+
+  it("recomputes the derived views from the edited session (S8)", () => {
+    startEditing();
+    type(set(1, 1).getByLabelText("Weight"), "80");
+    save();
+    fireEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Progress" }));
+    const records = within(screen.getByRole("region", { name: "Personal records" }));
+    expect(records.getByText(/Heaviest: 80 kg/)).toBeInTheDocument();
+  });
+
+  it("keeps the typed values when the confirmation is cancelled, and Cancel discards them", () => {
+    startEditing();
+    type(set(1, 1).getByLabelText("Reps"), "11");
+    save();
+    fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
+    expect(set(1, 1).getByLabelText("Reps")).toHaveValue("11");
+    expect(stored()[0]).toEqual(routine);
+
+    fireEvent.click(form().getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(tableRows()[0]).toEqual(["Press banca", "10 | 8", "60 kg | —"]);
+    expect(screen.queryByText("Edited")).not.toBeInTheDocument();
+    expect(stored()[0]).toEqual(routine);
+  });
+
+  it("shows each field's error and saves nothing (D2)", () => {
+    const update = vi.fn(() => Promise.resolve());
+    renderWith("en", [routine, timer], (log) => ({ ...log, update }));
+    open(/^Open .*Día A/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    type(set(1, 1).getByLabelText("Reps"), "abc");
+    type(set(1, 2).getByLabelText("Weight"), "1,2,3");
+    type(form().getByLabelText("Date"), "2026-12-11");
+    type(form().getByLabelText("Seconds"), "75");
+    save();
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(set(1, 1).getByLabelText("Reps")).toHaveAttribute("aria-invalid", "true");
+    expect(set(1, 1).getByLabelText("Reps")).toHaveAccessibleDescription(
+      "Use a whole number from 1 to 999.",
+    );
+    expect(set(1, 2).getByLabelText("Weight")).toHaveAccessibleDescription(
+      "Use a number like 62.5.",
+    );
+    expect(form().getByLabelText("Date")).toHaveAccessibleDescription(
+      "The session cannot finish in the future.",
+    );
+    expect(form().getByLabelText("Seconds")).toHaveAccessibleDescription(
+      "Use whole minutes and 0 to 59 seconds.",
+    );
+    expect(set(2, 1).getByLabelText("Reps")).toHaveAttribute("aria-invalid", "false");
+    expect(update).not.toHaveBeenCalled();
+    expect(stored()[0]).toEqual(routine);
+  });
+
+  it("adds and removes sets and exercises, within the limits (S3, D2)", () => {
+    startEditing("en", [
+      {
+        ...routine,
+        exercises: [
+          {
+            name: "Press banca",
+            sets: Array.from({ length: 19 }, () => ({ reps: 5 })),
+          },
+        ],
+      },
+    ]);
+    // A single exercise cannot be removed.
+    expect(exercise(1).getByRole("button", { name: "Remove exercise 1" })).toBeDisabled();
+    fireEvent.click(exercise(1).getByRole("button", { name: "Add set" }));
+    expect(set(1, 20).getByLabelText("Reps")).toHaveValue("");
+    expect(set(1, 20).getByLabelText("Weight unit")).toHaveValue("kg");
+    expect(exercise(1).getByRole("button", { name: "Add set" })).toBeDisabled();
+    expect(exercise(1).getByText("20 sets is the most per exercise.")).toBeInTheDocument();
+    fireEvent.click(exercise(1).getByRole("button", { name: "Remove set 1 of exercise 1" }));
+    expect(exercise(1).queryByRole("group", { name: "Set 20" })).not.toBeInTheDocument();
+    expect(exercise(1).getByRole("button", { name: "Add set" })).toBeEnabled();
+
+    fireEvent.click(form().getByRole("button", { name: "Add exercise" }));
+    expect(exercise(2).getByLabelText("Exercise name")).toHaveValue("");
+    expect(exercise(2).getAllByRole("group", { name: /^Set / })).toHaveLength(1);
+    // A single set cannot be removed either.
+    expect(exercise(2).getByRole("button", { name: "Remove set 1 of exercise 2" })).toBeDisabled();
+    type(exercise(2).getByLabelText("Exercise name"), "Remo");
+    type(set(2, 1).getByLabelText("Reps"), "12");
+    expect(exercise(1).getByRole("button", { name: "Remove exercise 1" })).toBeEnabled();
+    fireEvent.click(exercise(1).getByRole("button", { name: "Remove exercise 1" }));
+    expect(exercise(1).getByLabelText("Exercise name")).toHaveValue("Remo");
+    expect(form().queryByRole("group", { name: "Exercise 2" })).not.toBeInTheDocument();
+
+    save();
+    fireEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+    expect(tableRows()).toEqual([["Remo", "12"]]);
+  });
+
+  it("stops adding exercises at 150", () => {
+    startEditing("en", [
+      {
+        ...routine,
+        exercises: Array.from({ length: 149 }, () => ({ sets: [{ reps: 5 }] })),
+      },
+    ]);
+    fireEvent.click(form().getByRole("button", { name: "Add exercise" }));
+    expect(form().getByRole("button", { name: "Add exercise" })).toBeDisabled();
+    expect(form().getByText("150 exercises is the most per session.")).toBeInTheDocument();
+  });
+
+  it("shows why a save failed, such as the session deleted elsewhere, and keeps the typed values", async () => {
+    const refusal = Object.assign(new Error("gone"), { code: "not-found" });
+    let reject: (error: unknown) => void = () => undefined;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderWith("en", [routine, timer], (log) => ({
+      ...log,
+      update: () =>
+        new Promise<void>((_, rejectUpdate) => {
+          reject = rejectUpdate;
+        }),
+    }));
+    open(/^Open .*Día A/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    type(set(1, 1).getByLabelText("Reps"), "11");
+    save();
+    fireEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+    await act(async () => {
+      reject(refusal);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That workout no longer exists: it was deleted on another device.",
+    );
+    expect(set(1, 1).getByLabelText("Reps")).toHaveValue("11");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it("says a refusal without a known reason with its own message", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderWith("en", [routine, timer], (log) => ({
+      ...log,
+      update: () => Promise.reject(new Error("boom")),
+    }));
+    open(/^Open .*Día A/);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    save();
+    await act(async () => {
+      fireEvent.click(dialog().getByRole("button", { name: "Save changes" }));
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("The changes could not be saved.");
+    expect(form().getByLabelText("Minutes")).toHaveValue("30");
+    vi.restoreAllMocks();
+  });
+
+  it("says it in Spanish", () => {
+    startEditing("es");
+    const formEs = within(screen.getByRole("form", { name: "Editar sesión" }));
+    expect(formEs.getByLabelText("Fecha")).toBeInTheDocument();
+    expect(formEs.getByLabelText("Hora")).toBeInTheDocument();
+    expect(formEs.getByLabelText("Minutos")).toBeInTheDocument();
+    expect(formEs.getByLabelText("Segundos")).toBeInTheDocument();
+    const first = within(formEs.getByRole("group", { name: "Ejercicio 1" }));
+    expect(first.getByLabelText("Nombre del ejercicio")).toHaveValue("Press banca");
+    expect(first.getByRole("button", { name: "Agregar serie" })).toBeInTheDocument();
+    expect(
+      first.getByRole("button", { name: "Quitar la serie 2 del ejercicio 1" }),
+    ).toBeInTheDocument();
+    const firstSet = within(first.getByRole("group", { name: "Serie 1" }));
+    expect(firstSet.getByLabelText("Reps")).toHaveValue("10");
+    expect(firstSet.getByLabelText("Peso")).toHaveValue("60");
+    expect(firstSet.getByLabelText("Unidad de peso")).toHaveValue("kg");
+    fireEvent.change(formEs.getByLabelText("Fecha"), { target: { value: "2026-12-31" } });
+    fireEvent.click(formEs.getByRole("button", { name: "Guardar cambios" }));
+    expect(formEs.getByLabelText("Fecha")).toHaveAccessibleDescription(
+      "La sesión no puede terminar en el futuro.",
+    );
+    fireEvent.change(formEs.getByLabelText("Fecha"), { target: { value: "2026-12-09" } });
+    fireEvent.click(formEs.getByRole("button", { name: "Guardar cambios" }));
+    const confirm = within(screen.getByRole("alertdialog"));
+    expect(
+      confirm.getByRole("heading", { name: "¿Guardar los cambios de esta sesión?" }),
+    ).toBeInTheDocument();
+    fireEvent.click(confirm.getByRole("button", { name: "Guardar cambios" }));
+    expect(screen.getByText("Editada")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Cambios guardados.");
+  });
+});

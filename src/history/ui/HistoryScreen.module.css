@@ -92,3 +92,8 @@
   padding: 0;
   list-style: none;
 }
+
+/* Under a session's detail (history-session-edit T3): kept, but neither shown nor read. */
+.page[hidden] {
+  display: none;
+}

@@ -21,6 +21,8 @@ interface TrainingCalendarProps {
   now: number;
   /** Where the loaded sessions start when older ones were left out (`loadedSince`), or null. */
   since: number | null;
+  /** Opens a listed session's detail (history-session-edit T3, S4); without it they are only listed. */
+  onOpen?: ((entry: HistoryEntry) => void) | undefined;
 }
 
 /** A Monday, for the weekday initials (D1). */
@@ -41,7 +43,7 @@ const order = ({ year, month }: CalendarMonth) => year * 12 + month;
  *
  * Marks: `[data-mark="routine"]` and `[data-mark="timer"]`, drawn only (the name says it).
  */
-export function TrainingCalendar({ entries, now, since }: TrainingCalendarProps) {
+export function TrainingCalendar({ entries, now, since, onOpen }: TrainingCalendarProps) {
   const { t, language } = useI18n();
   const id = useId();
   const current = monthOf(now);
@@ -176,6 +178,12 @@ export function TrainingCalendar({ entries, now, since }: TrainingCalendarProps)
                 key={entry.id}
                 entry={entry}
                 when={timeOfDay.format(entry.finishedAt)}
+                onOpen={
+                  onOpen &&
+                  (() => {
+                    onOpen(entry);
+                  })
+                }
                 variant="surface"
               />
             ))}
