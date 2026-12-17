@@ -505,6 +505,18 @@ export interface Messages {
    * arrives isolated, or as "Exercise 2" when it has none.
    */
   exerciseShown(current: number, total: number, name: string): string;
+  /**
+   * The group being trained and its round (routine-groups S5), like "Superset A · round 2 of 3";
+   * `group` is groupTitle's.
+   */
+  groupRound(group: string, round: number, rounds: number): string;
+  /**
+   * Said when a set done moves on by itself (routine-groups S5), like "Next: Plank"; `name` arrives
+   * isolated, or as "Exercise 2" when it has none.
+   */
+  nextUp(name: string): string;
+  /** The same, to an exercise of a group, like "Next: A2 Row, round 1 of 3". */
+  nextUpInGroup(name: string, round: number, rounds: number): string;
   /** Asked before finishing a training (T10, S12). */
   finishTrainingQuestion: string;
   finishTrainingNote: string;

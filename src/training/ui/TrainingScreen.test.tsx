@@ -43,7 +43,10 @@ function setup({
 }: SetupOptions = {}) {
   let now = 0;
   let rest: TimerController | null = null;
+  /** The seconds of every rest started, in order. */
+  const rests: number[] = [];
   const startRest = (seconds: number) => {
+    rests.push(seconds);
     rest = createTimerController({
       timeline: restTimeline(seconds),
       clock: { now: () => now },
@@ -73,6 +76,7 @@ function setup({
     </I18nProvider>,
   );
   return {
+    rests,
     /** Runs the clock past the end of the rest. */
     runRestToEnd: () => {
       act(() => {
@@ -533,5 +537,104 @@ describe("the plates for a set (plate calculator T3, S1, S2, S7, D4)", () => {
     expect(screen.queryByText("Use a number like 62.5.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Set done" }));
     expect(screen.getByRole("list", { name: "Sets done" })).toHaveTextContent("8 × 62.5 kg");
+  });
+});
+
+/** A superset of 2 rounds with a 120 s rest, then an exercise of its own. */
+const supersetRoutine: Routine = {
+  id: "ss",
+  name: "Upper day",
+  createdAt: 1,
+  stages: [
+    {
+      exercises: [
+        { name: "Press", restSeconds: 90 },
+        { name: "Row", restSeconds: 60 },
+        { name: "Plank", restSeconds: 30 },
+      ],
+    },
+  ],
+  groups: [{ stage: 0, first: 0, last: 1, rounds: 2, restSeconds: 120 }],
+};
+
+describe("training a group (routine-groups S4, S5)", () => {
+  const heading = () => screen.getByRole("heading", { level: 2 });
+  const setDone = () => screen.getByRole("button", { name: /^(Set done|Serie hecha)$/ });
+
+  it("shows the group, its round and the exercise's place in it, with the group's rest", () => {
+    setup({ trained: supersetRoutine });
+    expect(screen.getByText("Superset A · round 1 of 2")).toBeInTheDocument();
+    expect(heading()).toHaveAccessibleName("A1 Press");
+    expect(screen.getByText("Rest after each round")).toBeInTheDocument();
+    expect(screen.getByText("120''")).toBeInTheDocument();
+    // The exercise's own rest is not used inside a group (D2).
+    expect(screen.queryByText("90''")).not.toBeInTheDocument();
+  });
+
+  it("goes on to the next exercise of the group with no rest, saying so, focus kept", () => {
+    const { rests } = setup({ trained: supersetRoutine });
+    setDone().focus();
+    fireEvent.click(setDone());
+    expect(rests).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Skip rest" })).not.toBeInTheDocument();
+    expect(heading()).toHaveAccessibleName("A2 Row");
+    expect(screen.getByText("Next: A2 ⁨Row⁩, round 1 of 2")).toBeInTheDocument();
+    expect(setDone()).toHaveFocus();
+  });
+
+  it("rests the group's rest when a round closes, then starts the next round at A1", () => {
+    const { rests } = setup({ trained: supersetRoutine });
+    fireEvent.click(setDone());
+    fireEvent.click(setDone());
+    expect(rests).toEqual([120]);
+    expect(screen.getByRole("button", { name: "Skip rest" })).toBeInTheDocument();
+    expect(heading()).toHaveAccessibleName("A1 Press");
+    expect(screen.getByText("Superset A · round 2 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Next: A1 ⁨Press⁩, round 2 of 2")).toBeInTheDocument();
+  });
+
+  it("moves on to the exercise after the group once the last round closes", () => {
+    const { rests } = setup({ trained: supersetRoutine });
+    for (let index = 0; index < 4; index++) fireEvent.click(setDone());
+    expect(rests).toEqual([120, 120]);
+    expect(heading()).toHaveAccessibleName("Plank");
+    expect(screen.getByText("Next: ⁨Plank⁩")).toBeInTheDocument();
+    expect(screen.queryByText(/^Superset/)).not.toBeInTheDocument();
+    // Outside the group, as before: its own rest after every set, staying on it.
+    fireEvent.click(setDone());
+    expect(rests).toEqual([120, 120, 30]);
+    expect(heading()).toHaveAccessibleName("Plank");
+  });
+
+  it("still moves by hand into and out of the group", () => {
+    setup({ trained: supersetRoutine });
+    fireEvent.click(screen.getByRole("button", { name: "Next exercise" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next exercise" }));
+    expect(heading()).toHaveAccessibleName("Plank");
+    fireEvent.click(screen.getByRole("button", { name: "Previous exercise" }));
+    expect(heading()).toHaveAccessibleName("A2 Row");
+  });
+
+  it("says it in Spanish too, a circuit for 3 or more", () => {
+    setup({
+      trained: {
+        ...supersetRoutine,
+        groups: [{ stage: 0, first: 0, last: 2, rounds: 3, restSeconds: 60 }],
+      },
+      languages: ["es-AR"],
+    });
+    expect(screen.getByText("Circuito A · vuelta 1 de 3")).toBeInTheDocument();
+    expect(screen.getByText("Pausa tras cada vuelta")).toBeInTheDocument();
+    fireEvent.click(setDone());
+    expect(screen.getByText("Siguiente: A2 ⁨Row⁩, vuelta 1 de 3")).toBeInTheDocument();
+  });
+
+  it("keeps the rest after every set of an exercise outside any group", () => {
+    const { rests } = setup();
+    fireEvent.click(setDone());
+    fireEvent.click(setDone());
+    expect(rests).toEqual([30, 30]);
+    expect(heading()).toHaveAccessibleName("Bench press");
+    expect(screen.queryByText(/^Superset/)).not.toBeInTheDocument();
   });
 });

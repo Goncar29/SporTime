@@ -47,6 +47,18 @@
   font-weight: 700;
 }
 
+/* The group and round, like "Superset A · round 2 of 3". */
+.group {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+/* A1, A2… before a grouped exercise's name. */
+.groupTag {
+  color: var(--accent);
+}
+
 .name {
   margin: 0;
   overflow-wrap: anywhere;

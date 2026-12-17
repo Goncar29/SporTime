@@ -11,6 +11,7 @@ import {
   type Exercise,
   type Routine,
 } from "../../routines/domain/routine";
+import { GROUP_LIMITS } from "../../routines/domain/groups";
 import { isTimestamp } from "../../shared/domain/timestamp";
 import type { Timeline } from "../../workouts/domain/timeline";
 
@@ -32,6 +33,41 @@ export interface Training {
   exercises: readonly TrainingExercise[];
   current: number;
   sets: readonly (readonly LoggedSet[])[];
+  /**
+   * The routine's supersets and circuits (routine-groups S5, D4), by position in `exercises`, in
+   * order; left out when there are none, as in a training kept before groups existed.
+   */
+  groups?: readonly TrainingGroup[];
+}
+
+/** A group of exercises done back to back, `first` to `last` of the training, both included. */
+export interface TrainingGroup {
+  first: number;
+  last: number;
+  rounds: number;
+  /** Taken after each round, instead of each exercise's own rest (S4). */
+  restSeconds: number;
+  /** Its letter within its stage, as the routine shows it: A, B… */
+  letter: string;
+}
+
+/** Where an exercise stands in its group, for showing it like "Superset A · round 2 of 3", "A1". */
+export interface GroupPlace {
+  letter: string;
+  /** How many exercises the group has: 2 is a superset, more a circuit. */
+  size: number;
+  /** Letter and place in the group, like A1. */
+  tag: string;
+  /** The round this exercise is on, from its sets done; the last one once all are done. */
+  round: number;
+  rounds: number;
+  restSeconds: number;
+}
+
+/** What logging a set leads to: the training after it and the rest to start (0 for none). */
+export interface SetOutcome {
+  training: Training;
+  restSeconds: number;
 }
 
 export function startTraining(routine: Routine, now: number): Training {
@@ -39,6 +75,7 @@ export function startTraining(routine: Routine, now: number): Training {
     .flatMap((stage) => stage.exercises.map((exercise) => ({ exercise, stage: stage.name })))
     .slice(0, SESSION_LIMITS.exercises)
     .map((item, index) => ({ ...item, position: index + 1 }));
+  const groups = trainingGroups(routine, exercises.length);
   return {
     routineId: routine.id,
     routine: routine.name,
@@ -46,6 +83,51 @@ export function startTraining(routine: Routine, now: number): Training {
     exercises,
     current: 0,
     sets: exercises.map(() => []),
+    ...(groups.length > 0 && { groups }),
+  };
+}
+
+/** The routine's groups moved onto the flattened exercises, dropping any cut by the limit. */
+function trainingGroups(routine: Routine, count: number): TrainingGroup[] {
+  const starts: number[] = [];
+  let start = 0;
+  for (const stage of routine.stages) {
+    starts.push(start);
+    start += stage.exercises.length;
+  }
+  const lettered = new Map<number, number>();
+  return (routine.groups ?? []).flatMap((group) => {
+    const index = lettered.get(group.stage) ?? 0;
+    lettered.set(group.stage, index + 1);
+    const offset = starts[group.stage];
+    if (offset === undefined || offset + group.last >= count) return [];
+    return [
+      {
+        first: offset + group.first,
+        last: offset + group.last,
+        rounds: group.rounds,
+        restSeconds: group.restSeconds,
+        letter: String.fromCharCode(65 + index),
+      },
+    ];
+  });
+}
+
+const groupOf = (training: Training, index: number) =>
+  training.groups?.find((group) => group.first <= index && index <= group.last);
+
+/** The group and round of the exercise at `index`, the current one by default; null if ungrouped. */
+export function groupPlace(training: Training, index = training.current): GroupPlace | null {
+  const group = groupOf(training, index);
+  if (!group) return null;
+  const done = training.sets[index]?.length ?? 0;
+  return {
+    letter: group.letter,
+    size: group.last - group.first + 1,
+    tag: `${group.letter}${index - group.first + 1}`,
+    round: Math.min(done + 1, group.rounds),
+    rounds: group.rounds,
+    restSeconds: group.restSeconds,
   };
 }
 
@@ -57,11 +139,36 @@ const withCurrentSets = (
   sets: training.sets.map((sets, index) => (index === training.current ? change(sets) : sets)),
 });
 
-/** "Set done" (S2): adds what was logged to the current exercise, up to the stored limit. */
+/**
+ * "Set done" (S2): adds what was logged to the current exercise, up to the stored limit, and says
+ * which rest starts (S3). Outside a group the exercise's own rest starts and nothing moves. In a
+ * group (routine-groups S4, S5, D4) the next exercise of the group follows with no rest; after its
+ * last exercise the round closes with the group's rest, and the next round starts at its first
+ * exercise, or, once every exercise has a set for each round, the exercise after the group does
+ * (staying on the last one when the group ends the training). A set past the limit changes nothing.
+ */
+export function completeSet(training: Training, set: LoggedSet): SetOutcome {
+  const index = training.current;
+  const done = training.sets[index] ?? [];
+  if (done.length >= SESSION_LIMITS.setsPerExercise) return { training, restSeconds: 0 };
+  const logged = withCurrentSets(training, (sets) => [...sets, { ...set }]);
+  const group = groupOf(training, index);
+  if (!group) {
+    return { training: logged, restSeconds: training.exercises[index]?.exercise.restSeconds ?? 0 };
+  }
+  if (index < group.last) {
+    return { training: { ...logged, current: index + 1 }, restSeconds: 0 };
+  }
+  const roundsDone = logged.sets
+    .slice(group.first, group.last + 1)
+    .every((sets) => sets.length >= group.rounds);
+  const next = roundsDone ? Math.min(group.last + 1, logged.exercises.length - 1) : group.first;
+  return { training: { ...logged, current: next }, restSeconds: group.restSeconds };
+}
+
+/** `completeSet` without the rest: the training after logging the set. */
 export function logSet(training: Training, set: LoggedSet): Training {
-  return withCurrentSets(training, (sets) =>
-    sets.length < SESSION_LIMITS.setsPerExercise ? [...sets, { ...set }] : sets,
-  );
+  return completeSet(training, set).training;
 }
 
 export function removeLastSet(training: Training): Training {
@@ -135,6 +242,31 @@ function parseAll<T>(raw: unknown, parse: (item: unknown) => T | null): T[] | nu
   return items;
 }
 
+const intIn = (value: unknown, min: number, max: number): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+
+/**
+ * The groups of a training kept on the device, each inside `count` exercises and after the one
+ * before it; undefined when there are none, null when any cannot be trusted.
+ */
+function parseGroups(raw: unknown, count: number): TrainingGroup[] | undefined | null {
+  if (raw === undefined) return undefined;
+  let after = -1;
+  const groups = parseAll(raw, (item): TrainingGroup | null => {
+    if (!isRecord(item)) return null;
+    const { first, last, rounds, restSeconds, letter } = item;
+    const { exercises, rounds: roundLimits, restSeconds: restLimits } = GROUP_LIMITS;
+    if (!intIn(first, after + 1, count - 1) || !intIn(last, first, count - 1)) return null;
+    if (!intIn(last - first + 1, exercises.min, exercises.max)) return null;
+    if (!intIn(rounds, roundLimits.min, roundLimits.max)) return null;
+    if (!intIn(restSeconds, restLimits.min, restLimits.max)) return null;
+    if (typeof letter !== "string" || !/^[A-Z]$/.test(letter)) return null;
+    after = last;
+    return { first, last, rounds, restSeconds, letter };
+  });
+  return groups === null ? null : groups.length > 0 ? groups : undefined;
+}
+
 /**
  * Reads a training kept on the device (T11, S13). Anything that does not read back whole is
  * dropped (null) rather than resumed half right.
@@ -156,7 +288,18 @@ export function parseTraining(raw: unknown): Training | null {
   if (sets === null || sets.length !== exercises.length) return null;
   if (typeof current !== "number" || !Number.isInteger(current)) return null;
   if (current < 0 || current >= exercises.length) return null;
-  return { routineId, routine: name, startedAt, exercises, current, sets };
+  // Optional: a training kept before groups existed has none and is trained ungrouped (D4).
+  const groups = parseGroups(raw.groups, exercises.length);
+  if (groups === null) return null;
+  return {
+    routineId,
+    routine: name,
+    startedAt,
+    exercises,
+    current,
+    sets,
+    ...(groups && { groups }),
+  };
 }
 
 /** The rest after a set (S3): one countdown, run by the same timer, sounds and vibration. */
