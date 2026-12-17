@@ -1,5 +1,6 @@
 import { isGooglePhoto } from "../../directory/domain/directory";
 import { isTimestamp } from "../../shared/domain/timestamp";
+import { decodeGroups, encodeGroups, sanitizeGroups, type ExerciseGroup } from "./groups";
 
 /** Every limit is optional data's ceiling; `firestore/firestore.rules` enforces the same ones. */
 export const ROUTINE_LIMITS = {
@@ -80,6 +81,11 @@ export interface RoutineDraft {
   createdAt: number;
   /** Only on a routine received from a contact; it stays when the routine is edited. */
   receivedFrom?: Sender;
+  /**
+   * Supersets and circuits (groups.ts), by stage and exercise position, in order; left out when
+   * there are none.
+   */
+  groups?: ExerciseGroup[];
 }
 
 export interface Routine extends RoutineDraft {
@@ -106,6 +112,12 @@ export interface StoredRoutine {
   createdAt: number;
   /** Exactly `{ uid, name, email }` and maybe `photo`; the rules check each. */
   receivedFrom?: Sender;
+  /**
+   * The groups as one string (`STORED_GROUPS` in groups.ts, like `0:0-1:3:90;2:3-5:4:60`), by the
+   * position of the stored stages and lines; left out when there are none. Exercise lines keep
+   * their format, so an app from before groups reads every exercise and drops only this key.
+   */
+  groups?: string;
 }
 
 const FIELD_SEPARATOR = "\t";
@@ -459,8 +471,14 @@ function exerciseToLine(exercise: Exercise): string {
   return exerciseFields(exercise).join(FIELD_SEPARATOR);
 }
 
+/** A stage read from untrusted data, with the position each kept exercise had there. */
+interface ReadStage {
+  stage: Stage;
+  kept: number[];
+}
+
 /** Reads a stage in the app's shape or the stored one; null when nothing in it is valid. */
-function sanitizeStage(raw: unknown, forStorage: boolean): Stage | null {
+function sanitizeStage(raw: unknown, forStorage: boolean): ReadStage | null {
   if (typeof raw !== "object" || raw === null) return null;
   const source = raw as Record<string, unknown>;
   const list: unknown[] = Array.isArray(source.exercises)
@@ -468,20 +486,50 @@ function sanitizeStage(raw: unknown, forStorage: boolean): Stage | null {
     : typeof source.exercises === "string"
       ? source.exercises.split(LINE_SEPARATOR)
       : [];
-  const exercises = list
-    .flatMap(
-      (item) =>
-        (typeof item === "string"
-          ? exerciseFromLine(item, forStorage)
-          : sanitizeExercise(item, forStorage)) ?? [],
-    )
+  const read = list.map((item) =>
+    typeof item === "string"
+      ? exerciseFromLine(item, forStorage)
+      : sanitizeExercise(item, forStorage),
+  );
+  const kept = read
+    .flatMap((exercise, index) => (exercise ? [index] : []))
     .slice(0, ROUTINE_LIMITS.exercisesPerStage);
+  const exercises = kept.map((index) => read[index]!);
   const stage: Stage = { exercises };
   const name = singleLine(source.name, ROUTINE_LIMITS.stageNameLength);
   if (name !== undefined) stage.name = name;
   const notes = multiLine(source.notes, ROUTINE_LIMITS.notesLength);
   if (notes !== undefined) stage.notes = notes;
-  return name !== undefined || notes !== undefined || exercises.length > 0 ? stage : null;
+  return name !== undefined || notes !== undefined || exercises.length > 0 ? { stage, kept } : null;
+}
+
+/**
+ * Untrusted groups, stored as one string or as the app keeps them, moved to the positions their
+ * exercises have once empty or unreadable stages and exercises are dropped: a group loses the
+ * exercises dropped from it and is dropped with its stage. A malformed string reads as no groups.
+ */
+function followGroups(raw: unknown, stages: readonly (ReadStage & { at: number })[]): unknown[] {
+  const list: unknown[] = Array.isArray(raw) ? raw : (decodeGroups(raw) ?? []);
+  return list.flatMap((item) => {
+    if (typeof item !== "object" || item === null) return [];
+    const group = item as Record<string, unknown>;
+    const { first, last } = group;
+    const stage = stages.findIndex(({ at }) => at === group.stage);
+    if (stage === -1 || !Number.isInteger(first) || !Number.isInteger(last)) return [];
+    const positions = stages[stage]!.kept.flatMap((at, index) =>
+      at >= (first as number) && at <= (last as number) ? [index] : [],
+    );
+    if (positions.length === 0) return [];
+    return [
+      {
+        stage,
+        first: positions[0],
+        last: positions[positions.length - 1],
+        rounds: group.rounds,
+        restSeconds: group.restSeconds,
+      },
+    ];
+  });
 }
 
 function sanitizeRoutine(raw: unknown, forStorage: boolean): RoutineDraft | null {
@@ -489,16 +537,22 @@ function sanitizeRoutine(raw: unknown, forStorage: boolean): RoutineDraft | null
   const source = raw as Record<string, unknown>;
   const name = singleLine(source.name, ROUTINE_LIMITS.nameLength);
   if (name === undefined || !isTimestamp(source.createdAt)) return null;
-  const stages = Array.isArray(source.stages)
+  const read = Array.isArray(source.stages)
     ? source.stages
-        .flatMap((stage) => sanitizeStage(stage, forStorage) ?? [])
+        .flatMap((stage, at) => {
+          const stageRead = sanitizeStage(stage, forStorage);
+          return stageRead ? [{ ...stageRead, at }] : [];
+        })
         .slice(0, ROUTINE_LIMITS.stages)
     : [];
+  const stages = read.map(({ stage }) => stage);
   const routine: RoutineDraft = { name, stages, createdAt: source.createdAt };
   const notes = multiLine(source.notes, ROUTINE_LIMITS.notesLength);
   if (notes !== undefined) routine.notes = notes;
   const receivedFrom = sanitizeSender(source.receivedFrom);
   if (receivedFrom !== undefined) routine.receivedFrom = receivedFrom;
+  const groups = sanitizeGroups(stages, followGroups(source.groups, read));
+  if (groups.length > 0) routine.groups = groups;
   return routine;
 }
 
@@ -527,5 +581,6 @@ export function toStoredRoutine(draft: RoutineDraft): StoredRoutine {
   };
   if (routine.notes !== undefined) stored.notes = routine.notes;
   if (routine.receivedFrom !== undefined) stored.receivedFrom = routine.receivedFrom;
+  if (routine.groups !== undefined) stored.groups = encodeGroups(routine.groups);
   return stored;
 }

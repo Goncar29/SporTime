@@ -586,3 +586,104 @@ describe("received routines (T26, S12)", () => {
     expect(named("\u202eecilA")).toBe("\u202eecilA");
   });
 });
+
+describe("grouped routines (T1, S2-S4, D1, D2)", () => {
+  const exercises = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ name: `E${index}`, restSeconds: 60 }));
+  const grouped: RoutineDraft = {
+    name: "Circuito",
+    createdAt: 1,
+    stages: [{ exercises: exercises(5) }, { name: "Core", exercises: exercises(3) }],
+    groups: [
+      { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+      { stage: 0, first: 2, last: 4, rounds: 4, restSeconds: 0 },
+      { stage: 1, first: 1, last: 2, rounds: 20, restSeconds: 3600 },
+    ],
+  };
+
+  it("store their groups as one routine-level string, exercise lines unchanged", () => {
+    const stored = toStoredRoutine(grouped);
+    expect(stored.groups).toBe("0:0-1:3:90;0:2-4:4:0;1:1-2:20:3600");
+    const { groups: _groups, ...ungrouped } = grouped;
+    expect(stored.stages).toEqual(toStoredRoutine(ungrouped).stages);
+    expect(stored.stages[0]!.exercises.split("\n")[0]).toBe("E0\t\t60\t\t\t");
+  });
+
+  it("survive a round trip through the stored shape and the outbox's", () => {
+    expect(parseRoutine("r", toStoredRoutine(grouped))).toEqual({ id: "r", ...grouped });
+    expect(parseRoutine("r", grouped)).toEqual({ id: "r", ...grouped });
+  });
+
+  it("are left out, key and all, when a routine has none", () => {
+    const stored = toStoredRoutine({ ...grouped, groups: [] });
+    expect(stored).not.toHaveProperty("groups");
+    const routine = parseRoutine("r", stored);
+    expect(routine).not.toHaveProperty("groups");
+    expect(parseRoutine("r", { ...stored, groups: "" })).not.toHaveProperty("groups");
+  });
+
+  it("read a routine stored before groups exactly as before", () => {
+    const legacy = { name: "Ok", createdAt: 1, stages: [{ exercises: "Remo\t10\t\t\t\t" }] };
+    expect(parseRoutine("r", legacy)).toEqual({
+      id: "r",
+      name: "Ok",
+      createdAt: 1,
+      stages: [{ exercises: [{ name: "Remo", repsMin: 10 }] }],
+    });
+  });
+
+  it("drop every group of a malformed string, keeping the exercises", () => {
+    const stored = toStoredRoutine(grouped);
+    for (const groups of ["0:0-1:3:90;", "0:0-1:0:90", "garbage", "0:0-1:3:90;0:2-4:4", 7]) {
+      const routine = parseRoutine("r", { ...stored, groups });
+      expect(routine, JSON.stringify(groups)).not.toHaveProperty("groups");
+      expect(routine?.stages).toEqual(grouped.stages);
+    }
+  });
+
+  it("drop only the groups that do not fit the stages, or overlap an earlier one", () => {
+    const stored = toStoredRoutine(grouped);
+    expect(
+      parseRoutine("r", { ...stored, groups: "0:0-1:3:90;0:1-2:3:90;1:2-3:3:90;2:0-1:3:90" })
+        ?.groups,
+    ).toEqual([{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }]);
+  });
+
+  it("follow their exercises when empty or unreadable ones are dropped", () => {
+    const routine = parseRoutine("r", {
+      name: "Huecos",
+      createdAt: 1,
+      stages: [
+        { exercises: [] },
+        { exercises: [{ name: "A" }, {}, { name: "B" }, { name: "C" }, {}, { name: "D" }] },
+      ],
+      groups: [
+        { stage: 1, first: 0, last: 2, rounds: 3, restSeconds: 90 }, // A, B
+        { stage: 1, first: 3, last: 4, rounds: 2, restSeconds: 30 }, // C alone
+        { stage: 0, first: 0, last: 1, rounds: 2, restSeconds: 30 }, // a dropped stage
+      ],
+    });
+    expect(routine?.stages).toEqual([
+      { exercises: [{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }] },
+    ]);
+    expect(routine?.groups).toEqual([{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }]);
+    const stored = parseRoutine("r", {
+      name: "Líneas",
+      createdAt: 1,
+      stages: [{ exercises: "\tnope\t\t\t\nA\t\t\t\t\t\nB\t\t\t\t\t" }],
+      groups: "0:0-2:3:90",
+    });
+    expect(stored?.groups).toEqual([{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }]);
+  });
+
+  it("follow their exercises when a local link empties one before storing", () => {
+    const routine = parseRoutine("r", {
+      name: "Enlace",
+      createdAt: 1,
+      stages: [{ exercises: "\t\t\t\t\thttps://192.168.0.1/v\nA\t\t\t\t\t\nB\t\t\t\t\t" }],
+      groups: "0:1-2:3:90",
+    })!;
+    expect(routine.groups).toEqual([{ stage: 0, first: 1, last: 2, rounds: 3, restSeconds: 90 }]);
+    expect(toStoredRoutine(routine).groups).toBe("0:0-1:3:90");
+  });
+});
