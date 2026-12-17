@@ -601,6 +601,10 @@ describe("grouped routines (T1, S2-S4, D1, D2)", () => {
     ],
   };
 
+  it("leave the key out when an edit removes every group, so an update clears it (review R3-update-empty-groups)", () => {
+    expect(toStoredRoutine({ ...grouped, groups: [] })).not.toHaveProperty("groups");
+  });
+
   it("store their groups as one routine-level string, exercise lines unchanged", () => {
     const stored = toStoredRoutine(grouped);
     expect(stored.groups).toBe("0:0-1:3:90;0:2-4:4:0;1:1-2:20:3600");
