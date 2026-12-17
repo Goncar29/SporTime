@@ -252,6 +252,81 @@ describe("receivedRoutine (T26, S12)", () => {
   });
 });
 
+describe("a copy with groups (routine-groups T3, S6, D1)", () => {
+  const grouped: RoutineDraft = {
+    ...piernas,
+    stages: [
+      piernas.stages[0]!,
+      { name: "Core", exercises: [{ name: "Plancha" }, { name: "Crunch" }, { name: "Hollow" }] },
+    ],
+    groups: [
+      { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+      { stage: 1, first: 1, last: 2, rounds: 4, restSeconds: 0 },
+    ],
+  };
+
+  it("is received with its groups and every exercise", () => {
+    const copy = copyOf(grouped);
+    expect(copy.groups).toBe("0:0-1:3:90;1:1-2:4:0");
+    const routine = receivedRoutine("c", inboxData(copy));
+    expect(routine?.groups).toEqual(grouped.groups);
+    const { id: _id, ...draft } = routine!;
+    expect(toStoredRoutine(draft).stages).toEqual(copy.stages);
+    expect(toStoredRoutine(draft).groups).toBe(copy.groups);
+  });
+
+  it("is received as before without groups", () => {
+    const routine = receivedRoutine("c", inboxData(copyOf(piernas)));
+    expect(routine).not.toBeNull();
+    expect(routine).not.toHaveProperty("groups");
+  });
+
+  it("refuses groups the inbox rules refuse, instead of dropping them", () => {
+    for (const groups of [
+      "",
+      "0:0-1:3:90;",
+      "0:0-1:0:90",
+      "0:0-1:21:90",
+      "0:0-1:3:3601",
+      "0:00-1:3:90",
+      "0:0-15:3:90",
+      "garbage",
+      Array.from({ length: 71 }, () => "0:0-1:3:90").join(";"),
+      7,
+      null,
+      ["0:0-1:3:90"],
+      { stage: 0 },
+    ]) {
+      expect(
+        receivedRoutine("c", inboxData(copyOf(grouped), { groups })),
+        JSON.stringify(groups),
+      ).toBeNull();
+    }
+  });
+
+  it("refuses groups the rules take but the app would drop: outside the stages, too small or overlapping", () => {
+    for (const groups of [
+      "2:0-1:3:90",
+      "0:1-2:3:90",
+      "0:1-1:3:90",
+      "0:1-0:3:90",
+      "1:0-1:3:90;1:1-2:3:90",
+      "0:0-1:3:90;0:0-1:3:90",
+    ]) {
+      expect(receivedRoutine("c", inboxData(copyOf(grouped), { groups })), groups).toBeNull();
+    }
+  });
+
+  it("can always say who sent it, so an app that cannot open it shows it (T29 W5)", () => {
+    expect(copySender(inboxData(copyOf(grouped)))).toEqual({
+      uid: "alice",
+      name: "Alice Liddell",
+      email: "Alice@Example.com",
+      photo: "https://lh3.googleusercontent.com/a/alice=s96-c",
+    });
+  });
+});
+
 describe("copySender: who sent a copy the app cannot open (T29 W5)", () => {
   it("is read from a copy of another shape, so it can be shown, deleted or its sender blocked", () => {
     const newer = inboxData(copyOf(), { version: 2 });

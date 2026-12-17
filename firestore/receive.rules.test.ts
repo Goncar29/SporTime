@@ -374,7 +374,7 @@ describe("rule budget with the sender field (T26, L6)", () => {
   });
 
   /** The most full stages a create, and an edit of such a routine, are accepted with. */
-  async function fullStagesThatFit(receivedFrom?: typeof longestSender) {
+  async function fullStagesThatFit(receivedFrom?: typeof longestSender, groups?: string) {
     const db = lifted.authenticatedContext("bob").firestore() as unknown as Firestore;
     let create = 0;
     let update = 0;
@@ -384,8 +384,13 @@ describe("rule budget with the sender field (T26, L6)", () => {
         ...fullRoutine(),
         ...(receivedFrom === undefined ? {} : { receivedFrom }),
       });
-      const stored = { ...base, stages: Array.from({ length: stages }, () => base.stages[0]!) };
-      const ref = doc(db, `users/bob/routines/budget-${receivedFrom ? "s" : "o"}-${stages}`);
+      const stored = {
+        ...base,
+        stages: Array.from({ length: stages }, () => base.stages[0]!),
+        ...(groups === undefined ? {} : { groups }),
+      };
+      const kind = `${receivedFrom ? "s" : "o"}${groups === undefined ? "" : "g"}`;
+      const ref = doc(db, `users/bob/routines/budget-${kind}-${stages}`);
       const created = await setDoc(ref, stored).then(
         () => true,
         () => false,
@@ -413,6 +418,25 @@ describe("rule budget with the sender field (T26, L6)", () => {
       const received = await fullStagesThatFit(longestSender);
       console.warn(
         `Own routine: ${own.create}/${own.update} full stages fit (create/edit); with the longest sender and photo: ${received.create}/${received.update}`,
+      );
+      expect(own.create).toBeGreaterThan(L.stages);
+      expect(own.update).toBeGreaterThan(L.stages);
+      expect(received.create).toBeGreaterThan(L.stages);
+      expect(received.update).toBeGreaterThan(L.stages);
+    },
+  );
+
+  it(
+    "keeps a stage of headroom with the longest groups too (routine-groups T2, D6)",
+    { timeout: 30_000 },
+    async () => {
+      // The longest string STORED_GROUPS takes: 70 groups of 15 characters and 69 separators.
+      const groups = Array.from({ length: 70 }, () => "9:13-14:20:3600").join(";");
+      expect(groups).toHaveLength(1119);
+      const own = await fullStagesThatFit(undefined, groups);
+      const received = await fullStagesThatFit(longestSender, groups);
+      console.warn(
+        `With the longest groups: own routine ${own.create}/${own.update} full stages fit (create/edit); with the longest sender and photo: ${received.create}/${received.update}`,
       );
       expect(own.create).toBeGreaterThan(L.stages);
       expect(own.update).toBeGreaterThan(L.stages);
@@ -491,6 +515,39 @@ describe("receiving a copy through the real rules (T26, S12)", () => {
       name: copy.name,
       notes: copy.notes,
       stages: copy.stages,
+      createdAt: sentAt.toMillis(),
+      receivedFrom: senderWithPhoto,
+    });
+  });
+
+  it("carries its groups from the sender's routine into the recipient's, every exercise kept (routine-groups T3, S6)", async () => {
+    const grouped: RoutineDraft = {
+      ...piernas,
+      stages: [
+        {
+          ...piernas.stages[0]!,
+          exercises: [...piernas.stages[0]!.exercises, { name: "Zancadas" }],
+        },
+        piernas.stages[1]!,
+      ],
+      groups: [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+    };
+    const copy = copyOf(grouped);
+    expect(copy.groups).toBe("0:0-1:3:90");
+    await assertSucceeds(createFirestoreInbox(asAlice()).create("bob", "copy-g", copy));
+    const sentAt = (await stored("users/bob/inbox/copy-g"))?.sentAt as Timestamp;
+
+    const bob = asBob();
+    const [item] = await firstInboxList(bob);
+    const received = receivedRoutine(item!.id, item!.data);
+    expect(received?.groups).toEqual(grouped.groups);
+    const { id, ...draft } = received!;
+    await assertSucceeds(libraryFor(bob).receive({ id, ...draft }));
+    expect(await stored("users/bob/routines/copy-g")).toEqual({
+      name: copy.name,
+      notes: copy.notes,
+      stages: copy.stages,
+      groups: "0:0-1:3:90",
       createdAt: sentAt.toMillis(),
       receivedFrom: senderWithPhoto,
     });

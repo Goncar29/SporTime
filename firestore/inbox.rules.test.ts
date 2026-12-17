@@ -471,6 +471,77 @@ describe("the copy's fields (T24, S5)", () => {
   });
 });
 
+/**
+ * A copy carries the routine's groups (routine-groups T3, S6, D1, D6) in one optional `groups`
+ * string of the shape STORED_GROUPS (src/routines/domain/groups.ts), as one's own routines do.
+ */
+describe("groups in a copy (routine-groups T3)", () => {
+  const grouped = copyOf(
+    toStoredRoutine({
+      ...routineDraft,
+      groups: [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+    }),
+  );
+  const longestGroups = Array.from({ length: 70 }, () => "9:13-14:20:3600").join(";");
+
+  it("accepts a copy with valid groups, the longest included, and stores them as sent", async () => {
+    expect(grouped.groups).toBe("0:0-1:3:90");
+    expect(grouped.stages).toEqual(copy.stages);
+    await assertSucceeds(send(grouped, asAlice(), "bob", "g1"));
+    const read = await assertSucceeds(getDoc(doc(signedIn("bob"), inboxPath("bob", "g1"))));
+    expect(read.data()?.groups).toBe("0:0-1:3:90");
+    await accepted({ ...grouped, groups: "0:0-1:20:0;1:0-1:1:3600" });
+    await accepted({ ...grouped, groups: longestGroups });
+  });
+
+  it("accepts a copy without groups as before", async () => {
+    expect(copy).not.toHaveProperty("groups");
+    await accepted(copy);
+  });
+
+  it("refuses malformed groups, more than a routine holds, or another type", async () => {
+    for (const groups of [
+      "",
+      "0:0-1:3:90;",
+      "0:0-1:0:90",
+      "0:0-1:21:90",
+      "0:0-1:3:3601",
+      "0:00-1:3:90",
+      "10:0-1:3:90",
+      "0:0-15:3:90",
+      " 0:0-1:3:90",
+      `${longestGroups};0:0-1:3:90`,
+      7,
+      null,
+      ["0:0-1:3:90"],
+      { 0: "0:0-1:3:90" },
+    ]) {
+      await refused({ ...grouped, groups });
+    }
+  });
+
+  it("still refuses any other extra key, at the top or in a stage", async () => {
+    await refused({ ...grouped, group: "0:0-1:3:90" });
+    await refused({ ...grouped, rounds: 3 });
+    await refused(withStage({ exercises: "Remo\t\t\t\t\t", groups: "0:0-1:3:90" }));
+  });
+
+  it("refuses a copy with groups from anyone who may not send it", async () => {
+    // Not in the sender's contacts, signed out, or under another sender's uid.
+    await refused(grouped, asAlice(), "carol");
+    await assertFails(send(grouped, env.unauthenticatedContext().firestore()));
+    await refused({ ...grouped, fromUid: "mallory" });
+    await refused(grouped, signedIn("mallory", { ...aliceToken, email: "m@example.com" }));
+  });
+
+  it("never lets anyone add or change the groups of a sent copy", async () => {
+    await seed(inboxPath("bob", "sent"), { ...copy, sentAt: Timestamp.now() });
+    for (const db of [signedIn("bob"), asAlice()]) {
+      await assertFails(updateDoc(doc(db, inboxPath("bob", "sent")), { groups: "0:0-1:3:90" }));
+    }
+  });
+});
+
 describe("the routine is checked strictly (T24, L7 A1)", () => {
   const blanks = ["", " ", "   ", "\u3000", "\u00a0", "\u200b", "\u200b\u200c", "\ufeff"];
 

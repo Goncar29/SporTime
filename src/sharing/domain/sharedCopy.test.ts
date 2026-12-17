@@ -138,6 +138,49 @@ describe("a copy of a valid routine (T25, S12)", () => {
   });
 });
 
+describe("groups in a copy (routine-groups T3, S6, D1)", () => {
+  const grouped: RoutineDraft = {
+    ...piernas,
+    stages: [
+      piernas.stages[0]!,
+      { exercises: [{ name: "Dominadas" }, { name: "Fondos" }, { name: "Curl" }] },
+    ],
+    groups: [
+      { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+      { stage: 1, first: 0, last: 2, rounds: 20, restSeconds: 0 },
+    ],
+  };
+
+  it("carries the routine's groups as their stored string", () => {
+    expect(copyOf(grouped).groups).toBe("0:0-1:3:90;1:0-2:20:0");
+  });
+
+  it("keeps every exercise line exactly as a copy without groups has it", () => {
+    const { groups, ...withGroups } = copyOf(grouped);
+    const { groups: _groups, ...ungrouped } = grouped;
+    expect(groups).toBeDefined();
+    expect(withGroups).toEqual(copyOf(ungrouped));
+  });
+
+  it("leaves the key out when the routine has no groups, so the copy is as before", () => {
+    expect("groups" in copyOf(piernas)).toBe(false);
+    expect("groups" in copyOf({ ...piernas, groups: [] })).toBe(false);
+  });
+
+  it("sends only groups that fit the stages sent, never one the recipient would drop", () => {
+    const copy = copyOf({
+      ...grouped,
+      groups: [
+        { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+        { stage: 0, first: 1, last: 1, rounds: 3, restSeconds: 90 },
+        { stage: 1, first: 1, last: 3, rounds: 3, restSeconds: 90 },
+        { stage: 5, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+      ],
+    });
+    expect(copy.groups).toBe("0:0-1:3:90");
+  });
+});
+
 describe("links in a copy (T25, S12, S9)", () => {
   it("converts an international host to punycode, keeping the rest as typed", () => {
     expect(shareableLink("https://bücher.de/libro")).toBe("https://xn--bcher-kva.de/libro");

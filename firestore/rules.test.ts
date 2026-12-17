@@ -1203,6 +1203,115 @@ describe("routine shape", () => {
   });
 });
 
+/**
+ * Supersets and circuits (routine-groups T2, S2, D1, D6): a routine may hold one optional
+ * `groups` string in the shape STORED_GROUPS (src/routines/domain/groups.ts); exercise lines keep
+ * their format and a routine without groups is checked exactly as before.
+ */
+describe("routine groups (routine-groups T2)", () => {
+  const grouped = toStoredRoutine({
+    ...routineDraft,
+    groups: [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+  });
+  /** The longest string the pattern takes: 70 groups of 15 characters and 69 separators. */
+  const longestGroups = Array.from({ length: 70 }, () => "9:13-14:20:3600").join(";");
+  const ref = (db = asUser("alice")) => doc(db, routinePath("alice"));
+
+  async function storedGroups(): Promise<unknown> {
+    let groups: unknown;
+    await env.withSecurityRulesDisabled(async (context) => {
+      groups = (await getDoc(doc(context.firestore(), routinePath("alice")))).data()?.groups;
+    });
+    return groups;
+  }
+
+  it("accepts valid groups on create and on update, and keeps them as sent", async () => {
+    expect(grouped.groups).toBe("0:0-1:3:90");
+    expect(grouped.stages).toEqual(routine.stages);
+    await assertSucceeds(setDoc(ref(), grouped));
+    expect(await storedGroups()).toBe("0:0-1:3:90");
+    await assertSucceeds(updateDoc(ref(), { groups: "0:0-1:20:0;1:0-1:1:3600" }));
+    expect(await storedGroups()).toBe("0:0-1:20:0;1:0-1:1:3600");
+    await assertSucceeds(setDoc(ref(), { ...grouped, groups: longestGroups }));
+    expect(longestGroups).toHaveLength(1119);
+  });
+
+  it("accepts a routine without groups as before, and an edit that removes them", async () => {
+    expect(routine).not.toHaveProperty("groups");
+    await assertSucceeds(setDoc(ref(), routine));
+    await assertSucceeds(updateDoc(ref(), { groups: "0:0-1:3:90" }));
+    await assertSucceeds(updateDoc(ref(), { groups: deleteField(), name: "Otra" }));
+    expect(await storedGroups()).toBeUndefined();
+  });
+
+  it("refuses malformed groups on create and on update, leaving the routine as it was", async () => {
+    await seed(routinePath("alice"), grouped);
+    for (const groups of [
+      "",
+      "0:0-1:3:90;",
+      ";0:0-1:3:90",
+      "0:0-1:0:90",
+      "0:0-1:21:90",
+      "0:0-1:3:3601",
+      "0:0-1:3:-1",
+      "0:00-1:3:90",
+      "0:0-01:3:90",
+      "10:0-1:3:90",
+      "0:0-15:3:90",
+      "0:0-1:3",
+      "0:0-1:3:90,1:0-1:3:90",
+      " 0:0-1:3:90",
+      "0:0-1:3:90\n",
+      "0:0-1:3:90;0:0-1:3:90x",
+    ]) {
+      await assertFails(setDoc(freshDoc("routines"), { ...grouped, groups }));
+      await assertFails(updateDoc(ref(), { groups }));
+    }
+    expect(await storedGroups()).toBe("0:0-1:3:90");
+  });
+
+  it("refuses more groups than a routine can hold", async () => {
+    const tooMany = `${longestGroups};0:0-1:3:90`;
+    await assertFails(setDoc(freshDoc("routines"), { ...grouped, groups: tooMany }));
+    await seed(routinePath("alice"), grouped);
+    await assertFails(updateDoc(ref(), { groups: tooMany }));
+    expect(await storedGroups()).toBe("0:0-1:3:90");
+  });
+
+  it("refuses groups of another type", async () => {
+    for (const groups of [
+      7,
+      null,
+      true,
+      ["0:0-1:3:90"],
+      [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+      { 0: "0:0-1:3:90" },
+    ]) {
+      await assertFails(setDoc(freshDoc("routines"), { ...grouped, groups }));
+    }
+  });
+
+  it("still refuses any other extra key, at the top or in a stage", async () => {
+    for (const data of [
+      { ...grouped, group: "0:0-1:3:90" },
+      { ...grouped, rounds: 3 },
+      { ...grouped, stages: [{ ...grouped.stages[0], groups: "0:0-1:3:90" }] },
+    ]) {
+      await assertFails(setDoc(freshDoc("routines"), data));
+    }
+  });
+
+  it("refuses another user and anyone signed out, groups or not", async () => {
+    await seed(routinePath("alice"), routine);
+    for (const db of [asUser("mallory"), asGuest()]) {
+      await assertFails(setDoc(ref(db), grouped));
+      await assertFails(updateDoc(ref(db), { groups: "0:0-1:3:90" }));
+      await assertFails(setDoc(doc(db, "users/alice/routines/other"), grouped));
+    }
+    expect(await storedGroups()).toBeUndefined();
+  });
+});
+
 describe("directory", () => {
   const aliceEmail = "alice@example.com";
   const entryPath = (email: string) => `directory/${email}`;

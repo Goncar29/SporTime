@@ -1,8 +1,15 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { DIRECTORY_LIMITS } from "../../directory/domain/directory";
+import { STORED_GROUPS } from "../../routines/domain/groups";
 import { ROUTINE_LIMITS, toStoredRoutine, type StoredStage } from "../../routines/domain/routine";
-import { buildSharedCopy, storedCopyProblems, type SenderClaims } from "./sharedCopy";
+import {
+  buildSharedCopy,
+  isSharedGroups,
+  storedCopyProblems,
+  type SenderClaims,
+} from "./sharedCopy";
 
 /**
  * The app checks a copy before sending it with the same verdicts as the inbox rules
@@ -454,5 +461,51 @@ describe("the sender, as the inbox rules bind it to the sign-in", () => {
     }
     expect(fromOf({ ...alice, emailVerified: false })).toBeNull();
     expect(fromOf({ ...alice, email: undefined })).toBeNull();
+  });
+});
+
+describe("groups, as the routine and inbox rules check them (routine-groups T2, T3, D6)", () => {
+  const twoStages = withStages([
+    { exercises: "a\t\t\t\t\t\nb\t\t\t\t\t\nc\t\t\t\t\t" },
+    { exercises: "d\t\t\t\t\t\ne\t\t\t\t\t" },
+  ]);
+
+  it("are checked by the rules with the app's own pattern, for routines and for copies", () => {
+    const rules = readFileSync("firestore/firestore.rules", "utf8");
+    const check = `(!('groups' in data) || data.groups.matches('${STORED_GROUPS}'))`;
+    expect(rules.split(check)).toHaveLength(3);
+    expect(rules).toContain(
+      "data.keys().hasOnly(['name', 'notes', 'stages', 'createdAt', 'receivedFrom', 'groups'])",
+    );
+    expect(rules).toContain(
+      "data.keys().hasOnly(['fromUid', 'fromEmail', 'fromName', 'fromPhoto', 'sentAt', 'name', 'notes', 'stages', 'groups'])",
+    );
+  });
+
+  it("the rules accept, the app accepts: valid groups, the longest and none", () => {
+    expect(isSharedGroups(undefined, twoStages.stages)).toBe(true);
+    for (const groups of ["0:0-1:3:90", "0:0-2:20:3600;1:0-1:1:0", "0:1-2:3:0"]) {
+      expect(isSharedGroups(groups, twoStages.stages), groups).toBe(true);
+    }
+  });
+
+  it("the rules refuse, the app refuses: malformed, too long or of another type", () => {
+    for (const groups of [
+      "",
+      "0:0-1:3:90;",
+      "0:0-1:0:90",
+      "0:0-1:21:90",
+      "0:0-1:3:3601",
+      "0:00-1:3:90",
+      "10:0-1:3:90",
+      "0:0-15:3:90",
+      " 0:0-1:3:90",
+      Array.from({ length: 71 }, () => "0:0-1:3:90").join(";"),
+      7,
+      null,
+      ["0:0-1:3:90"],
+    ]) {
+      expect(isSharedGroups(groups, twoStages.stages), JSON.stringify(groups)).toBe(false);
+    }
   });
 });

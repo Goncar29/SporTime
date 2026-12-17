@@ -10,7 +10,7 @@ import {
   type StoredStage,
 } from "../../routines/domain/routine";
 import { isTimestamp } from "../../shared/domain/timestamp";
-import { storedCopyProblems } from "./sharedCopy";
+import { isSharedGroups, storedCopyProblems } from "./sharedCopy";
 
 /**
  * Receiving a copy a contact sent (T26, S12): it becomes one of the recipient's own routines,
@@ -21,7 +21,7 @@ import { storedCopyProblems } from "./sharedCopy";
 
 /** Every field a copy may hold (see SharedCopy); `sentAt` is the server's time in milliseconds. */
 const REQUIRED = ["fromUid", "fromEmail", "fromName", "sentAt", "name", "stages"] as const;
-const OPTIONAL = ["fromPhoto", "notes"] as const;
+const OPTIONAL = ["fromPhoto", "notes", "groups"] as const;
 const KNOWN = new Set<string>([...REQUIRED, ...OPTIONAL]);
 const STAGE_KEYS = new Set(["name", "notes", "exercises"]);
 
@@ -50,7 +50,7 @@ export function receivedRoutine(copyId: string, data: unknown): Routine | null {
   if (copyId === "" || !isObject(data)) return null;
   if (!Object.keys(data).every((key) => KNOWN.has(key))) return null;
   if (!REQUIRED.every((key) => key in data)) return null;
-  const { fromUid, fromEmail, fromName, fromPhoto, sentAt, name, notes, stages } = data;
+  const { fromUid, fromEmail, fromName, fromPhoto, sentAt, name, notes, stages, groups } = data;
   if (!isSenderUid(fromUid)) return null;
   // The inbox rules take only a Google photo (T29 W3).
   if (fromPhoto !== undefined && (typeof fromPhoto !== "string" || !isGooglePhoto(fromPhoto))) {
@@ -63,8 +63,11 @@ export function receivedRoutine(copyId: string, data: unknown): Routine | null {
   if (!Array.isArray(stages) || !stages.every(isStoredStage)) return null;
   const content = { name, ...(notes === undefined ? {} : { notes }), stages };
   if (storedCopyProblems(content).length > 0) return null;
+  // Groups the app would drop are refused like any other part (routine-groups T3).
+  if (!isSharedGroups(groups, stages)) return null;
   return parseRoutine(copyId, {
     ...content,
+    ...(groups === undefined ? {} : { groups }),
     createdAt: sentAt,
     receivedFrom: {
       uid: fromUid,
