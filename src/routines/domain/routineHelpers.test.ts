@@ -92,6 +92,15 @@ describe("duplicating a routine (T6, S8)", () => {
     });
   });
 
+  it("keeps the groups of the copied routine (feature 7, S2)", () => {
+    const groups = [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }];
+    const copy = duplicateRoutine({ ...push, groups }, "(copy)");
+    expect(copy.groups).toEqual(groups);
+    copy.groups![0]!.rounds = 5;
+    expect(groups[0]!.rounds).toBe(3);
+    expect(duplicateRoutine(push, "(copy)")).not.toHaveProperty("groups");
+  });
+
   it("is a new routine of one's own: no id, creation time or sender", () => {
     const copy = duplicateRoutine(
       { ...push, receivedFrom: { uid: "ana", name: "Ana", email: "ana@example.com" } },

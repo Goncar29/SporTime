@@ -26,7 +26,7 @@ export function exerciseNameSuggestions(routines: readonly Routine[], locale: st
 }
 
 /** What the editor starts a new routine from: a copy of another one (T6, S8). */
-export type RoutineTemplate = Pick<Routine, "name" | "notes" | "stages">;
+export type RoutineTemplate = Pick<Routine, "name" | "notes" | "stages" | "groups">;
 
 /**
  * A copy of `routine` to save as a new one of one's own (T6, S8): named with `suffix`, like
@@ -50,5 +50,9 @@ export function duplicateRoutine(routine: Routine, suffix: string): RoutineTempl
       ...stage,
       exercises: stage.exercises.map((exercise) => ({ ...exercise })),
     })),
+    // Its supersets and circuits too (feature 7), as copies.
+    ...(routine.groups === undefined
+      ? {}
+      : { groups: routine.groups.map((group) => ({ ...group })) }),
   };
 }
