@@ -67,6 +67,8 @@
 }
 
 .stage {
+  /* Fieldsets default to min-content width; without this the editor scrolls sideways at 320 px. */
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -92,6 +94,7 @@
 }
 
 .exercise {
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -202,6 +205,7 @@
 
 /* A superset or circuit: a box in the accent color around its exercises (S1, S2). */
 .group {
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
