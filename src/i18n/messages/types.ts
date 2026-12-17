@@ -6,6 +6,7 @@ import type { DeliveryOutcome } from "../../sharing/application/ports";
 import type { ShareProblem } from "../../sharing/domain/sharedCopy";
 import type { ExportColumn } from "../../history/domain/export";
 import type { RecordKind } from "../../history/domain/records";
+import type { GroupError } from "../../routines/domain/groups";
 import type { SoundSettings } from "../../timer/domain/soundSettings";
 import type { PhaseKind } from "../../workouts/domain/timeline";
 import type { FieldId, WorkoutMode } from "../../workouts/domain/workout";
@@ -309,6 +310,35 @@ export interface Messages {
   viewLinkTo(host: string): string;
   /** Its accessible name when the exercise has a name. */
   viewExerciseLink(host: string, exercise: string): string;
+  /**
+   * Moving an exercise one place within its stage (routine groups S8). `exercise` is its isolated
+   * name, or `exerciseNumber` when it has none.
+   */
+  moveExerciseUp(exercise: string): string;
+  moveExerciseDown(exercise: string): string;
+  /** Said after a move that changed the exercise's place. */
+  exerciseMoved(exercise: string, position: number, total: number): string;
+  /** Said after a move that put the exercise in a group, or took it out of one, in place. */
+  exerciseJoinedGroup(exercise: string, group: string): string;
+  exerciseLeftGroup(exercise: string, group: string): string;
+  /** The visible text of the button that groups an exercise with the next one (S1, S2). */
+  groupWithNext: string;
+  /** Its accessible name: starts with `groupWithNext`, then the exercise. */
+  groupWithNextNamed(exercise: string): string;
+  /** A group by its size, a superset of 2 or a circuit of 3 or more, and its letter in the stage. */
+  groupTitle(size: number, letter: string): string;
+  groupRounds: string;
+  /** The group's rest, taken after each round (S4). */
+  groupRest: string;
+  ungroup: string;
+  /** Its accessible name: starts with `ungroup`, then the group's title. */
+  ungroupNamed(group: string): string;
+  /** Next to an exercise's own rest inside a group, which training does not use (D2). */
+  restNotUsedInGroup: string;
+  /** Why a group cannot be kept, by the domain's GroupError. */
+  groupErrors: Record<GroupError, string>;
+  /** A group's header row in the routine's view: its title, rounds and rest (formatted). */
+  groupSummary(group: string, rounds: number, rest: string): string;
   /** The Profile switch that lists the user in the directory, found by exact email. */
   findByEmail: string;
   /** What turning it on shows, and to whom. */

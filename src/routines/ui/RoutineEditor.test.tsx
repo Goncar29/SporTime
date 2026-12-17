@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
@@ -226,5 +226,199 @@ describe("a copy of a routine (T6, S8)", () => {
       stages: [{ exercises: [{ name: "Remo", repsMin: 8 }] }],
     });
     expect(onSave.mock.calls[0]![0].createdAt).toBeGreaterThanOrEqual(before);
+  });
+});
+
+describe("reordering exercises and grouping them (routine groups T4, S1-S4, S8, D2, D3)", () => {
+  const LEG = "\u2068";
+  const RIG = "\u2069";
+  const named = (name: string) => `${LEG}${name}${RIG}`;
+  const routineOf = (stages: Routine["stages"], groups?: Routine["groups"]): Routine => ({
+    id: "r1",
+    name: "Empuje",
+    createdAt: 1_000,
+    stages,
+    ...(groups ? { groups } : {}),
+  });
+  const three = [{ exercises: [{ name: "Remo" }, { name: "Press" }, { name: "Sentadilla" }] }];
+  const names = () =>
+    screen
+      .getAllByRole("textbox", { name: "Nombre del ejercicio" })
+      .map((input) => (input as HTMLInputElement).value);
+
+  it("moves an exercise with the keyboard, keeps focus on its button and saves the new order", async () => {
+    const { onSave, user } = renderSpanish(routineOf(three));
+    expect(screen.getByRole("button", { name: `Subir ${named("Remo")}` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: `Bajar ${named("Sentadilla")}` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: `Bajar ${named("Remo")}` })).toBeEnabled();
+
+    screen.getByRole("button", { name: `Bajar ${named("Remo")}` }).focus();
+    await user.keyboard("{Enter}");
+    expect(names()).toEqual(["Press", "Remo", "Sentadilla"]);
+    expect(screen.getByRole("button", { name: `Bajar ${named("Remo")}` })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent(`${named("Remo")}, posición 2 de 3`);
+
+    await user.keyboard(" ");
+    expect(names()).toEqual(["Press", "Sentadilla", "Remo"]);
+    // At the end its down button is disabled: focus stays on the exercise, on its up button.
+    expect(screen.getByRole("button", { name: `Bajar ${named("Remo")}` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: `Subir ${named("Remo")}` })).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(onSave).toHaveBeenCalledWith({
+      name: "Empuje",
+      createdAt: 1_000,
+      stages: [{ exercises: [{ name: "Press" }, { name: "Sentadilla" }, { name: "Remo" }] }],
+    });
+  });
+
+  it("names the move buttons in English, and by number an exercise without a name", () => {
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["en-US"]}>
+        <RoutineEditor
+          routine={routineOf([{ exercises: [{ name: "Row" }, { repsMin: 8 }] }])}
+          onSave={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("button", { name: `Move ${named("Row")} down` })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Move Exercise 2 up" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Group with next (\u2068Row\u2069)" })).toBeEnabled();
+  });
+
+  it("creates a superset, grows it into a circuit, checks its rounds and rest and saves it", async () => {
+    const { onSave, user } = renderSpanish(routineOf(three));
+    expect(
+      screen.queryByRole("button", { name: /^Agrupar con el siguiente \(.*Sentadilla/ }),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: `Agrupar con el siguiente (${named("Remo")})` }),
+    );
+    const superset = screen.getByRole("group", { name: "Superserie A" });
+    expect(within(superset).getByRole("textbox", { name: "Vueltas" })).toHaveValue("3");
+    expect(within(superset).getByRole("textbox", { name: "Pausa tras cada vuelta" })).toHaveValue(
+      "90''",
+    );
+    // D2: an exercise's own rest is not used inside a group, and says so.
+    for (const rest of within(superset).getAllByRole("textbox", { name: "Pausa" })) {
+      expect(rest).toHaveAccessibleDescription(
+        "No se usa en el grupo: se descansa al terminar cada vuelta.",
+      );
+    }
+    const outside = screen.getAllByRole("textbox", { name: "Pausa" })[2]!;
+    expect(outside).not.toHaveAccessibleDescription();
+    expect(within(superset).getAllByRole("textbox", { name: "Nombre del ejercicio" })).toHaveLength(
+      2,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: `Agrupar con el siguiente (${named("Press")})` }),
+    );
+    expect(screen.queryByRole("group", { name: "Superserie A" })).toBeNull();
+    const circuit = screen.getByRole("group", { name: "Circuito A" });
+    expect(screen.getByRole("group", { name: "Ejercicio 3 · A3" })).toBeInTheDocument();
+
+    const rounds = within(circuit).getByRole("textbox", { name: "Vueltas" });
+    await user.clear(rounds);
+    await user.type(rounds, "25");
+    expect(rounds).toHaveAttribute("aria-invalid", "true");
+    expect(rounds).toHaveAccessibleDescription("Escribe de 1 a 20 vueltas.");
+    const save = screen.getByRole("button", { name: "Guardar cambios" });
+    expect(save).toBeDisabled();
+    await user.clear(rounds);
+    await user.type(rounds, "4");
+    expect(rounds).toHaveAttribute("aria-invalid", "false");
+
+    const rest = within(circuit).getByRole("textbox", { name: "Pausa tras cada vuelta" });
+    await user.clear(rest);
+    await user.type(rest, "2:00:00");
+    expect(rest).toHaveAccessibleDescription(
+      "Escribe de 0 a 3600 segundos, como 90, o minutos como 1:30.",
+    );
+    expect(save).toBeDisabled();
+    await user.clear(rest);
+    await user.type(rest, "2:00");
+    expect(save).toBeEnabled();
+
+    await user.click(save);
+    expect(onSave).toHaveBeenCalledWith({
+      name: "Empuje",
+      createdAt: 1_000,
+      stages: three,
+      groups: [{ stage: 0, first: 0, last: 2, rounds: 4, restSeconds: 120 }],
+    });
+  });
+
+  it("ungroups, leaving the exercises where they are", async () => {
+    const { onSave, user } = renderSpanish(
+      routineOf(three, [{ stage: 0, first: 1, last: 2, rounds: 3, restSeconds: 60 }]),
+    );
+    expect(screen.getByRole("group", { name: "Superserie A" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Desagrupar (Superserie A)" }));
+    expect(screen.queryByRole("group", { name: "Superserie A" })).toBeNull();
+    expect(names()).toEqual(["Remo", "Press", "Sentadilla"]);
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(onSave).toHaveBeenCalledWith({ name: "Empuje", createdAt: 1_000, stages: three });
+  });
+
+  it("moves an exercise out of its group at the edge, which drops a group left with one", async () => {
+    const { onSave, user } = renderSpanish(
+      routineOf(three, [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 60 }]),
+    );
+    await user.click(screen.getByRole("button", { name: `Bajar ${named("Press")}` }));
+    expect(screen.queryByRole("group", { name: "Superserie A" })).toBeNull();
+    expect(names()).toEqual(["Remo", "Press", "Sentadilla"]);
+    expect(screen.getByRole("status")).toHaveTextContent(`${named("Press")} salió de Superserie A`);
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(onSave).toHaveBeenCalledWith({ name: "Empuje", createdAt: 1_000, stages: three });
+  });
+
+  it("removing an exercise or a stage keeps the other groups valid (D3)", async () => {
+    const { onSave, user } = renderSpanish(
+      routineOf(
+        [
+          { name: "Uno", exercises: [{ name: "Remo" }, { name: "Press" }] },
+          { name: "Dos", exercises: [{ name: "Curl" }, { name: "Fondos" }, { name: "Plancha" }] },
+        ],
+        [
+          { stage: 0, first: 0, last: 1, rounds: 2, restSeconds: 30 },
+          { stage: 1, first: 0, last: 2, rounds: 4, restSeconds: 90 },
+        ],
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Quitar \u2068Uno\u2069" }));
+    const stage = screen.getByRole("group", { name: "Dos" });
+    within(stage).getByRole("group", { name: "Circuito A" });
+    await user.click(within(stage).getByRole("button", { name: "Quitar ejercicio 2" }));
+    expect(screen.getByRole("group", { name: "Superserie A" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(onSave).toHaveBeenCalledWith({
+      name: "Empuje",
+      createdAt: 1_000,
+      stages: [{ name: "Dos", exercises: [{ name: "Curl" }, { name: "Plancha" }] }],
+      groups: [{ stage: 0, first: 0, last: 1, rounds: 4, restSeconds: 90 }],
+    });
+  });
+
+  it("joins two groups into one when grouping the last of one with the first of the next", async () => {
+    const { onSave, user } = renderSpanish(
+      routineOf(
+        [{ exercises: [{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }] }],
+        [
+          { stage: 0, first: 0, last: 1, rounds: 2, restSeconds: 30 },
+          { stage: 0, first: 2, last: 3, rounds: 5, restSeconds: 90 },
+        ],
+      ),
+    );
+    expect(screen.getByRole("group", { name: "Superserie B" })).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: `Agrupar con el siguiente (${named("B")})` }),
+    );
+    expect(screen.getByRole("group", { name: "Circuito A" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(onSave.mock.calls[0]![0].groups).toEqual([
+      { stage: 0, first: 0, last: 3, rounds: 2, restSeconds: 30 },
+    ]);
   });
 });
