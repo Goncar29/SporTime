@@ -50,7 +50,8 @@ const ENTRY = `[0-9]:${INDEX}-${INDEX}:(?:20|1[0-9]|[1-9]):${REST}`;
  * check it: `stage:first-last:rounds:rest` for each group, joined by ';', like
  * `0:0-1:3:90;2:3-5:4:60`. Numbers are written without leading zeros, the stage is 0 to 9, the
  * exercises 0 to 14, rounds 1 to 20 and the rest 0 to 3600 seconds. The pattern cannot tell
- * whether a group fits its stage or overlaps another; reading a routine drops such groups.
+ * whether a group fits its stage or overlaps another; reading a routine drops such groups,
+ * including one whose first or last exercise is past the end of its stage (never clamped).
  */
 export const STORED_GROUPS = `${ENTRY}(?:;${ENTRY}){0,${MAX_GROUPS - 1}}`;
 

@@ -471,10 +471,14 @@ function exerciseToLine(exercise: Exercise): string {
   return exerciseFields(exercise).join(FIELD_SEPARATOR);
 }
 
-/** A stage read from untrusted data, with the position each kept exercise had there. */
+/**
+ * A stage read from untrusted data, with the position each kept exercise had there and how many
+ * exercises it held before any was dropped.
+ */
 interface ReadStage {
   stage: Stage;
   kept: number[];
+  count: number;
 }
 
 /** Reads a stage in the app's shape or the stored one; null when nothing in it is valid. */
@@ -500,13 +504,17 @@ function sanitizeStage(raw: unknown, forStorage: boolean): ReadStage | null {
   if (name !== undefined) stage.name = name;
   const notes = multiLine(source.notes, ROUTINE_LIMITS.notesLength);
   if (notes !== undefined) stage.notes = notes;
-  return name !== undefined || notes !== undefined || exercises.length > 0 ? { stage, kept } : null;
+  return name !== undefined || notes !== undefined || exercises.length > 0
+    ? { stage, kept, count: list.length }
+    : null;
 }
 
 /**
  * Untrusted groups, stored as one string or as the app keeps them, moved to the positions their
  * exercises have once empty or unreadable stages and exercises are dropped: a group loses the
- * exercises dropped from it and is dropped with its stage. A malformed string reads as no groups.
+ * exercises dropped from it and is dropped with its stage. A group whose first or last exercise
+ * is past the end of its stage as stored (like 0-9 on a stage of 5) is dropped, never clamped. A
+ * malformed string reads as no groups.
  */
 function followGroups(raw: unknown, stages: readonly (ReadStage & { at: number })[]): unknown[] {
   const list: unknown[] = Array.isArray(raw) ? raw : (decodeGroups(raw) ?? []);
@@ -516,6 +524,8 @@ function followGroups(raw: unknown, stages: readonly (ReadStage & { at: number }
     const { first, last } = group;
     const stage = stages.findIndex(({ at }) => at === group.stage);
     if (stage === -1 || !Number.isInteger(first) || !Number.isInteger(last)) return [];
+    const { count } = stages[stage]!;
+    if ((first as number) >= count || (last as number) >= count) return [];
     const positions = stages[stage]!.kept.flatMap((at, index) =>
       at >= (first as number) && at <= (last as number) ? [index] : [],
     );

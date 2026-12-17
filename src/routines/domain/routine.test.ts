@@ -676,6 +676,24 @@ describe("grouped routines (T1, S2-S4, D1, D2)", () => {
     expect(stored?.groups).toEqual([{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }]);
   });
 
+  it("drop a group whose range runs past the end of its stage, keeping every exercise", () => {
+    const stored = toStoredRoutine(grouped);
+    for (const groups of ["0:0-9:3:90", "0:3-5:3:90", "1:0-3:3:90"]) {
+      const routine = parseRoutine("r", { ...stored, groups });
+      expect(routine, groups).not.toHaveProperty("groups");
+      expect(routine?.stages).toEqual(grouped.stages);
+    }
+    const fromApp = parseRoutine("r", {
+      ...grouped,
+      groups: [
+        { stage: 0, first: 0, last: 9, rounds: 3, restSeconds: 90 },
+        { stage: 1, first: 1, last: 2, rounds: 2, restSeconds: 30 },
+      ],
+    });
+    expect(fromApp?.groups).toEqual([{ stage: 1, first: 1, last: 2, rounds: 2, restSeconds: 30 }]);
+    expect(fromApp?.stages).toEqual(grouped.stages);
+  });
+
   it("follow their exercises when a local link empties one before storing", () => {
     const routine = parseRoutine("r", {
       name: "Enlace",
