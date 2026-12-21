@@ -14,7 +14,7 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 
 ## Decisions (agent-owned, proposed to the user)
 
-- D1. All tones go through one master chain: per-tone gain, then a volume gain, then a DynamicsCompressor, then the output. Tones move up to about 1-2.6 kHz and last a little longer; each cue keeps its shape, and rest stays the lowest.
+- D1. All tones go through one master chain: a per-tone gain whose peak is scaled by the volume, then one shared DynamicsCompressor limiter, then the output. Tones move up to about 1-2.6 kHz and last a little longer; each cue keeps its shape, and rest stays the lowest.
 - D2. A `volume` setting runs from 0 to 100 in steps of 10, default 100. It is stored with the other sound settings per device; a missing or invalid value means 100. It scales both the tones and the voice (`utterance.volume`).
   - The level reaches the adapters through `unlock(volume)` as a fraction from 0 to 1, on `CuePlayer.unlock`, `Announcer.unlock` and `VoicePlayer.unlock`. The controller already calls unlock on every start and resume, so the signatures of `play` and `say` stay the same and the existing fakes and assertions keep working.
   - The App announcer forwards the level to `timer.voice.unlock`. The cue player scales the tone peak by the level and plays no tone at 0, though it still vibrates. The voice sets `utterance.volume`, which is 1 when unlock had no level.
@@ -65,3 +65,10 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 - L6 (2026-12-21): Slice boundary: T1 + T2 came to 696 authored lines in 645dbcb and ec607b6, past the ~400 guide; the delivery shape gets chosen when publishing.
   - T3 inline: the cue player's unlock sets `navigator.audioSession.type = "transient"` when the API exists, and a refusal is caught so tones still play. RED was 1 failed / 9 passed; GREEN was 10/10.
   - Full run 1801/1802 (the known SessionDetail timeout). vp check passes. e2e soundSettings + timer 14/14 with TMPDIR=/tmp.
+- L7 (2026-12-21): Independent verify (gentle-ai-verify, scratch copy of fd2c41f vs b8fe4cd) found no blockers.
+  - D1-D4 are met. S1-S4 are met in code; they become audible results only on a device (T4).
+  - Checks: vp check passes; e2e soundSettings + timer 14/14; 27 probes (parse table, call order through a Tabata, tone table, vibration never 0, missing or throwing audioSession) all pass.
+  - The unit run had 8 failures, none from this branch: the known SessionDetail timeout, and 7 firebaseAuth.test.ts module-mock errors in the scratch environment that fail the same way on the baseline and pass in the workspace.
+  - Advisories: volume 0 also mutes the voice (vibration stays); users with the voice on and interval tones off now hear beeps by default.
+  - The D1 wording was corrected: the volume scales each tone's peak, and there is no separate volume gain node.
+  - Native review review-4c4b741f2b6ef2a2 (base b8fe4cd, lenses resilience, readability, reliability) started, then blocked: review-resilience has no model configured. That is the user's config; no reviewer ran.
