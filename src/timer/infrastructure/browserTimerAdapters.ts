@@ -46,16 +46,23 @@ const vibrateFor = (cue: Cue) => {
 };
 
 const CLIP_SAMPLE_RATE = 22050;
-/** Silence after the last tone, so the clip never ends on a click. */
-const CLIP_TAIL = 0.05;
+/**
+ * Android takes a moment to lower other apps' music and raises it again as soon as the clip
+ * ends, so a bare tone ends before the music is down. Silence before the tone lets the music
+ * drop first; silence after it keeps the music down long enough to notice. The whole clip stays
+ * under Chrome's 5 s limit, past which it would pause the music instead.
+ */
+const CLIP_LEAD = 0.2;
+const CLIP_TAIL = 1;
 
 /** A cue's tones as a 16-bit mono WAV: the same square tones and decay as the Web Audio path. */
 function renderCueWav(tones: readonly Tone[]): Blob {
-  const seconds = Math.max(...tones.map(({ delay, duration }) => delay + duration)) + CLIP_TAIL;
+  const seconds =
+    CLIP_LEAD + Math.max(...tones.map(({ delay, duration }) => delay + duration)) + CLIP_TAIL;
   const count = Math.ceil(seconds * CLIP_SAMPLE_RATE);
   const samples = new Float32Array(count);
   for (const { frequency, delay, duration } of tones) {
-    const first = Math.floor(delay * CLIP_SAMPLE_RATE);
+    const first = Math.floor((CLIP_LEAD + delay) * CLIP_SAMPLE_RATE);
     const length = Math.floor(duration * CLIP_SAMPLE_RATE);
     for (let i = 0; i < length && first + i < count; i++) {
       const t = i / CLIP_SAMPLE_RATE;

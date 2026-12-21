@@ -245,6 +245,29 @@ describe("createWebAudioCuePlayer", () => {
       }
     });
 
+    /** The first sample of a 16-bit mono WAV that is not silence, in seconds. */
+    async function firstSoundAt(blob: Blob): Promise<number> {
+      const view = new DataView(await blob.arrayBuffer());
+      const sampleRate = view.getUint32(24, true);
+      for (let at = 44; at < view.byteLength; at += 2) {
+        if (view.getInt16(at, true) !== 0) return (at - 44) / 2 / sampleRate;
+      }
+      return Infinity;
+    }
+
+    it("keeps each clip long enough for Android to lower the music under the tone (S7, D7)", async () => {
+      createWebAudioCuePlayer().unlock(1);
+      for (const clip of FakeClip.all) {
+        const blob = blobs.get(clip.src)!;
+        // A short silence first, so the music is already lower when the tone starts.
+        const lead = await firstSoundAt(blob);
+        expect(lead).toBeGreaterThanOrEqual(0.15);
+        expect(lead).toBeLessThanOrEqual(0.25);
+        // Then silence after it, so the music stays down instead of bouncing back at once.
+        expect(await wavSeconds(blob)).toBeGreaterThanOrEqual(1.2);
+      }
+    });
+
     it("plays a cue's clip from the start each time, instead of Web Audio tones", () => {
       const cues = createWebAudioCuePlayer();
       cues.unlock(1);

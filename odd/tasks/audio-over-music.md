@@ -14,6 +14,7 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 
 - S5. Android test feedback (user): "entre a la prueba pero no funciona bien, el sonido de musica no disminuye cuando salen los sonidos de pitido, tampoco se esuchan las voces de cuando hay trabajo o descanso, solo el pitido y tampoco se si es mas fuerte". Device: Android, in the browser (Brave), "Avisos por voz" on.
 - S6. Next step (user): "Implementar el cambio y probar".
+- S7. Second Android test (user): "ahora se esuchan las voces pero falta ajustar, el sonido de la musica disminuye solo en las voces, deberia de bajar en los pitidos tambien, si no las personas casi ni se enteran".
 
 ## Decisions (agent-owned, proposed to the user)
 
@@ -33,12 +34,15 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 - D5. Web Audio never asks Android for audio focus, so music is never ducked (L9). Chromium gives an HTMLMediaElement shorter than 5 s with a known duration AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK. So, when `navigator.audioSession` is absent and `Audio` exists, each cue is rendered once into a short WAV (square tones, same table) played by its own `<audio>` element, volume = level. A rejected `play()` falls back to the Web Audio tone. iOS (audioSession present) keeps Web Audio with `transient` (D4).
 - D6. The missing voice on Brave is Brave's fingerprinting protection: its aggressive mode returns no voices, so the app correctly falls back to tones (L9). The app does not work around it; the user tests the voice in Chrome or lowers Shields for the site.
 
+- D7. Inferred cause of S7: Android lowers the music after a short delay and restores it when the clip ends, so a 0.1-0.6 s tone ends before the duck is heard; speech lasts longer. Each clip now starts with 0.2 s of silence and ends with 1 s of silence (longest clip about 2.2 s, under the 5 s limit). Cost: every tone sounds 0.2 s later than before. Unverified until the device check.
+
 ## Tasks
 
 - [x] T1 (S1, S3, S4.1, D1) Louder tones: master chain with a compressor and the new tone table; unit test the cue player with a fake AudioContext. Route: inline, test-first. Commit: this commit (see L4)
 - [x] T2 (S4.2, S4.3, D2, D3) Volume setting and the beep before voice: domain parse, controller passes the volume and plays `attention`, adapters apply the volume, settings screen slider and switch, i18n, e2e update. Route: worker (context backstop), test-first. Commit: see L5
 - [x] T3 (S4.4, D4) iOS audio session: feature-detected `transient` on unlock, local type, unit test. Route: inline, test-first. Commit: see L6
-- [ ] T5 (S5, S6, D5, D6) Android ducking: play cues as short WAV clips through HTMLAudioElement where there is no Audio Session API; Web Audio stays on iOS and as the fallback; CSP allows `media-src 'self' blob:`; e2e counts clip plays. Route: inline, test-first. Commit: see L10
+- [x] T5 (S5, S6, D5, D6) Android ducking: play cues as short WAV clips through HTMLAudioElement where there is no Audio Session API; Web Audio stays on iOS and as the fallback; CSP allows `media-src 'self' blob:`; e2e counts clip plays. Route: inline, test-first. Commit: see L10
+- [x] T6 (S7, D7) Hold the duck: lead-in and tail silence in each clip. Route: inline, test-first. Commit: see L12
 - [ ] T4 (S2, S3) Device check: preview channel (only with the user's OK), the user tries it with music on Android and iPhone, including the silent switch. Route: user. Evidence:
 
 ## Log
@@ -93,3 +97,4 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
   - e2e soundSettings + timer now also count HTMLMediaElement.play: 14/14 with TMPDIR=/tmp. Full unit run 1808/1809 (the known SessionDetail timeout). vp check passes.
   - Risk: item 2 (the CSP gains media-src blob:; only media, still no remote origin).
 - L11 (2026-12-21): 63bdb42 deployed to hosting:pruebas. Checked with real Chrome (Playwright, channel chrome) against https://sportime-pruebas.web.app: the served CSP has `media-src 'self' blob:`, and a generated WAV blob in an `<audio>` element loads its metadata (0.1 s) with no CSP error. Ducking itself still needs the Android device (T4).
+- L12 (2026-12-21): T6 inline, test-first: CLIP_LEAD 0.2 s and CLIP_TAIL 1 s in renderCueWav. RED 1 failed / 17 passed ("expected 0 to be greater than or equal to 0.15"); GREEN 18/18. Full unit 1809/1810 (the known SessionDetail timeout); e2e soundSettings + timer 14/14; vp check passes. Deployed to hosting:pruebas.
