@@ -51,6 +51,21 @@ export function createWebAudioCuePlayer(): CuePlayer {
   /** The volume from the latest unlock, from 0 to 1. */
   let level = 1;
 
+  /**
+   * iOS gives Web Audio the "ambient" session by default, which the silent switch mutes, and
+   * "playback" would pause the user's music. "transient" is meant for short alerts played
+   * over other audio. Browsers without the Audio Session API keep their own behaviour.
+   */
+  const useTransientAudioSession = () => {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (!session) return;
+    try {
+      session.type = "transient";
+    } catch {
+      // A browser that refuses the type still plays tones with its default session.
+    }
+  };
+
   /** One limiter in front of the speakers, shared by every tone. */
   const createOutput = (audio: AudioContext): AudioNode => {
     const limiter = audio.createDynamicsCompressor();
@@ -79,6 +94,7 @@ export function createWebAudioCuePlayer(): CuePlayer {
   return {
     unlock(volume) {
       level = volume;
+      useTransientAudioSession();
       context ??= new AudioContext();
       output ??= createOutput(context);
       void context.resume();

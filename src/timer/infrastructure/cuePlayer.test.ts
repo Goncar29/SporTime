@@ -184,4 +184,26 @@ describe("createWebAudioCuePlayer", () => {
     );
     expect(rest).toBeLessThan(Math.min(...work));
   });
+
+  describe("on a browser with an audio session (iOS 17+, audio-over-music T3, D4)", () => {
+    it("asks for transient audio on unlock, so tones play over music and not muted by default", () => {
+      const audioSession = { type: "auto" };
+      vi.stubGlobal("navigator", { vibrate, audioSession });
+      createWebAudioCuePlayer().unlock(1);
+      expect(audioSession.type).toBe("transient");
+    });
+
+    it("still plays tones when the browser refuses the audio session type", () => {
+      const audioSession = {
+        set type(_value: string) {
+          throw new Error("not allowed");
+        },
+      };
+      vi.stubGlobal("navigator", { vibrate, audioSession });
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      cues.play("tick");
+      expect(FakeAudioContext.last!.oscillators).toHaveLength(1);
+    });
+  });
 });

@@ -31,7 +31,7 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 
 - [x] T1 (S1, S3, S4.1, D1) Louder tones: master chain with a compressor and the new tone table; unit test the cue player with a fake AudioContext. Route: inline, test-first. Commit: this commit (see L4)
 - [x] T2 (S4.2, S4.3, D2, D3) Volume setting and the beep before voice: domain parse, controller passes the volume and plays `attention`, adapters apply the volume, settings screen slider and switch, i18n, e2e update. Route: worker (context backstop), test-first. Commit: see L5
-- [ ] T3 (S4.4, D4) iOS audio session: feature-detected `transient` on unlock, local type, unit test. Route: inline, test-first. Commit:
+- [x] T3 (S4.4, D4) iOS audio session: feature-detected `transient` on unlock, local type, unit test. Route: inline, test-first. Commit: see L6
 - [ ] T4 (S2, S3) Device check: preview channel (only with the user's OK), the user tries it with music on Android and iPhone, including the silent switch. Route: user. Evidence:
 
 ## Log
@@ -62,3 +62,6 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
   - The settings screen has the switch (it needs the voice) and a range slider with aria-valuetext. The visible "80%" is aria-hidden; an `<output>` would have collided with the existing role=status warning test. i18n "Beep before the voice" / "Pitido antes de la voz", "Volume" / "Volumen". The README Cues row is updated.
   - Two existing controller assertions now expect the default beep: get-ready has no tone, and in the open-workout finish the point that the switched-off finish tone never plays still holds. The e2e toneCount 0 test also switches the beep off. A new e2e checks the order tone, "Get ready", 3, 2, 1, tone, "Work".
   - RED was 25 failed / 39 passed; GREEN was 376/376 focused. Full run 1799/1800 (the known SessionDetail timeout). vp check passes. e2e soundSettings 4/4, which only runs with `TMPDIR=/tmp` because the harness TMPDIR makes Chrome's socket path too long.
+- L6 (2026-12-21): Slice boundary: T1 + T2 came to 696 authored lines in 645dbcb and ec607b6, past the ~400 guide; the delivery shape gets chosen when publishing.
+  - T3 inline: the cue player's unlock sets `navigator.audioSession.type = "transient"` when the API exists, and a refusal is caught so tones still play. RED was 1 failed / 9 passed; GREEN was 10/10.
+  - Full run 1801/1802 (the known SessionDetail timeout). vp check passes. e2e soundSettings + timer 14/14 with TMPDIR=/tmp.
