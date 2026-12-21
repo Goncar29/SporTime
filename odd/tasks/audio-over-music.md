@@ -92,3 +92,4 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
   - RED 5 failed / 20 passed (cue player + hosting headers); GREEN 25/25, then 1 more test for AbortError (written after the fix, so no RED was observed for it).
   - e2e soundSettings + timer now also count HTMLMediaElement.play: 14/14 with TMPDIR=/tmp. Full unit run 1808/1809 (the known SessionDetail timeout). vp check passes.
   - Risk: item 2 (the CSP gains media-src blob:; only media, still no remote origin).
+- L11 (2026-12-21): 63bdb42 deployed to hosting:pruebas. Checked with real Chrome (Playwright, channel chrome) against https://sportime-pruebas.web.app: the served CSP has `media-src 'self' blob:`, and a generated WAV blob in an `<audio>` element loads its metadata (0.1 s) with no CSP error. Ducking itself still needs the Android device (T4).
