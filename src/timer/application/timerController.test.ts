@@ -184,7 +184,8 @@ describe("timerController", () => {
       expect(on.voice.say).toHaveBeenCalledTimes(2);
       expect(on.voice.say).toHaveBeenLastCalledWith({ kind: "count", seconds: 3 });
       expect(on.cues.vibrate).toHaveBeenCalledWith("tick");
-      expect(on.cues.play).not.toHaveBeenCalled();
+      // Getting ready has no tone of its own, so only the beep before the voice plays.
+      expect(on.cues.play.mock.calls).toEqual([["attention"]]);
     });
 
     it("goes back to tones for the rest of the workout once the voice cannot speak", () => {
@@ -195,6 +196,83 @@ describe("timerController", () => {
       on.advanceTo(2_000);
       expect(on.cues.play).toHaveBeenLastCalledWith("tick");
       expect(on.voice.say).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("volume and the beep before the voice (T2, S4.2, S4.3)", () => {
+    const voiceOnly = { ...DEFAULT_SOUND_SETTINGS, voice: true, intervalSound: false };
+
+    it("unlocks the tones and the voice at the chosen volume, as a fraction", () => {
+      const on = setup(timeline, { ...voiceOnly, volume: 60 });
+      on.controller.start();
+      expect(on.cues.unlock).toHaveBeenCalledWith(0.6);
+      expect(on.voice.unlock).toHaveBeenCalledWith(0.6);
+      on.controller.pause();
+      on.controller.resume();
+      expect(on.cues.unlock).toHaveBeenLastCalledWith(0.6);
+      expect(on.voice.unlock).toHaveBeenLastCalledWith(0.6);
+    });
+
+    it("unlocks the tones at full volume by default, and at zero when muted", () => {
+      t.controller.start();
+      expect(t.cues.unlock).toHaveBeenCalledWith(1);
+      const muted = setup(timeline, { ...DEFAULT_SOUND_SETTINGS, volume: 0 });
+      muted.controller.start();
+      expect(muted.cues.unlock).toHaveBeenCalledWith(0);
+    });
+
+    /** Moves to `ms` and expects exactly the beep, then `announcement`. */
+    const expectBeepThen = (on: ReturnType<typeof setup>, ms: number, announcement: object) => {
+      on.cues.play.mockClear();
+      on.voice.say.mockClear();
+      on.advanceTo(ms);
+      expect(on.cues.play.mock.calls).toEqual([["attention"]]);
+      expect(on.voice.say.mock.calls).toEqual([[announcement]]);
+      const [beepAt] = on.cues.play.mock.invocationCallOrder;
+      const [sayAt] = on.voice.say.mock.invocationCallOrder;
+      expect(beepAt).toBeLessThan(sayAt!);
+    };
+
+    it("beeps right before a phase name and 10 seconds left when no tone plays", () => {
+      const on = setup(timeline, voiceOnly);
+      on.controller.start();
+      expectBeepThen(on, 5_000, { kind: "phase", phase: "work" });
+      expectBeepThen(on, 15_000, { kind: "tenSecondsLeft" });
+    });
+
+    it("beeps right before Halfway", () => {
+      const on = setup(timeline, { ...voiceOnly, tenSecondsLeft: false });
+      on.controller.start();
+      on.advanceTo(5_000);
+      expectBeepThen(on, 15_000, { kind: "halfway" });
+    });
+
+    it("does not beep when a tone already plays at that moment", () => {
+      const on = setup(timeline, { ...DEFAULT_SOUND_SETTINGS, voice: true });
+      on.controller.start();
+      on.cues.play.mockClear();
+      on.advanceTo(5_000);
+      expect(on.cues.play.mock.calls).toEqual([["work"]]);
+      expect(on.voice.say).toHaveBeenLastCalledWith({ kind: "phase", phase: "work" });
+    });
+
+    it("does not beep before the spoken 3-2-1", () => {
+      const on = setup(timeline, voiceOnly);
+      on.controller.start();
+      on.cues.play.mockClear();
+      on.advanceTo(2_000);
+      on.advanceTo(3_000);
+      expect(on.voice.say).toHaveBeenLastCalledWith({ kind: "count", seconds: 2 });
+      expect(on.cues.play).not.toHaveBeenCalled();
+    });
+
+    it("does not beep when the beep is switched off", () => {
+      const on = setup(timeline, { ...voiceOnly, beforeVoice: false });
+      on.controller.start();
+      on.advanceTo(5_000);
+      on.advanceTo(15_000);
+      expect(on.voice.say).toHaveBeenLastCalledWith({ kind: "tenSecondsLeft" });
+      expect(on.cues.play).not.toHaveBeenCalled();
     });
   });
 
@@ -212,8 +290,10 @@ describe("timerController", () => {
     const quiet = setup(open, { ...DEFAULT_SOUND_SETTINGS, voice: true, intervalSound: false });
     quiet.controller.start();
     quiet.voice.say.mockClear();
+    quiet.cues.play.mockClear();
     quiet.controller.skip();
-    expect(quiet.cues.play).not.toHaveBeenCalled();
+    // Only the beep before the voice plays, never the switched-off finish tone.
+    expect(quiet.cues.play.mock.calls).toEqual([["attention"]]);
     expect(quiet.cues.vibrate).toHaveBeenLastCalledWith("finish");
     expect(quiet.voice.say).toHaveBeenLastCalledWith({ kind: "finish" });
   });

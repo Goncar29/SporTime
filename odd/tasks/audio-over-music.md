@@ -15,8 +15,14 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 ## Decisions (agent-owned, proposed to the user)
 
 - D1. All tones go through one master chain: per-tone gain, then a volume gain, then a DynamicsCompressor, then the output. Tones move up to about 1-2.6 kHz and last a little longer; each cue keeps its shape, and rest stays the lowest.
-- D2. A `volume` setting runs from 0 to 100 in steps of 10, default 100. It is stored with the other sound settings per device; a missing or invalid value means 100. It scales both the tones and the voice (`utterance.volume`). The level is passed by the controller on each `play` and `say`.
+- D2. A `volume` setting runs from 0 to 100 in steps of 10, default 100. It is stored with the other sound settings per device; a missing or invalid value means 100. It scales both the tones and the voice (`utterance.volume`).
+  - The level reaches the adapters through `unlock(volume)` as a fraction from 0 to 1, on `CuePlayer.unlock`, `Announcer.unlock` and `VoicePlayer.unlock`. The controller already calls unlock on every start and resume, so the signatures of `play` and `say` stay the same and the existing fakes and assertions keep working.
+  - The App announcer forwards the level to `timer.voice.unlock`. The cue player scales the tone peak by the level and plays no tone at 0, though it still vibrates. The voice sets `utterance.volume`, which is 1 when unlock had no level.
+  - `parseSoundSettings`: a missing or non-number value gives 100; a number is clamped to 0-100 and rounded to the nearest 10.
+  - `SOUND_SETTINGS_KEYS` stays the list of switches, typed as the boolean keys. The i18n `soundOptions` is typed off those keys, and new labels are added for the volume slider.
 - D3. A new switch, "Pitido antes de la voz", defaults to on and needs the voice. When an announcement plays and no tone plays at that moment, a short `attention` tone plays first. Spoken 3-2-1 numbers get no beep.
+  - `Cue` gains `"attention"`, a short high tone with no vibration. Domain events never produce it; only the controller's `perform` plays it, right before `voice.say`, when `beforeVoice` is on, the announcement is not `count`, and no tone plays at that moment.
+  - In the switch list, `beforeVoice` comes right after `voice` and is in NEEDS_VOICE.
 - D4. When `navigator.audioSession` exists (iOS 17+), the cue player sets `type = "transient"` on unlock. Browsers without it are unchanged.
   - Reason: under the default type, `ambient`, the silent switch mutes Web Audio (WebKit bug 237322). `playback` would pause the music. `transient` is meant to play over other audio and may duck it.
   - Real iPhone behaviour is unverified; the user checks it on the phone.
@@ -24,7 +30,7 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 ## Tasks
 
 - [x] T1 (S1, S3, S4.1, D1) Louder tones: master chain with a compressor and the new tone table; unit test the cue player with a fake AudioContext. Route: inline, test-first. Commit: this commit (see L4)
-- [ ] T2 (S4.2, S4.3, D2, D3) Volume setting and the beep before voice: domain parse, controller passes the volume and plays `attention`, adapters apply the volume, settings screen slider and switch, i18n, e2e update. Route: inline, test-first. Commit:
+- [x] T2 (S4.2, S4.3, D2, D3) Volume setting and the beep before voice: domain parse, controller passes the volume and plays `attention`, adapters apply the volume, settings screen slider and switch, i18n, e2e update. Route: worker (context backstop), test-first. Commit: see L5
 - [ ] T3 (S4.4, D4) iOS audio session: feature-detected `transient` on unlock, local type, unit test. Route: inline, test-first. Commit:
 - [ ] T4 (S2, S3) Device check: preview channel (only with the user's OK), the user tries it with music on Android and iPhone, including the silent switch. Route: user. Evidence:
 
@@ -49,3 +55,10 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
   - New src/timer/infrastructure/cuePlayer.test.ts, with a fake AudioContext that follows each tone to the output. RED was 3 failed / 2 passed; GREEN was 5/5.
   - Full suite: 1773/1774. The one failure is SessionDetail "stops adding exercises at 150", which timed out at 5 s on this slower machine; it passes alone with --testTimeout=60000 and is unrelated. vp check passes.
   - node_modules had to be rebuilt with `CI=true vp install`: it came from another PC, and qrcode-generator was missing.
+- L5 (2026-12-21): T2 by gentle-ai-worker:
+  - New settings `beforeVoice` (default on) and `volume` (default 100; missing, non-number or NaN gives 100, otherwise clamped and rounded to 10). A new `SoundSwitch` type covers the on/off keys.
+  - `unlock(volume)` is now required on CuePlayer, Announcer and VoicePlayer. The controller passes volume/100 and plays `attention` before a non-count announcement when no tone plays.
+  - The attention tone is 2349 Hz for 0.1 s, with no vibration. Tones scale with the level and are silent at 0; the voice sets utterance.volume.
+  - The settings screen has the switch (it needs the voice) and a range slider with aria-valuetext. The visible "80%" is aria-hidden; an `<output>` would have collided with the existing role=status warning test. i18n "Beep before the voice" / "Pitido antes de la voz", "Volume" / "Volumen". The README Cues row is updated.
+  - Two existing controller assertions now expect the default beep: get-ready has no tone, and in the open-workout finish the point that the switched-off finish tone never plays still holds. The e2e toneCount 0 test also switches the beep off. A new e2e checks the order tone, "Get ready", 3, 2, 1, tone, "Work".
+  - RED was 25 failed / 39 passed; GREEN was 376/376 focused. Full run 1799/1800 (the known SessionDetail timeout). vp check passes. e2e soundSettings 4/4, which only runs with `TMPDIR=/tmp` because the harness TMPDIR makes Chrome's socket path too long.

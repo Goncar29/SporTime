@@ -100,7 +100,7 @@ describe("createWebAudioCuePlayer", () => {
 
   it("sends every tone through a compressor before the speakers", () => {
     const cues = createWebAudioCuePlayer();
-    cues.unlock();
+    cues.unlock(1);
     cues.play("finish");
     const audio = FakeAudioContext.last!;
     expect(audio.oscillators).toHaveLength(3);
@@ -112,8 +112,8 @@ describe("createWebAudioCuePlayer", () => {
 
   it("builds the output chain once, however many tones play", () => {
     const cues = createWebAudioCuePlayer();
-    cues.unlock();
-    cues.unlock();
+    cues.unlock(1);
+    cues.unlock(1);
     cues.play("tick");
     cues.play("work");
     expect(FakeAudioContext.last!.compressors).toHaveLength(1);
@@ -121,7 +121,7 @@ describe("createWebAudioCuePlayer", () => {
 
   it("plays tones loud and high enough to cut through music", () => {
     const cues = createWebAudioCuePlayer();
-    cues.unlock();
+    cues.unlock(1);
     for (const cue of ["tick", "work", "rest", "finish"] as const) cues.play(cue);
     const audio = FakeAudioContext.last!;
     for (const oscillator of audio.oscillators) {
@@ -133,9 +133,50 @@ describe("createWebAudioCuePlayer", () => {
     expect(Math.max(...peaks)).toBeGreaterThanOrEqual(0.8);
   });
 
+  /** The peak level each tone was started at. */
+  const peaks = (audio: FakeAudioContext) =>
+    audio.gains.map(({ gain }) => gain.setValueAtTime.mock.calls[0]?.[0] as number);
+
+  it("scales every tone by the volume given on unlock (T2, D2)", () => {
+    const cues = createWebAudioCuePlayer();
+    cues.unlock(0.5);
+    cues.play("work");
+    expect(peaks(FakeAudioContext.last!)).toEqual([0.4, 0.4]);
+    cues.unlock(1);
+    cues.play("tick");
+    expect(peaks(FakeAudioContext.last!).at(-1)).toBe(0.8);
+  });
+
+  it("plays no tone at volume 0, but still vibrates", () => {
+    const cues = createWebAudioCuePlayer();
+    cues.unlock(0);
+    cues.play("work");
+    cues.play("attention");
+    expect(FakeAudioContext.last!.oscillators).toHaveLength(0);
+    expect(vibrate).toHaveBeenCalledOnce();
+    expect(vibrate).toHaveBeenCalledWith([120, 60, 120]);
+  });
+
+  it("plays the beep before the voice short and high, without vibrating (T2, D3)", () => {
+    const cues = createWebAudioCuePlayer();
+    cues.unlock(1);
+    cues.play("attention");
+    const audio = FakeAudioContext.last!;
+    expect(audio.oscillators).toHaveLength(1);
+    const beep = audio.oscillators[0]!;
+    const { start, stop } = beep as unknown as Record<"start" | "stop", ReturnType<typeof vi.fn>>;
+    expect(beep.frequency.value).toBeGreaterThanOrEqual(2000);
+    const length = (stop.mock.calls[0]![0] as number) - (start.mock.calls[0]![0] as number);
+    expect(length).toBeLessThanOrEqual(0.15);
+    expect(pathFrom(beep).slice(-2)).toEqual(["compressor", "destination"]);
+    expect(vibrate).not.toHaveBeenCalled();
+    cues.vibrate("attention");
+    expect(vibrate).not.toHaveBeenCalled();
+  });
+
   it("keeps rest the lowest tone, so it still sounds different from work", () => {
     const cues = createWebAudioCuePlayer();
-    cues.unlock();
+    cues.unlock(1);
     cues.play("rest");
     cues.play("work");
     const [rest, ...work] = FakeAudioContext.last!.oscillators.map(

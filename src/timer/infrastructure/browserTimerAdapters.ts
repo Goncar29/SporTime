@@ -24,21 +24,32 @@ const TONES: Record<Cue, readonly Tone[]> = {
     { frequency: 1976, delay: 0.2, duration: 0.18 },
     { frequency: 2637, delay: 0.4, duration: 0.6 },
   ],
+  // Short and above every other tone, so it reads as "listen", not as a phase change.
+  attention: [{ frequency: 2349, delay: 0, duration: 0.1 }],
 };
 
 /** Peak level of one tone; the compressor keeps overlapping tones from clipping. */
 const TONE_PEAK = 0.8;
 
-const VIBRATION: Record<Cue, number | number[]> = {
+/** `attention` has none: vibrate(0) would cancel a vibration still running. */
+const VIBRATION: Record<Cue, number | number[] | null> = {
   tick: 40,
   work: [120, 60, 120],
   rest: 250,
   finish: [200, 80, 200, 80, 400],
+  attention: null,
+};
+
+const vibrateFor = (cue: Cue) => {
+  const pattern = VIBRATION[cue];
+  if (pattern !== null) navigator.vibrate?.(pattern);
 };
 
 export function createWebAudioCuePlayer(): CuePlayer {
   let context: AudioContext | null = null;
   let output: AudioNode | null = null;
+  /** The volume from the latest unlock, from 0 to 1. */
+  let level = 1;
 
   /** One limiter in front of the speakers, shared by every tone. */
   const createOutput = (audio: AudioContext): AudioNode => {
@@ -58,7 +69,7 @@ export function createWebAudioCuePlayer(): CuePlayer {
     const gain = audio.createGain();
     oscillator.type = "square";
     oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(TONE_PEAK, startAt);
+    gain.gain.setValueAtTime(TONE_PEAK * level, startAt);
     gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration);
     oscillator.connect(gain).connect(into);
     oscillator.start(startAt);
@@ -66,20 +77,21 @@ export function createWebAudioCuePlayer(): CuePlayer {
   };
 
   return {
-    unlock() {
+    unlock(volume) {
+      level = volume;
       context ??= new AudioContext();
       output ??= createOutput(context);
       void context.resume();
     },
     play(cue) {
-      navigator.vibrate?.(VIBRATION[cue]);
-      if (!context || !output) return;
+      vibrateFor(cue);
+      if (!context || !output || level <= 0) return;
       // Mobile browsers suspend audio after interruptions such as a phone call.
       if (context.state !== "running") void context.resume();
       for (const tone of TONES[cue]) playTone(context, output, tone);
     },
     vibrate(cue) {
-      navigator.vibrate?.(VIBRATION[cue]);
+      vibrateFor(cue);
     },
   };
 }
@@ -90,6 +102,8 @@ const HARMLESS_SPEECH_ERRORS = new Set(["canceled", "interrupted"]);
 export function createSystemVoice(): VoicePlayer {
   const synthesis = (globalThis.speechSynthesis as SpeechSynthesis | undefined) ?? null;
   let failed = false;
+  /** The volume from the latest unlock, from 0 to 1. */
+  let level = 1;
   // Some browsers only start loading their voices when first asked.
   synthesis?.getVoices();
 
@@ -97,7 +111,8 @@ export function createSystemVoice(): VoicePlayer {
     synthesis?.getVoices().find(({ lang }) => lang.toLowerCase().startsWith(language));
 
   return {
-    unlock() {
+    unlock(volume) {
+      level = volume;
       synthesis?.speak(new SpeechSynthesisUtterance(""));
     },
     canSpeak(language) {
@@ -107,6 +122,7 @@ export function createSystemVoice(): VoicePlayer {
       if (!synthesis) return;
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = language;
+      utterance.volume = level;
       utterance.voice = voiceFor(language) ?? null;
       utterance.onerror = ({ error }) => {
         if (!HARMLESS_SPEECH_ERRORS.has(error)) failed = true;

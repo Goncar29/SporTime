@@ -5,6 +5,8 @@ declare global {
   interface Window {
     phrases: { text: string; lang: string }[];
     toneCount: number;
+    /** Tones and phrases in the order they started, tones as "tone". */
+    heard: string[];
   }
 }
 
@@ -13,10 +15,12 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.phrases = [];
     window.toneCount = 0;
+    window.heard = [];
     // oxlint-disable-next-line typescript/unbound-method -- called below with apply(this), so it keeps the node as this
     const start = OscillatorNode.prototype.start;
     OscillatorNode.prototype.start = function (...args) {
       window.toneCount += 1;
+      window.heard.push("tone");
       return start.apply(this, args);
     };
     Object.defineProperty(window, "speechSynthesis", {
@@ -24,7 +28,9 @@ test.beforeEach(async ({ page }) => {
         getVoices: () => [{ lang: "en-US" }, { lang: "es-ES" }],
         cancel: () => undefined,
         speak: (utterance: { text: string; lang: string }) => {
-          if (utterance.text) window.phrases.push({ text: utterance.text, lang: utterance.lang });
+          if (!utterance.text) return;
+          window.phrases.push({ text: utterance.text, lang: utterance.lang });
+          window.heard.push(utterance.text);
         },
       },
     });
@@ -60,11 +66,14 @@ test("the chosen announcements are spoken, and the choice survives a reload", as
   await page.getByRole("button", { name: "Settings" }).click();
   await option(page, "Voice announcements").check();
   await option(page, "Interval sound").uncheck();
+  // Without its beep too, the voice is the only sound left.
+  await option(page, "Beep before the voice").uncheck();
   await page.reload();
   await openTab(page, "Profile");
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(option(page, "Voice announcements")).toBeChecked();
   await expect(option(page, "Interval sound")).not.toBeChecked();
+  await expect(option(page, "Beep before the voice")).not.toBeChecked();
   await openTab(page, "Timer");
 
   await page.getByRole("button", { name: /^Tabata/ }).click();
@@ -89,6 +98,33 @@ test("the chosen announcements are spoken, and the choice survives a reload", as
     "Rest",
   ]);
   expect(await page.evaluate(() => window.toneCount)).toBe(0);
+});
+
+test("a beep comes before each announcement no tone marks, but not before 3-2-1", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  await openTab(page, "Profile");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await option(page, "Voice announcements").check();
+  await option(page, "Interval sound").uncheck();
+  await expect(option(page, "Beep before the voice")).toBeChecked();
+  await openTab(page, "Timer");
+
+  await page.getByRole("button", { name: /^Tabata/ }).click();
+  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.clock.runFor(10_100);
+  await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
+  expect(await page.evaluate(() => window.heard)).toEqual([
+    "tone",
+    "Get ready",
+    "3",
+    "2",
+    "1",
+    "tone",
+    "Work",
+  ]);
 });
 
 test("the voice speaks the app's language", async ({ page }) => {
