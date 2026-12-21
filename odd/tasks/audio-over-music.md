@@ -72,3 +72,6 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
   - Advisories: volume 0 also mutes the voice (vibration stays); users with the voice on and interval tones off now hear beeps by default.
   - The D1 wording was corrected: the volume scales each tone's peak, and there is no separate volume gain node.
   - Native review review-4c4b741f2b6ef2a2 (base b8fe4cd, lenses resilience, readability, reliability) started, then blocked: review-resilience has no model configured. That is the user's config; no reviewer ran.
+- L8 (2026-12-21): With the user's OK ("hazlo"), fd3ee67 was built and deployed to hosting:pruebas only (https://sportime-pruebas.web.app); live was not touched. The Firebase CLI on this PC needed `firebase login` (HOME=/home/carlos), which the user authorized in Brave.
+  - Desktop check in the app browser, signed in: Configuración > Ajuste de sonidos shows "Pitido antes de la voz" (on, disabled while the voice is off) and the "Volumen" slider (0-100, step 10, 100%). Moving it to 50 updated "50%", aria-valuetext and `sportime.soundSettings` volume 50; it was restored to 100. The served bundle contains `transient`.
+  - Still pending: the audible check with music on Android and iPhone, including the silent switch.
