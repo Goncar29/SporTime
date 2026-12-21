@@ -185,6 +185,133 @@ describe("createWebAudioCuePlayer", () => {
     expect(rest).toBeLessThan(Math.min(...work));
   });
 
+  describe("as short audio clips, so Android lowers the music under them (audio-over-music T5, D5)", () => {
+    /** A fake <audio> element that records how the player uses it. */
+    class FakeClip {
+      static all: FakeClip[] = [];
+      static refuse = false;
+      preload = "";
+      volume = 1;
+      currentTime = 0;
+      plays: { volume: number; from: number }[] = [];
+      constructor(readonly src: string) {
+        FakeClip.all.push(this);
+      }
+      play = vi.fn(() => {
+        this.plays.push({ volume: this.volume, from: this.currentTime });
+        this.currentTime = 0.05;
+        return FakeClip.refuse ? Promise.reject(new Error("NotAllowedError")) : Promise.resolve();
+      });
+    }
+    const blobs = new Map<string, Blob>();
+
+    beforeEach(() => {
+      FakeClip.all = [];
+      FakeClip.refuse = false;
+      blobs.clear();
+      vi.stubGlobal("Audio", FakeClip);
+      vi.stubGlobal("URL", {
+        createObjectURL: (blob: Blob) => {
+          const url = `blob:clip-${blobs.size}`;
+          blobs.set(url, blob);
+          return url;
+        },
+      });
+    });
+
+    const clipPlayed = () => FakeClip.all.filter(({ plays }) => plays.length > 0);
+
+    /** Seconds of sound in a 16-bit mono WAV, read from its header. */
+    async function wavSeconds(blob: Blob): Promise<number> {
+      const view = new DataView(await blob.arrayBuffer());
+      const text = (at: number) => String.fromCharCode(...new Uint8Array(view.buffer, at, 4));
+      expect(text(0)).toBe("RIFF");
+      expect(text(8)).toBe("WAVE");
+      const sampleRate = view.getUint32(24, true);
+      const bytes = view.getUint32(40, true);
+      return bytes / 2 / sampleRate;
+    }
+
+    it("prepares one clip per cue on unlock, each shorter than Chrome's 5 s limit for ducking", async () => {
+      createWebAudioCuePlayer().unlock(1);
+      expect(FakeClip.all).toHaveLength(5);
+      for (const clip of FakeClip.all) {
+        expect(clip.preload).toBe("auto");
+        const blob = blobs.get(clip.src)!;
+        expect(blob.type).toBe("audio/wav");
+        const seconds = await wavSeconds(blob);
+        expect(seconds).toBeGreaterThan(0.05);
+        expect(seconds).toBeLessThan(5);
+      }
+    });
+
+    it("plays a cue's clip from the start each time, instead of Web Audio tones", () => {
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      cues.unlock(1);
+      expect(FakeClip.all).toHaveLength(5);
+      cues.play("tick");
+      cues.play("tick");
+      expect(clipPlayed()).toHaveLength(1);
+      expect(clipPlayed()[0]!.plays).toEqual([
+        { volume: 1, from: 0 },
+        { volume: 1, from: 0 },
+      ]);
+      expect(FakeAudioContext.last!.oscillators).toHaveLength(0);
+      expect(vibrate).toHaveBeenCalledTimes(2);
+    });
+
+    it("plays a different clip for each cue", () => {
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      for (const cue of ["tick", "work", "rest", "finish", "attention"] as const) cues.play(cue);
+      expect(clipPlayed()).toHaveLength(5);
+    });
+
+    it("plays clips at the volume given on unlock, and none at 0", () => {
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(0.5);
+      cues.play("work");
+      expect(clipPlayed()[0]!.plays).toEqual([{ volume: 0.5, from: 0 }]);
+      cues.unlock(0);
+      cues.play("rest");
+      expect(clipPlayed()).toHaveLength(1);
+      expect(vibrate).toHaveBeenLastCalledWith(250);
+    });
+
+    it("falls back to Web Audio tones when the browser refuses to play the clip", async () => {
+      FakeClip.refuse = true;
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      cues.play("work");
+      await Promise.resolve();
+      await Promise.resolve();
+      const oscillators = FakeAudioContext.last!.oscillators;
+      expect(oscillators).toHaveLength(2);
+      expect(pathFrom(oscillators[0]!).slice(-2)).toEqual(["compressor", "destination"]);
+    });
+
+    it("plays no extra tone when a clip's play is only interrupted by the next one", async () => {
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      const abort = Object.assign(new Error("interrupted"), { name: "AbortError" });
+      FakeClip.all.forEach((clip) => clip.play.mockReturnValueOnce(Promise.reject(abort)));
+      cues.play("tick");
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(FakeAudioContext.last!.oscillators).toHaveLength(0);
+    });
+
+    it("keeps Web Audio tones where the Audio Session API exists (iOS, D4)", () => {
+      vi.stubGlobal("navigator", { vibrate, audioSession: { type: "auto" } });
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      cues.play("tick");
+      expect(FakeClip.all).toHaveLength(0);
+      expect(FakeAudioContext.last!.oscillators).toHaveLength(1);
+    });
+  });
+
   describe("on a browser with an audio session (iOS 17+, audio-over-music T3, D4)", () => {
     it("asks for transient audio on unlock, so tones play over music and not muted by default", () => {
       const audioSession = { type: "auto" };

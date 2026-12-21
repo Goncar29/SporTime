@@ -23,6 +23,12 @@ test.beforeEach(async ({ page }) => {
       window.heard.push("tone");
       return start.apply(this, args);
     };
+    // Without an Audio Session API (Chrome, Android) each cue plays as one short clip.
+    HTMLMediaElement.prototype.play = function () {
+      window.toneCount += 1;
+      window.heard.push("tone");
+      return Promise.resolve();
+    };
     Object.defineProperty(window, "speechSynthesis", {
       value: {
         getVoices: () => [{ lang: "en-US" }, { lang: "es-ES" }],

@@ -12,6 +12,9 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
   - (3) a short beep before each voice announcement;
   - (4) iPhone `navigator.audioSession` handling.
 
+- S5. Android test feedback (user): "entre a la prueba pero no funciona bien, el sonido de musica no disminuye cuando salen los sonidos de pitido, tampoco se esuchan las voces de cuando hay trabajo o descanso, solo el pitido y tampoco se si es mas fuerte". Device: Android, in the browser (Brave), "Avisos por voz" on.
+- S6. Next step (user): "Implementar el cambio y probar".
+
 ## Decisions (agent-owned, proposed to the user)
 
 - D1. All tones go through one master chain: a per-tone gain whose peak is scaled by the volume, then one shared DynamicsCompressor limiter, then the output. Tones move up to about 1-2.6 kHz and last a little longer; each cue keeps its shape, and rest stays the lowest.
@@ -27,11 +30,15 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
   - Reason: under the default type, `ambient`, the silent switch mutes Web Audio (WebKit bug 237322). `playback` would pause the music. `transient` is meant to play over other audio and may duck it.
   - Real iPhone behaviour is unverified; the user checks it on the phone.
 
+- D5. Web Audio never asks Android for audio focus, so music is never ducked (L9). Chromium gives an HTMLMediaElement shorter than 5 s with a known duration AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK. So, when `navigator.audioSession` is absent and `Audio` exists, each cue is rendered once into a short WAV (square tones, same table) played by its own `<audio>` element, volume = level. A rejected `play()` falls back to the Web Audio tone. iOS (audioSession present) keeps Web Audio with `transient` (D4).
+- D6. The missing voice on Brave is Brave's fingerprinting protection: its aggressive mode returns no voices, so the app correctly falls back to tones (L9). The app does not work around it; the user tests the voice in Chrome or lowers Shields for the site.
+
 ## Tasks
 
 - [x] T1 (S1, S3, S4.1, D1) Louder tones: master chain with a compressor and the new tone table; unit test the cue player with a fake AudioContext. Route: inline, test-first. Commit: this commit (see L4)
 - [x] T2 (S4.2, S4.3, D2, D3) Volume setting and the beep before voice: domain parse, controller passes the volume and plays `attention`, adapters apply the volume, settings screen slider and switch, i18n, e2e update. Route: worker (context backstop), test-first. Commit: see L5
 - [x] T3 (S4.4, D4) iOS audio session: feature-detected `transient` on unlock, local type, unit test. Route: inline, test-first. Commit: see L6
+- [ ] T5 (S5, S6, D5, D6) Android ducking: play cues as short WAV clips through HTMLAudioElement where there is no Audio Session API; Web Audio stays on iOS and as the fallback; CSP allows `media-src 'self' blob:`; e2e counts clip plays. Route: inline, test-first. Commit: see L10
 - [ ] T4 (S2, S3) Device check: preview channel (only with the user's OK), the user tries it with music on Android and iPhone, including the silent switch. Route: user. Evidence:
 
 ## Log
@@ -75,3 +82,13 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 - L8 (2026-12-21): With the user's OK ("hazlo"), fd3ee67 was built and deployed to hosting:pruebas only (https://sportime-pruebas.web.app); live was not touched. The Firebase CLI on this PC needed `firebase login` (HOME=/home/carlos), which the user authorized in Brave.
   - Desktop check in the app browser, signed in: Configuración > Ajuste de sonidos shows "Pitido antes de la voz" (on, disabled while the voice is off) and the "Volumen" slider (0-100, step 10, 100%). Moving it to 50 updated "50%", aria-valuetext and `sportime.soundSettings` volume 50; it was restored to 100. The served bundle contains `transient`.
   - Still pending: the audible check with music on Android and iPhone, including the silent switch.
+- L9 (2026-12-21): gentle-ai-explore research (web search was rate-limited; sources fetched directly):
+  - Chromium media_content_type.cc: `kMinimumContentDurationSecs = 5`; shorter, known durations are kTransient. AudioFocusDelegate.java: "mFocusType = transientFocus ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK : AudioManager.AUDIOFOCUS_GAIN". controlling_media_playback.md: "If the media is only a few seconds then it will request the ducking focus type."
+  - W3C audio-session explainer: browser-managed audio focus is "not appropriate … or supported (e.g. WebAudio, WebRTC sites)". audio_context.cc has no media session code (inferred: Web Audio never ducks on Android).
+  - Brave issue #18062 (OS/Android): "aggressive protection: have the API always return an empty list" for getVoices.
+  - Whether Spotify lowers or pauses on a may-duck request, and whether Android TTS ducks, is unverified.
+- L10 (2026-12-21): T5 inline, test-first:
+  - The cue player renders each cue into a 22.05 kHz 16-bit WAV on unlock and plays it through its own `<audio>` element (volume = level, restarted from 0) where `navigator.audioSession` is absent. A refused `play()` falls back to the Web Audio tones; an AbortError does not. firebase.json adds `media-src 'self' blob:` to both sites.
+  - RED 5 failed / 20 passed (cue player + hosting headers); GREEN 25/25, then 1 more test for AbortError (written after the fix, so no RED was observed for it).
+  - e2e soundSettings + timer now also count HTMLMediaElement.play: 14/14 with TMPDIR=/tmp. Full unit run 1808/1809 (the known SessionDetail timeout). vp check passes.
+  - Risk: item 2 (the CSP gains media-src blob:; only media, still no remote origin).

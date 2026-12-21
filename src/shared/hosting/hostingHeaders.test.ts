@@ -57,6 +57,8 @@ describe("hosting headers", () => {
         "https://firestore.googleapis.com",
       ],
       "frame-src": ["'self'", "https://sportime-4dc6e.firebaseapp.com"],
+      // Cue tones play as generated WAV clips, so Android lowers the music under them.
+      "media-src": ["'self'", "blob:"],
       "worker-src": ["'self'"],
       "manifest-src": ["'self'"],
       "object-src": ["'none'"],

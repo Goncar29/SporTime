@@ -18,6 +18,11 @@ test.beforeEach(async ({ page }) => {
       window.tones += 1;
       return start.apply(this, args);
     };
+    // Without an Audio Session API (Chrome, Android) each cue plays as one short clip.
+    HTMLMediaElement.prototype.play = function () {
+      window.tones += 1;
+      return Promise.resolve();
+    };
     if ("wakeLock" in navigator) {
       const request = navigator.wakeLock.request.bind(navigator.wakeLock);
       navigator.wakeLock.request = (type) => {

@@ -45,11 +45,72 @@ const vibrateFor = (cue: Cue) => {
   if (pattern !== null) navigator.vibrate?.(pattern);
 };
 
+const CLIP_SAMPLE_RATE = 22050;
+/** Silence after the last tone, so the clip never ends on a click. */
+const CLIP_TAIL = 0.05;
+
+/** A cue's tones as a 16-bit mono WAV: the same square tones and decay as the Web Audio path. */
+function renderCueWav(tones: readonly Tone[]): Blob {
+  const seconds = Math.max(...tones.map(({ delay, duration }) => delay + duration)) + CLIP_TAIL;
+  const count = Math.ceil(seconds * CLIP_SAMPLE_RATE);
+  const samples = new Float32Array(count);
+  for (const { frequency, delay, duration } of tones) {
+    const first = Math.floor(delay * CLIP_SAMPLE_RATE);
+    const length = Math.floor(duration * CLIP_SAMPLE_RATE);
+    for (let i = 0; i < length && first + i < count; i++) {
+      const t = i / CLIP_SAMPLE_RATE;
+      const square = Math.sin(2 * Math.PI * frequency * t) >= 0 ? 1 : -1;
+      samples[first + i]! += square * TONE_PEAK * 0.001 ** (t / duration);
+    }
+  }
+  const buffer = new ArrayBuffer(44 + count * 2);
+  const view = new DataView(buffer);
+  const text = (at: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(at + i, value.charCodeAt(i));
+  };
+  text(0, "RIFF");
+  view.setUint32(4, 36 + count * 2, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, CLIP_SAMPLE_RATE, true);
+  view.setUint32(28, CLIP_SAMPLE_RATE * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, count * 2, true);
+  samples.forEach((sample, i) => {
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sample)) * 0x7fff, true);
+  });
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+const hasAudioSession = () => "audioSession" in navigator;
+
 export function createWebAudioCuePlayer(): CuePlayer {
   let context: AudioContext | null = null;
   let output: AudioNode | null = null;
+  /**
+   * Android only lowers other apps' music for a short media clip, never for Web Audio, so
+   * where there is no Audio Session API each cue plays as its own short <audio> clip.
+   */
+  let clips: Record<Cue, HTMLAudioElement> | null = null;
   /** The volume from the latest unlock, from 0 to 1. */
   let level = 1;
+
+  const prepareClips = () => {
+    if (clips || hasAudioSession() || typeof Audio === "undefined") return;
+    const prepared = {} as Record<Cue, HTMLAudioElement>;
+    for (const cue of Object.keys(TONES) as Cue[]) {
+      const clip = new Audio(URL.createObjectURL(renderCueWav(TONES[cue])));
+      // Chrome only ducks for a clip whose (short) duration it already knows.
+      clip.preload = "auto";
+      prepared[cue] = clip;
+    }
+    clips = prepared;
+  };
 
   /**
    * iOS gives Web Audio the "ambient" session by default, which the silent switch mutes, and
@@ -98,13 +159,27 @@ export function createWebAudioCuePlayer(): CuePlayer {
       context ??= new AudioContext();
       output ??= createOutput(context);
       void context.resume();
+      prepareClips();
     },
     play(cue) {
       vibrateFor(cue);
       if (!context || !output || level <= 0) return;
-      // Mobile browsers suspend audio after interruptions such as a phone call.
-      if (context.state !== "running") void context.resume();
-      for (const tone of TONES[cue]) playTone(context, output, tone);
+      const audio = context;
+      const into = output;
+      const playTones = () => {
+        // Mobile browsers suspend audio after interruptions such as a phone call.
+        if (audio.state !== "running") void audio.resume();
+        for (const tone of TONES[cue]) playTone(audio, into, tone);
+      };
+      const clip = clips?.[cue];
+      if (!clip) return playTones();
+      clip.volume = level;
+      clip.currentTime = 0;
+      // A refused clip (no user gesture yet, or decoding failed) still gets its tone; an
+      // AbortError only means the next cue restarted it, which already plays.
+      clip.play().catch((error: unknown) => {
+        if ((error as { name?: string } | null)?.name !== "AbortError") playTones();
+      });
     },
     vibrate(cue) {
       vibrateFor(cue);
