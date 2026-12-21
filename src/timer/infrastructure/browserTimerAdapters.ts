@@ -10,19 +10,24 @@ interface Tone {
   duration: number;
 }
 
+// Music fills the low and middle range; tones between 1 and 2.7 kHz, where hearing is
+// most sensitive, stay audible over it. Rest stays the lowest so it never sounds like work.
 const TONES: Record<Cue, readonly Tone[]> = {
-  tick: [{ frequency: 880, delay: 0, duration: 0.12 }],
+  tick: [{ frequency: 1760, delay: 0, duration: 0.15 }],
   work: [
-    { frequency: 988, delay: 0, duration: 0.12 },
-    { frequency: 1319, delay: 0.14, duration: 0.3 },
+    { frequency: 1976, delay: 0, duration: 0.15 },
+    { frequency: 2637, delay: 0.17, duration: 0.35 },
   ],
-  rest: [{ frequency: 523, delay: 0, duration: 0.4 }],
+  rest: [{ frequency: 1319, delay: 0, duration: 0.5 }],
   finish: [
-    { frequency: 784, delay: 0, duration: 0.16 },
-    { frequency: 988, delay: 0.18, duration: 0.16 },
-    { frequency: 1319, delay: 0.36, duration: 0.5 },
+    { frequency: 1568, delay: 0, duration: 0.18 },
+    { frequency: 1976, delay: 0.2, duration: 0.18 },
+    { frequency: 2637, delay: 0.4, duration: 0.6 },
   ],
 };
+
+/** Peak level of one tone; the compressor keeps overlapping tones from clipping. */
+const TONE_PEAK = 0.8;
 
 const VIBRATION: Record<Cue, number | number[]> = {
   tick: 40,
@@ -33,16 +38,29 @@ const VIBRATION: Record<Cue, number | number[]> = {
 
 export function createWebAudioCuePlayer(): CuePlayer {
   let context: AudioContext | null = null;
+  let output: AudioNode | null = null;
 
-  const playTone = (audio: AudioContext, { frequency, delay, duration }: Tone) => {
+  /** One limiter in front of the speakers, shared by every tone. */
+  const createOutput = (audio: AudioContext): AudioNode => {
+    const limiter = audio.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.1;
+    limiter.connect(audio.destination);
+    return limiter;
+  };
+
+  const playTone = (audio: AudioContext, into: AudioNode, { frequency, delay, duration }: Tone) => {
     const startAt = audio.currentTime + delay;
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
     oscillator.type = "square";
     oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.25, startAt);
+    gain.gain.setValueAtTime(TONE_PEAK, startAt);
     gain.gain.exponentialRampToValueAtTime(0.001, startAt + duration);
-    oscillator.connect(gain).connect(audio.destination);
+    oscillator.connect(gain).connect(into);
     oscillator.start(startAt);
     oscillator.stop(startAt + duration);
   };
@@ -50,14 +68,15 @@ export function createWebAudioCuePlayer(): CuePlayer {
   return {
     unlock() {
       context ??= new AudioContext();
+      output ??= createOutput(context);
       void context.resume();
     },
     play(cue) {
       navigator.vibrate?.(VIBRATION[cue]);
-      if (!context) return;
+      if (!context || !output) return;
       // Mobile browsers suspend audio after interruptions such as a phone call.
       if (context.state !== "running") void context.resume();
-      for (const tone of TONES[cue]) playTone(context, tone);
+      for (const tone of TONES[cue]) playTone(context, output, tone);
     },
     vibrate(cue) {
       navigator.vibrate?.(VIBRATION[cue]);
