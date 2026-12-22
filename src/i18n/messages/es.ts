@@ -641,4 +641,44 @@ export const es: Messages = {
   muscleClose: "Cerrar",
   musclesList: "Lista de músculos trabajados",
   musclesUnassigned: "Sin músculos asignados:",
+  help: {
+    topics: {
+      supersets: {
+        title: "Superseries y circuitos",
+        summary:
+          "2 ejercicios seguidos sin descanso forman una superserie, y de 3 a 15, un circuito; descansas al terminar cada vuelta.",
+        steps: [
+          "En el editor de la rutina, ordena los ejercicios de la etapa con ↑ y ↓ para dejarlos seguidos.",
+          "Toca «Agrupar con el siguiente» en el primero: con 2 ejercicios es una superserie (A1, A2); agrupa más para un circuito de 3 a 15.",
+          "Elige las «Vueltas» (de 1 a 20) y la «Pausa tras cada vuelta».",
+          "Al entrenar, pasas de A1 a A2 (y a A3 en un circuito) sin descanso; al terminar cada vuelta empieza la pausa del grupo, y tras la última vuelta sigues con el siguiente ejercicio.",
+          "Para deshacerlo, toca «Desagrupar».",
+        ],
+        example:
+          "Press banca + Remo, 4 vueltas, 90 s: press banca → remo → 90 s de pausa, 4 veces.",
+      },
+      muscleMap: {
+        title: "Mapa muscular",
+        summary:
+          "Muestra qué músculos trabajaste en esta sesión: cuantas más series, más fuerte el rojo.",
+        steps: [
+          "Cada serie suma 1 a los músculos principales del ejercicio; los secundarios cuentan media serie.",
+          "Un músculo sin rojo no se trabajó; el rojo más fuerte es el que sumó más series en la sesión.",
+          "Toca un músculo para ver qué ejercicios lo trabajaron, cuántas series y si fue principal o secundario.",
+          "Los músculos se deducen del nombre de cada ejercicio. «Sin músculos asignados» lista los ejercicios cuyo nombre la app no reconoció.",
+        ],
+        example:
+          "Press banca, 4 series: pecho 4 series (principal); tríceps y hombros, 2 cada uno (secundarios).",
+      },
+    },
+    open: (title) => `Ayuda: ${title}`,
+    exampleLabel: "Ejemplo:",
+    close: "Cerrar",
+    dismissTip: "Cerrar sugerencia",
+    tips: {
+      supersets:
+        "¿Quieres hacer ejercicios seguidos? Usa «Agrupar con el siguiente» para armar una superserie.",
+      muscleMap: "Toca un músculo para ver qué ejercicios lo trabajaron.",
+    },
+  },
 };

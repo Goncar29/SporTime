@@ -4,6 +4,7 @@ import type { UnitSystem } from "../../body/domain/units";
 import type { ContactRefusal } from "../../contacts/domain/contact";
 import type { DeliveryOutcome } from "../../sharing/application/ports";
 import type { ShareProblem } from "../../sharing/domain/sharedCopy";
+import type { HelpTopic } from "../../help/domain/helpTopic";
 import type { ExportColumn } from "../../history/domain/export";
 import type { MuscleRole } from "../../history/domain/muscles/muscleLoad";
 import type { MuscleGroupId } from "../../history/domain/muscles/muscleGroups";
@@ -12,6 +13,30 @@ import type { GroupError } from "../../routines/domain/groups";
 import type { SoundSwitch } from "../../timer/domain/soundSettings";
 import type { PhaseKind } from "../../workouts/domain/timeline";
 import type { FieldId, WorkoutMode } from "../../workouts/domain/workout";
+
+/** One feature's help (feature-help D1): what the "?" dialog, the guide and What's new show. */
+export interface HelpTopicMessages {
+  title: string;
+  /** One line: what the feature is. */
+  summary: string;
+  /** Short steps, shown as a numbered list. */
+  steps: readonly string[];
+  /** One line, after `exampleLabel`. */
+  example: string;
+}
+
+/** The help catalogue (feature-help D1-D3): each text exists once, here. */
+export interface HelpMessages {
+  topics: Record<HelpTopic, HelpTopicMessages>;
+  /** The "?" button's accessible name, from the topic's title (D2). */
+  open(title: string): string;
+  exampleLabel: string;
+  close: string;
+  /** The accessible name of a tip's × (D3). */
+  dismissTip: string;
+  /** The one-line tip shown in context for each topic (D3). */
+  tips: Record<HelpTopic, string>;
+}
 
 export interface MarkMessages {
   action: string;
@@ -646,4 +671,6 @@ export interface Messages {
   musclesList: string;
   /** Before the names of the exercises with no muscles assigned (D4). */
   musclesUnassigned: string;
+  /** Help for the features (feature-help T1). */
+  help: HelpMessages;
 }

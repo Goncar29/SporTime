@@ -621,4 +621,41 @@ export const en: Messages = {
   muscleClose: "Close",
   musclesList: "List of muscles worked",
   musclesUnassigned: "No muscles assigned:",
+  help: {
+    topics: {
+      supersets: {
+        title: "Supersets and circuits",
+        summary:
+          "2 exercises in a row with no rest make a superset, and 3 to 15 a circuit; you rest after each round.",
+        steps: [
+          "In the routine editor, use ↑ and ↓ to put the exercises next to each other in their stage.",
+          "Tap “Group with next” on the first one: 2 exercises make a superset (A1, A2); group more for a circuit of 3 to 15.",
+          "Choose the “Rounds” (1 to 20) and the “Rest after each round”.",
+          "When training, you go from A1 to A2 (and on to A3 in a circuit) with no rest; the group's rest starts after each round, and after the last round you move on to the next exercise.",
+          "To undo it, tap “Ungroup”.",
+        ],
+        example: "Bench press + Row, 4 rounds, 90 s: bench press → row → 90 s rest, 4 times.",
+      },
+      muscleMap: {
+        title: "Muscle map",
+        summary: "Shows the muscles this session worked: the more sets, the stronger the red.",
+        steps: [
+          "Each set counts 1 for the exercise's primary muscles; secondary muscles count half a set.",
+          "A muscle with no red was not worked; the strongest red is the one with the most sets in the session.",
+          "Tap a muscle to see which exercises worked it, how many sets and whether it was primary or secondary.",
+          "The muscles are guessed from each exercise's name. “No muscles assigned” lists the exercises whose name the app did not recognise.",
+        ],
+        example:
+          "Bench press, 4 sets: chest 4 sets (primary); triceps and shoulders 2 each (secondary).",
+      },
+    },
+    open: (title) => `Help: ${title}`,
+    exampleLabel: "Example:",
+    close: "Close",
+    dismissTip: "Dismiss tip",
+    tips: {
+      supersets: "Want to do exercises back to back? Use “Group with next” to make a superset.",
+      muscleMap: "Tap a muscle to see which exercises worked it.",
+    },
+  },
 };
