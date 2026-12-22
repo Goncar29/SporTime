@@ -451,3 +451,110 @@ describe("Train (T2, S1)", () => {
     expect(screen.queryByRole("button", { name: /^Entrenar/ })).not.toBeInTheDocument();
   });
 });
+
+describe("groups (routine groups T4, S1-S4, D2)", () => {
+  const routine: Routine = {
+    id: "r1",
+    name: "Empuje",
+    createdAt: 1_000,
+    stages: [
+      {
+        exercises: [
+          { name: "Press", repsMin: 8, restSeconds: 60 },
+          { name: "Remo", repsMin: 10, restSeconds: 45 },
+          { name: "Fondos", repsMin: 12 },
+          { name: "Curl", repsMin: 12, restSeconds: 30 },
+        ],
+      },
+    ],
+    groups: [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+  };
+  const renderIn = (language: "es-AR" | "en-US", value: Routine) =>
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={[language]}>
+        <RoutineView
+          routine={value}
+          errors={[]}
+          onBack={vi.fn()}
+          onEdit={vi.fn()}
+          onRemove={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+  it("labels grouped exercises A1, A2 under a header with rounds and rest; the rest stay as they were", () => {
+    renderIn("es-AR", routine);
+    const table = screen.getByRole("table", { name: "Etapa 1" });
+    const header = within(table).getByRole("rowheader");
+    expect(header).toHaveTextContent("Superserie A: 3 vueltas, pausa de 90'' tras cada vuelta");
+    expect(within(table).getAllByRole("cell").map(spokenText)).toEqual([
+      "A1 Press",
+      "8",
+      // D2: inside a group an exercise's own rest is not used.
+      "—",
+      "A2 Remo",
+      "10",
+      "—",
+      "Fondos",
+      "12",
+      "—",
+      "Curl",
+      "12",
+      "30''",
+    ]);
+    // The table still scrolls on its own on the narrowest phones.
+    expect(table.parentElement?.className).toMatch(/tableScroll/);
+  });
+
+  it("says a circuit and one round in English", () => {
+    renderIn("en-US", {
+      ...routine,
+      groups: [{ stage: 0, first: 1, last: 3, rounds: 1, restSeconds: 0 }],
+    });
+    expect(screen.getByRole("rowheader")).toHaveTextContent(
+      "Circuit A: 1 round, 0'' rest after each round",
+    );
+    const cells = screen.getAllByRole("cell").map(spokenText);
+    expect(cells.filter((_, index) => index % 3 === 0)).toEqual([
+      "Press",
+      "A1 Remo",
+      "A2 Fondos",
+      "A3 Curl",
+    ]);
+  });
+
+  it("shows two groups of a stage by their place, however they are listed (T7)", () => {
+    renderIn("es-AR", {
+      ...routine,
+      stages: [
+        {
+          exercises: [
+            { name: "Press", repsMin: 8 },
+            { name: "Remo", repsMin: 10 },
+            { name: "Fondos", repsMin: 12 },
+            { name: "Curl", repsMin: 12 },
+            { name: "Dominadas", repsMin: 6 },
+          ],
+        },
+      ],
+      // Listed out of order: the later group first.
+      groups: [
+        { stage: 0, first: 3, last: 4, rounds: 2, restSeconds: 60 },
+        { stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 },
+      ],
+    });
+    const table = screen.getByRole("table", { name: "Etapa 1" });
+    const headers = within(table).getAllByRole("rowheader");
+    expect(headers).toHaveLength(2);
+    expect(headers[0]).toHaveTextContent("Superserie A: 3 vueltas, pausa de 90'' tras cada vuelta");
+    expect(headers[1]).toHaveTextContent("Superserie B: 2 vueltas, pausa de 60'' tras cada vuelta");
+    const cells = within(table).getAllByRole("cell").map(spokenText);
+    expect(cells.filter((_, index) => index % 2 === 0)).toEqual([
+      "A1 Press",
+      "A2 Remo",
+      "Fondos",
+      "B1 Curl",
+      "B2 Dominadas",
+    ]);
+  });
+});

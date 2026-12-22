@@ -32,7 +32,15 @@ import { useLiveList } from "../../shared/ui/useLiveList";
 import type { TimerController } from "../../timer/application/timerController";
 import { formatClock } from "../../timer/domain/format";
 import { useTimerView } from "../../timer/ui/useTimerView";
-import { finishTraining, logSet, moveTo, removeLastSet, type Training } from "../domain/training";
+import {
+  completeSet,
+  finishTraining,
+  groupPlace,
+  logSet,
+  moveTo,
+  removeLastSet,
+  type Training,
+} from "../domain/training";
 import { FinishDialog } from "./FinishDialog";
 import { PlateDialog } from "./PlateDialog";
 import styles from "./TrainingScreen.module.css";
@@ -68,7 +76,9 @@ interface Inputs {
 
 /**
  * A routine trained exercise by exercise (S1): each set is logged when done (S2), its rest starts
- * by itself and can be skipped (S3), and what was done last time is shown (S4).
+ * by itself and can be skipped (S3), and what was done last time is shown (S4). In a superset or
+ * circuit the next exercise of the group follows by itself and the group rests after each round
+ * (routine-groups S4, S5).
  */
 export function TrainingScreen({
   training: initial,
@@ -261,8 +271,22 @@ export function TrainingScreen({
     // Compared with the records before this set is logged (S4); the first time beats none (D4).
     const kinds = entries === null ? [] : beatenRecords(recordsFor(current.exercise.name), set);
     setCelebrated(kinds.length > 0 ? { kinds, records: recordsOf([set]) } : null);
-    update(logSet(training, set));
-    const seconds = current.exercise.restSeconds ?? 0;
+    // In a group (routine-groups S4, S5) the next exercise follows by itself, and only a round
+    // that closes rests, the group's rest; outside one, the exercise's own rest, as before.
+    const { training: next, restSeconds: seconds } = completeSet(training, set);
+    update(next);
+    const shown = next.exercises[next.current];
+    if (shown && next.current !== training.current) {
+      // Said politely; focus stays on Set done, still there for the next set.
+      const name =
+        shown.exercise.name === undefined
+          ? t.exerciseNumber(shown.position)
+          : isolate(shown.exercise.name);
+      const place = groupPlace(next);
+      setShownNote(
+        place ? t.nextUpInGroup(`${place.tag} ${name}`, place.round, place.rounds) : t.nextUp(name),
+      );
+    }
     if (seconds > 0) {
       restRef.current?.dispose();
       const controller = startRest(seconds);
@@ -290,6 +314,7 @@ export function TrainingScreen({
   }
 
   const { exercise, stage, position } = current;
+  const place = groupPlace(training);
   /** Names the set being typed, so the plate calculator says which one it fills. */
   const platesLabel = t.platesForSet(
     doneHere.length + 1,
@@ -323,7 +348,17 @@ export function TrainingScreen({
             <bdi>{stage}</bdi>
           </p>
         )}
+        {place && (
+          <p className={styles.group}>
+            {t.groupRound(t.groupTitle(place.size, place.letter), place.round, place.rounds)}
+          </p>
+        )}
         <h2 ref={headingRef} tabIndex={-1} className={styles.name}>
+          {place && (
+            <>
+              <span className={styles.groupTag}>{place.tag}</span>{" "}
+            </>
+          )}
           {exercise.name === undefined ? t.exerciseNumber(position) : <bdi>{exercise.name}</bdi>}
         </h2>
         <dl className={styles.target}>
@@ -333,11 +368,19 @@ export function TrainingScreen({
               <dd>{formatReps(exercise)}</dd>
             </div>
           )}
-          {exercise.restSeconds !== undefined && (
+          {place ? (
+            // Inside a group the exercise's own rest is not used (routine-groups S4, D2).
             <div>
-              <dt>{t.restTime}</dt>
-              <dd>{formatRest(exercise.restSeconds)}</dd>
+              <dt>{t.groupRest}</dt>
+              <dd>{formatRest(place.restSeconds)}</dd>
             </div>
+          ) : (
+            exercise.restSeconds !== undefined && (
+              <div>
+                <dt>{t.restTime}</dt>
+                <dd>{formatRest(exercise.restSeconds)}</dd>
+              </div>
+            )
           )}
           {exercise.weight !== undefined && (
             <div>

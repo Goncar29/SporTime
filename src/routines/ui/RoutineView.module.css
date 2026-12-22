@@ -199,6 +199,28 @@
   font-weight: 700;
 }
 
+/* A superset or circuit (S1-S4): a header row with its rounds and rest, its rows marked on the side. */
+.table .groupHeader th {
+  padding-top: 12px;
+  border-bottom: 0;
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 800;
+  white-space: normal;
+}
+
+.groupBody td:first-child {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 8px;
+}
+
+/* A1, A2… before a grouped exercise's name. */
+.groupTag {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-weight: 800;
+}
+
 .table .withNotes td {
   border-bottom: 0;
 }

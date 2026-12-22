@@ -1,4 +1,5 @@
 import { DIRECTORY_LIMITS, isGooglePhoto } from "../../directory/domain/directory";
+import { decodeGroups, encodeGroups, sanitizeGroups } from "../../routines/domain/groups";
 import {
   ROUTINE_LIMITS,
   exerciseFields,
@@ -36,6 +37,11 @@ export interface SharedCopy {
   name: string;
   notes?: string;
   stages: StoredStage[];
+  /**
+   * The routine's groups as stored (STORED_GROUPS in groups.ts), by the position of the stages and
+   * lines sent; left out when it has none, so such a copy is exactly as before groups existed.
+   */
+  groups?: string;
 }
 
 export type ExerciseField = "name" | "reps" | "rest" | "weight" | "notes" | "link" | "empty";
@@ -231,6 +237,10 @@ export function buildSharedCopy(routine: RoutineDraft, sender: SenderClaims): Sh
   });
 
   if (problems.length > 0) return { problems };
+  // Every stage and line is sent as it is, so the routine's groups keep their positions. One that
+  // does not fit them could only come from a routine read without checking; the recipient would
+  // refuse the copy for it, so it is not sent (a routine's reader drops it too).
+  const groups = encodeGroups(sanitizeGroups(routine.stages, routine.groups));
   const copy: SharedCopy = {
     fromUid: sender.uid,
     fromEmail: sender.email ?? "",
@@ -241,8 +251,27 @@ export function buildSharedCopy(routine: RoutineDraft, sender: SenderClaims): Sh
     name: routine.name,
     ...(routine.notes === undefined ? {} : { notes: routine.notes }),
     stages,
+    ...(groups === "" ? {} : { groups }),
   };
   return { copy };
+}
+
+/** How many exercise lines a stage of a copy holds. */
+const linesOf = (stage: StoredStage) =>
+  stage.exercises === "" ? 0 : stage.exercises.split("\n").length;
+
+/**
+ * Whether a copy's `groups` may be received with these stages (routine-groups T3, S6): left out,
+ * or a string the inbox rules take (STORED_GROUPS) whose every group fits its stage and overlaps no
+ * other, so the recipient keeps each one. The rules check only the shape; a copy whose groups the
+ * app would drop is refused instead, like any other part it could not keep.
+ */
+export function isSharedGroups(groups: unknown, stages: readonly StoredStage[]): boolean {
+  if (groups === undefined) return true;
+  const decoded = decodeGroups(groups);
+  if (decoded === null) return false;
+  const shape = stages.map((stage) => ({ exercises: Array.from({ length: linesOf(stage) }) }));
+  return sanitizeGroups(shape, decoded).length === decoded.length;
 }
 
 /**

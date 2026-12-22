@@ -59,3 +59,31 @@ it("keeps training when the storage is full or blocked", () => {
   }).not.toThrow();
   expect(console.warn).toHaveBeenCalled();
 });
+
+it("resumes a training kept by the version before groups, ungrouped (routine-groups D4)", () => {
+  // Exactly what the previous version wrote: no `groups` key.
+  localStorage.setItem(
+    "sportime.training.u1",
+    '{"routineId":"r1","routine":"Push","startedAt":1000,' +
+      '"exercises":[{"exercise":{"name":"Bench press","restSeconds":90},"position":1}],' +
+      '"current":0,"sets":[[{"reps":10,"weight":60,"weightUnit":"kg"}]]}',
+  );
+  const loaded = createLocalStorageTrainingInProgress("u1").load();
+  expect(loaded).toEqual(training);
+  expect(loaded?.groups).toBeUndefined();
+});
+
+it("keeps a grouped training's groups (routine-groups D4)", () => {
+  const grouped = startTraining(
+    {
+      ...routine,
+      stages: [{ exercises: [{ name: "Press" }, { name: "Row" }] }],
+      groups: [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 60 }],
+    },
+    1_000,
+  );
+  const kept = createLocalStorageTrainingInProgress("u1");
+  kept.save(logSet(grouped, { reps: 8 }));
+  expect(kept.load()).toEqual(logSet(grouped, { reps: 8 }));
+  expect(kept.load()?.current).toBe(1);
+});
