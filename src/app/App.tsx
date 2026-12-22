@@ -128,6 +128,11 @@ interface AppProps {
   /** The signed-in account's email; without it (or contacts and the directory), no contact QR. */
   ownEmail?: string;
   /**
+   * When the signed-in account was created, in milliseconds (feature-help D7); What's new shows
+   * only what shipped after it, and nothing while it is unknown or missing.
+   */
+  accountCreatedAt?: number | null;
+  /**
    * The email of a contact QR opened before the app started; without it (or contacts), the app
    * opens on the Timer.
    */
@@ -249,6 +254,7 @@ export function App({
   directory,
   contactStore,
   ownEmail,
+  accountCreatedAt = null,
   pendingAdd,
   sharing,
   receiving,
@@ -1134,7 +1140,7 @@ export function App({
           What's new, once per update (feature-help D4): never over a running workout or training,
           which leave the tabs, nor while a kept training is offered back or the session ends.
         */}
-        <WhatsNew paused={busy || resumable !== null} />
+        <WhatsNew paused={busy || resumable !== null} accountCreatedAt={accountCreatedAt} />
         <TabBar
           current={tabOf(screen)}
           onSelect={(tab) => {

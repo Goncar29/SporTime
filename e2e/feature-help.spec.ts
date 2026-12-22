@@ -115,7 +115,7 @@ test.describe("en español, at 320 px (feature-help T4, S4, D2)", () => {
     await page.getByRole("button", { name: "Rutinas", exact: true }).click();
     await fitsBeside(page, help(page, "Rutinas"), [page.getByRole("button", { name: "Volver" })]);
     await page.getByRole("button", { name: "Nueva rutina" }).click();
-    await fitsBeside(page, help(page, "Rutinas"));
+    await fitsBeside(page, help(page, "Rutinas y Superseries y circuitos"));
     await page.getByRole("button", { name: "Cancelar" }).click();
 
     await page.getByRole("button", { name: /^\u2068Push\u2069 / }).click();

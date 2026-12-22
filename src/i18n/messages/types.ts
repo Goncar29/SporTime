@@ -28,8 +28,10 @@ export interface HelpTopicMessages {
 /** The help catalogue (feature-help D1-D3): each text exists once, here. */
 export interface HelpMessages {
   topics: Record<HelpTopic, HelpTopicMessages>;
-  /** The "?" button's accessible name, from the topic's title (D2). */
-  open(title: string): string;
+  /** The "?" button's accessible name, from its topics' titles, one or more (D2, D8). */
+  open(titles: readonly string[]): string;
+  /** The title of a help with several topics (D8). */
+  title: string;
   exampleLabel: string;
   close: string;
   /** The accessible name of a tip's × (D3). */

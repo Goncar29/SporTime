@@ -34,7 +34,7 @@ export function useTopicHelp() {
     },
     dialog: shown && (
       <HelpDialog
-        topic={shown.topic}
+        topics={[shown.topic]}
         onClose={() => {
           setShown(null);
         }}

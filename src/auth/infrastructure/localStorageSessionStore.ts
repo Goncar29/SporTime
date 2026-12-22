@@ -24,9 +24,10 @@ export const localStorageSessionStore: SessionSnapshotStore = {
       return null;
     }
   },
-  set(user) {
+  set({ id, name, email, photoUrl }) {
     try {
-      localStorage.setItem(KEY, JSON.stringify(user));
+      // Who is signed in, and nothing more: the creation time is read from the provider each time.
+      localStorage.setItem(KEY, JSON.stringify({ id, name, email, photoUrl }));
     } catch {
       // The next start simply waits for Firebase.
     }

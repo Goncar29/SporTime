@@ -1,10 +1,10 @@
 import {
-  hasNewsRecord,
   parseHelpState,
   withNewsSeen,
   withTipDismissed,
   type HelpState,
 } from "../domain/helpState";
+import { newsForAccount, type NewsEntry } from "../domain/news";
 import type { HelpStore } from "./ports";
 
 export function readHelpState(store: HelpStore): HelpState {
@@ -30,16 +30,21 @@ export function markNewsSeen(store: HelpStore, ids: readonly string[]): HelpStat
 }
 
 /**
- * The What's new entries to show now, of `ids`, in their order (D4): those this device has not
- * seen. A device that never recorded any (a new install, or a missing or broken record) is shown
- * none, and all of `ids` are marked seen at once. Showing them does not mark them: closing does,
- * with `markNewsSeen`.
+ * The ids of the What's new entries to show now, of `entries`, in their order (D7): those this
+ * device has not seen, for an account created before each one shipped; none while the account's
+ * creation time is unknown. Showing them does not mark them: closing does, with `markNewsSeen`.
+ * A missing or broken value means nothing seen (D6), and closing writes a sound one, so it shows
+ * once. Where storage keeps nothing, nothing is shown, so the sheet never comes back at every start.
  */
-export function newsToShow(store: HelpStore, ids: readonly string[]): string[] {
-  if (!hasNewsRecord(store.get())) {
-    markNewsSeen(store, ids);
-    return [];
-  }
-  const { news } = readHelpState(store);
-  return ids.filter((id) => !news.includes(id));
+export function newsToShow(
+  store: HelpStore,
+  entries: readonly NewsEntry[],
+  accountCreatedAt: number | null,
+): string[] {
+  const state = readHelpState(store);
+  const shown = newsForAccount(entries, state.news, accountCreatedAt).map(({ id }) => id);
+  if (shown.length === 0) return [];
+  // Written back as read (a broken value as nothing seen), to find out whether it is kept.
+  store.set(state);
+  return store.get() === null ? [] : shown;
 }

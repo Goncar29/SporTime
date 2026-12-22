@@ -172,15 +172,21 @@ test.describe("en español", () => {
       await fillExercise(page, index + 1, values);
     }
 
-    // Help (feature-help D2, D3): a stage with exercises and no group shows the supersets tip, and
-    // its first "Agrupar con el siguiente" a "?" that opens the help.
+    // Help (feature-help D3, S5, D8): a stage with exercises and no group shows the supersets tip,
+    // and the editor's one "?", in its header, opens the routines and the supersets help.
     const tip = page.getByRole("note").filter({ hasText: "Agrupar con el siguiente" });
     await expect(tip).toContainText("Usa «Agrupar con el siguiente» para armar una superserie.");
-    const help = page.getByRole("button", { name: "Ayuda: Superseries y circuitos" });
-    await expect(help).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /^Ayuda: / })).toHaveCount(1);
+    const help = page.getByRole("button", { name: "Ayuda: Rutinas y Superseries y circuitos" });
     await help.click();
-    const helpDialog = page.getByRole("dialog", { name: "Superseries y circuitos" });
-    await expect(helpDialog).toContainText("Para deshacerlo, toca «Desagrupar».");
+    const helpDialog = page.getByRole("dialog", { name: "Ayuda" });
+    await expect(helpDialog.getByRole("heading", { level: 3 })).toHaveText([
+      "Rutinas",
+      "Superseries y circuitos",
+    ]);
+    await expect(helpDialog.getByRole("region", { name: "Superseries y circuitos" })).toContainText(
+      "Para deshacerlo, toca «Desagrupar».",
+    );
     await page.keyboard.press("Escape");
     await expect(helpDialog).toHaveCount(0);
     await expect(help).toBeFocused();
@@ -432,8 +438,10 @@ test.describe("en español", () => {
       page.getByRole("button", { name: "Desagrupar (Circuito B)" }),
       page.getByRole("button", { name: `Agrupar con el siguiente (${iso("Plank")})` }),
       page.getByRole("button", { name: `Bajar ${iso("Plank")}` }),
-      page.getByRole("button", { name: "Ayuda: Superseries y circuitos" }),
+      page.getByRole("button", { name: "Ayuda: Rutinas y Superseries y circuitos" }),
     ]);
+    // One "?" in the editor, in its header, and none by the stages' "Agrupar con el siguiente".
+    await expect(page.getByRole("button", { name: /^Ayuda: / })).toHaveCount(1);
   });
 });
 

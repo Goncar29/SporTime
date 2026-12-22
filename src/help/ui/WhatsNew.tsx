@@ -15,29 +15,37 @@ interface WhatsNewProps {
    * until it is not (D4).
    */
   paused: boolean;
+  /**
+   * When the signed-in account was created, in milliseconds, or null while unknown (D7): only an
+   * account created before an entry shipped is shown it, and none is shown while it is unknown.
+   */
+  accountCreatedAt: number | null;
 }
 
 /**
- * The one-time What's new sheet (D4): when the app starts, the entries this device has not seen,
- * shown once nothing is in progress; closing it marks them seen. A new install, or a device whose
- * record of the news is missing or broken, gets no sheet, and its entries are marked seen.
+ * The one-time What's new sheet (D4, D7): when the app starts, the entries this device has not
+ * seen that shipped after the account was created, shown once nothing is in progress; closing it
+ * marks them seen. An account created after them, or one whose creation time is unknown, gets no
+ * sheet, and nothing is marked.
  */
-export function WhatsNew({ paused }: WhatsNewProps) {
+export function WhatsNew({ paused, accountCreatedAt }: WhatsNewProps) {
   const { t } = useI18n();
   const store = useHelpStore();
-  // Read once per start. Marking a new install seen is done at most once in effect: a second read
-  // (StrictMode) finds the entries seen and shows none either.
-  const [entries, setEntries] = useState<readonly NewsEntry[]>(() => {
-    const unseen = newsToShow(
-      store,
-      NEWS.map(({ id }) => id),
-    );
-    return NEWS.filter(({ id }) => unseen.includes(id));
-  });
+  const entriesFor = (createdAt: number | null) => {
+    const shown = newsToShow(store, NEWS, createdAt);
+    return NEWS.filter(({ id }) => shown.includes(id));
+  };
+  // Read once per start, as soon as the creation time is known: a session kept on this device is
+  // shown before the provider confirms it, with no creation time yet. Reading marks nothing, so a
+  // second read (StrictMode) finds the same entries.
+  const [entries, setEntries] = useState<readonly NewsEntry[] | null>(() =>
+    accountCreatedAt === null ? null : entriesFor(accountCreatedAt),
+  );
+  if (entries === null && accountCreatedAt !== null) setEntries(entriesFor(accountCreatedAt));
   const help = useTopicHelp();
   const closeRef = useRef<HTMLButtonElement>(null);
 
-  if (paused || entries.length === 0) return null;
+  if (paused || entries === null || entries.length === 0) return null;
 
   const close = () => {
     markNewsSeen(

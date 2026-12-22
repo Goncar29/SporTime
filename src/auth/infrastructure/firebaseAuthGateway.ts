@@ -25,12 +25,24 @@ interface FirebaseProfile {
   displayName: string | null;
   email: string | null;
   photoURL: string | null;
+  /** When the account was first signed in here, as Firebase writes it, like an HTTP date. */
+  metadata?: { creationTime?: string };
 }
 
-/** The app's whole view of a Google account: nothing else is ever read or kept. */
-export function toUser({ uid, displayName, email, photoURL }: FirebaseProfile): User {
+/**
+ * The app's whole view of a Google account: nothing else is ever read. Its creation time only
+ * decides which What's new entries it is shown (feature-help D7), and is never kept.
+ */
+export function toUser({ uid, displayName, email, photoURL, metadata }: FirebaseProfile): User {
   const safeEmail = email ?? "";
-  return { id: uid, name: displayName?.trim() || safeEmail, email: safeEmail, photoUrl: photoURL };
+  const createdAt = Date.parse(metadata?.creationTime ?? "");
+  return {
+    id: uid,
+    name: displayName?.trim() || safeEmail,
+    email: safeEmail,
+    photoUrl: photoURL,
+    ...(Number.isFinite(createdAt) ? { createdAt } : {}),
+  };
 }
 
 export function signInMethodFor(context: {

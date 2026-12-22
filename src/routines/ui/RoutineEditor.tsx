@@ -377,8 +377,8 @@ export function RoutineEditor({
       <header className={styles.header}>
         <div className={helpButtonClass.titleGroup}>
           <h1 className={styles.title}>{routine ? t.editRoutineTitle : t.newRoutine}</h1>
-          {/* The routine as a whole; each stage's supersets have their own "?" (feature-help T4). */}
-          <HelpButton topic="routines" />
+          {/* One "?" for the routine and its supersets, each in its own section (feature-help S5, D8). */}
+          <HelpButton topics={["routines", "supersets"]} />
         </div>
       </header>
 
@@ -476,8 +476,6 @@ export function RoutineEditor({
                     own !== -1 && own === groupAt(form, stageIndex, exerciseIndex + 1);
                   return exerciseIndex < count - 1 && !sameAsNext;
                 };
-                // The supersets "?" goes once per stage, by its first "Group with next" (D2).
-                const firstJoin = stage.exercises.findIndex((_, index) => canGroupAt(index));
                 const row = (exerciseIndex: number, tag?: string) => {
                   const exercise = stage.exercises[exerciseIndex]!;
                   return (
@@ -492,7 +490,6 @@ export function RoutineEditor({
                       canMoveUp={exerciseIndex > 0}
                       canMoveDown={exerciseIndex < count - 1}
                       canGroupWithNext={canGroupAt(exerciseIndex)}
-                      withHelp={exerciseIndex === firstJoin}
                       onMove={(direction) => {
                         move(stageIndex, exerciseIndex, direction);
                       }}
@@ -739,8 +736,6 @@ interface ExerciseRowProps {
   canMoveUp: boolean;
   canMoveDown: boolean;
   canGroupWithNext: boolean;
-  /** Shows the supersets help beside "Group with next" (feature-help D2). */
-  withHelp?: boolean;
   onMove: (direction: -1 | 1) => void;
   onGroupWithNext: () => void;
   onChange: (change: Partial<ExerciseForm>) => void;
@@ -757,7 +752,6 @@ function ExerciseRow({
   canMoveUp,
   canMoveDown,
   canGroupWithNext,
-  withHelp = false,
   onMove,
   onGroupWithNext,
   onChange,
@@ -964,7 +958,6 @@ function ExerciseRow({
             {t.groupWithNext}
           </button>
         )}
-        {canGroupWithNext && withHelp && <HelpButton topic="supersets" />}
       </div>
     </fieldset>
   );

@@ -31,6 +31,28 @@ describe("toUser", () => {
   });
 });
 
+describe("toUser's creation time (feature-help D7)", () => {
+  const account = { uid: "u1", displayName: "Carlos", email: "c@example.com", photoURL: null };
+
+  it("reads when the account was created, from its metadata", () => {
+    expect(
+      toUser({ ...account, metadata: { creationTime: "Tue, 01 Dec 2026 10:00:00 GMT" } }),
+    ).toEqual({
+      id: "u1",
+      name: "Carlos",
+      email: "c@example.com",
+      photoUrl: null,
+      createdAt: Date.UTC(2026, 11, 1, 10),
+    });
+  });
+
+  it("leaves it unknown when the metadata has none or an unreadable one", () => {
+    for (const metadata of [undefined, {}, { creationTime: "not a date" }]) {
+      expect(toUser({ ...account, metadata }).createdAt).toBeUndefined();
+    }
+  });
+});
+
 describe("signInMethodFor", () => {
   it("uses a popup in a desktop browser", () => {
     expect(signInMethodFor({ standalone: false, mobile: false })).toBe("popup");

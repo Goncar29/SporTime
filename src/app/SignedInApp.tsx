@@ -126,6 +126,7 @@ export function SignedInApp({
       directory={directory}
       contactStore={stores.contacts}
       ownEmail={email}
+      accountCreatedAt={user.createdAt ?? null}
       pendingAdd={pendingAdd}
       sharing={sharing}
       receiving={stores.receiving}

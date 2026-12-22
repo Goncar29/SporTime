@@ -125,13 +125,28 @@ describe("a help button on each feature's screen (feature-help T4, S4, D2)", () 
     expectHelpFor("sound");
   });
 
-  it("Rutinas and the routine editor: routines", async () => {
+  it("Rutinas: routines; the routine editor: one ? for routines and supersets (T5, S5, D8)", async () => {
     await setup();
     click("Perfil");
     click("Rutinas");
     expectHelpFor("routines");
     click("Nueva rutina");
-    expectHelpFor("routines");
+    expect(helpButtons()).toHaveLength(1);
+    const button = screen.getByRole("button", {
+      name: `Ayuda: ${help.topics.routines.title} y ${help.topics.supersets.title}`,
+    });
+    fireEvent.click(button);
+    const dialog = screen.getByRole("dialog", { name: "Ayuda" });
+    expect(
+      within(dialog)
+        .getAllByRole("region")
+        .map((region) => region.textContent),
+    ).toEqual([
+      expect.stringContaining(help.topics.routines.summary),
+      expect.stringContaining(help.topics.supersets.summary),
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+    expect(button).toHaveFocus();
   });
 
   it("training a routine: training, in its header", async () => {

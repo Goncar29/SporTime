@@ -27,11 +27,19 @@ const seen = (...news: string[]) => {
   localStorage.setItem("sportime.help", JSON.stringify({ tips: [], news }));
 };
 
-/** The app as started on this device, its help kept in localStorage. */
+/** An account from before the entries, and one created on their day (local time, D7). */
+const EXISTING = new Date(2026, 2, 3).getTime();
+const NEW = new Date(2026, 11, 22, 8).getTime();
+
+/**
+ * The app as started on this device, its help kept in localStorage, for an account created at
+ * `createdAt`: by default one from before the entries.
+ */
 async function start({
   language = "en" as Language,
   signingOut = false,
   keptTraining = false,
+  createdAt = EXISTING as number | null,
 } = {}) {
   const trainingInProgress = createLocalStorageTrainingInProgress("news");
   if (keptTraining) trainingInProgress.save(startTraining(PUSH, 0));
@@ -52,6 +60,7 @@ async function start({
           routines={createFakeRoutineLibrary("news")}
           trainingInProgress={trainingInProgress}
           signingOut={isSigningOut}
+          accountCreatedAt={createdAt}
           deleteAccount={() => Promise.resolve()}
           deletionConfirmedByRedirect={() => Promise.resolve(false)}
         />
@@ -74,14 +83,31 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("What's new when the app starts (feature-help T3, D4)", () => {
-  it("a new install shows nothing and marks every entry seen", async () => {
+describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
+  it("an existing account sees every entry on a device that never saw any, once", async () => {
     await start();
-    expect(sheet()).not.toBeInTheDocument();
+    const shown = sheet()!;
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(2);
+    fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(storedNews()).toEqual(ALL);
     cleanup();
     await start();
     expect(sheet()).not.toBeInTheDocument();
+  });
+
+  it("an account created on the entries' day sees nothing, and nothing is marked", async () => {
+    await start({ createdAt: NEW });
+    expect(sheet()).not.toBeInTheDocument();
+    expect(storedNews()).toBeUndefined();
+    cleanup();
+    await start({ createdAt: NEW });
+    expect(sheet()).not.toBeInTheDocument();
+  });
+
+  it("shows nothing while the account's creation time is unknown", async () => {
+    await start({ createdAt: null });
+    expect(sheet()).not.toBeInTheDocument();
+    expect(storedNews()).toBeUndefined();
   });
 
   it("a returning device sees the entry it missed once; closing marks it seen", async () => {
@@ -160,7 +186,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
   };
 
   it("How to use lists the 14 topics, each opening its help, and goes back to Profile", async () => {
-    await start();
+    await start({ createdAt: NEW });
     click("Profile");
     click("How to use");
     expect(screen.getByRole("heading", { level: 1, name: "How to use" })).toBeInTheDocument();
@@ -176,8 +202,9 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
   });
 
   it("What's new lists every entry at any time, each opening its help", async () => {
-    await start();
-    expect(storedNews()).toEqual(ALL);
+    // Even to an account that never gets the sheet.
+    await start({ createdAt: NEW });
+    expect(sheet()).not.toBeInTheDocument();
     click("Profile");
     click("What's new");
     expect(screen.getByRole("heading", { level: 1, name: "What's new" })).toBeInTheDocument();
@@ -190,7 +217,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
   });
 
   it("names them in Spanish", async () => {
-    await start({ language: "es" });
+    await start({ language: "es", createdAt: NEW });
     click("Perfil");
     click("Cómo usar");
     const { help } = MESSAGES.es;

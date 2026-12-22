@@ -3,6 +3,11 @@ export interface User {
   name: string;
   email: string;
   photoUrl: string | null;
+  /**
+   * When the account was created, in milliseconds, if known (feature-help D7): read from the
+   * provider each time and never kept on the device.
+   */
+  createdAt?: number;
 }
 
 export type AuthFailureKind =

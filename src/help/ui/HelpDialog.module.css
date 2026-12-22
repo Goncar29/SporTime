@@ -6,6 +6,26 @@
   overflow-y: auto;
 }
 
+/* One topic of several (D8): its title, summary, steps and example, apart from the next one. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.section + .section {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
 .steps {
   display: flex;
   flex-direction: column;

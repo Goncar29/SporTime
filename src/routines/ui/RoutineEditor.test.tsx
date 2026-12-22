@@ -461,8 +461,10 @@ describe("reordering exercises and grouping them (routine groups T4, S1-S4, S8, 
   });
 });
 
-describe("help with supersets (feature-help T2, S2, S3, D2, D3)", () => {
-  const HELP = "Ayuda: Superseries y circuitos";
+describe("help with supersets (feature-help T2, T5, S2, S3, S5, D2, D3, D8)", () => {
+  /** The editor's one "?", for the routine and its supersets (S5, D8). */
+  const HELP = "Ayuda: Rutinas y Superseries y circuitos";
+  const helpButtons = () => screen.queryAllByRole("button", { name: /^Ayuda: / });
   const TIP =
     "¿Quieres hacer ejercicios seguidos? Usa «Agrupar con el siguiente» para armar una superserie.";
   /** A store kept in memory, as localStorage keeps it between visits. */
@@ -498,23 +500,30 @@ describe("help with supersets (feature-help T2, S2, S3, D2, D3)", () => {
   const pair = { exercises: [{ name: "Press" }, { name: "Remo" }] };
   const single = { exercises: [{ name: "Curl" }] };
 
-  it("puts a ? next to each stage's first Agrupar con el siguiente, which opens the supersets help", async () => {
+  it("has one ? in its header, which opens the routines and the supersets help, and none per stage", async () => {
     const { user } = renderWith(
       routineOf([pair, single, { exercises: [{ name: "Fondos" }, { name: "Dominadas" }] }]),
     );
-    // Once per stage where exercises can be grouped, not once per exercise.
-    expect(screen.getAllByRole("button", { name: HELP })).toHaveLength(2);
-    expect(within(stage("Etapa 2")).queryByRole("button", { name: HELP })).not.toBeInTheDocument();
-    const help = within(stage("Etapa 1")).getByRole("button", { name: HELP });
-    const join = within(stage("Etapa 1")).getByRole("button", {
-      name: "Agrupar con el siguiente (\u2068Press\u2069)",
-    });
-    expect(help.parentElement).toBe(join.parentElement);
+    expect(helpButtons()).toHaveLength(1);
+    const help = screen.getByRole("button", { name: HELP });
     expect(help).toHaveTextContent("?");
+    // Beside the title, before any stage.
+    expect(help.parentElement).toBe(
+      screen.getByRole("heading", { level: 1, name: "Editar rutina" }).parentElement,
+    );
+    for (const name of ["Etapa 1", "Etapa 2", "Etapa 3"]) {
+      expect(within(stage(name)).queryByRole("button", { name: /^Ayuda/ })).not.toBeInTheDocument();
+    }
 
     await user.click(help);
-    const dialog = screen.getByRole("dialog", { name: "Superseries y circuitos" });
-    expect(dialog).toHaveTextContent("Toca «Agrupar con el siguiente» en el primero");
+    const dialog = screen.getByRole("dialog", { name: "Ayuda" });
+    expect(
+      within(dialog)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(["Rutinas", "Superseries y circuitos"]);
+    const supersets = within(dialog).getByRole("region", { name: "Superseries y circuitos" });
+    expect(supersets).toHaveTextContent("Toca «Agrupar con el siguiente» en el primero");
     await user.click(within(dialog).getByRole("button", { name: "Cerrar" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(help).toHaveFocus();
@@ -594,11 +603,13 @@ describe("help with supersets (feature-help T2, S2, S3, D2, D3)", () => {
     expect(screen.getByRole("button", { name: HELP })).toBeInTheDocument();
   });
 
-  it("keeps a new routine's editor as before until a stage has 2 exercises", async () => {
+  it("keeps the one header ? in a new routine's editor, with no tip until a stage has 2 exercises", async () => {
     const { user } = renderWith(null);
-    expect(screen.queryByRole("button", { name: HELP })).not.toBeInTheDocument();
+    expect(helpButtons()).toEqual([screen.getByRole("button", { name: HELP })]);
     await user.click(screen.getByRole("button", { name: "Agregar etapa" }));
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: HELP })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Agregar ejercicio" }));
+    expect(screen.getByRole("note")).toBeInTheDocument();
+    expect(helpButtons()).toEqual([screen.getByRole("button", { name: HELP })]);
   });
 });

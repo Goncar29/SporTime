@@ -84,7 +84,11 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
 
 it("says the help in English", () => {
   const { help } = MESSAGES.en;
-  expect(help.open("Supersets and circuits")).toBe("Help: Supersets and circuits");
+  expect(help.open(["Supersets and circuits"])).toBe("Help: Supersets and circuits");
+  expect(help.open(["Routines", "Supersets and circuits"])).toBe(
+    "Help: Routines and Supersets and circuits",
+  );
+  expect(help.title).toBe("Help");
   expect(help.close).toBe("Close");
   expect(help.dismissTip).toBe("Dismiss tip");
   expect(help.exampleLabel).toBe("Example:");
@@ -94,7 +98,11 @@ it("says the help in English", () => {
 
 it("says the help in Spanish, with tú like the rest of the app", () => {
   const { help } = MESSAGES.es;
-  expect(help.open("Mapa muscular")).toBe("Ayuda: Mapa muscular");
+  expect(help.open(["Mapa muscular"])).toBe("Ayuda: Mapa muscular");
+  expect(help.open(["Rutinas", "Superseries y circuitos"])).toBe(
+    "Ayuda: Rutinas y Superseries y circuitos",
+  );
+  expect(help.title).toBe("Ayuda");
   expect(help.close).toBe("Cerrar");
   expect(help.dismissTip).toBe("Cerrar sugerencia");
   expect(help.exampleLabel).toBe("Ejemplo:");

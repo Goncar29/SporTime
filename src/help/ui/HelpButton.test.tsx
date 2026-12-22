@@ -113,3 +113,81 @@ describe("HelpButton (D2)", () => {
     expect(steps.map((step) => step.textContent)).toEqual([...help.steps]);
   });
 });
+
+describe("HelpButton with several topics (feature-help T5, S5, D8)", () => {
+  function renderTopics(topics: readonly [HelpTopic, ...HelpTopic[]], language: Language = "en") {
+    const store = { get: () => language, set: () => undefined };
+    return render(
+      <I18nProvider store={store} browserLanguages={[language]}>
+        <HelpButton topics={topics} />
+      </I18nProvider>,
+    );
+  }
+
+  it("is one button named after every topic", () => {
+    renderTopics(["routines", "supersets"]);
+    const button = screen.getByRole("button", {
+      name: "Help: Routines and Supersets and circuits",
+    });
+    expect(button).toHaveTextContent("?");
+    expect(button).toHaveAttribute("aria-haspopup", "dialog");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("opens one Help dialog with a section per topic: heading, summary, steps and example", () => {
+    renderTopics(["routines", "supersets"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Help: / }));
+    const dialog = screen.getByRole("dialog", { name: "Help" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(within(dialog).getByRole("heading", { level: 2, name: "Help" })).toBeVisible();
+    const sections = within(dialog).getAllByRole("region");
+    expect(sections).toHaveLength(2);
+    for (const [index, topic] of (["routines", "supersets"] as const).entries()) {
+      const help = MESSAGES.en.help.topics[topic];
+      const section = sections[index]!;
+      expect(section).toHaveAccessibleName(help.title);
+      expect(within(section).getByRole("heading", { level: 3, name: help.title })).toBeVisible();
+      expect(section).toHaveTextContent(help.summary);
+      const steps = within(within(section).getByRole("list")).getAllByRole("listitem");
+      expect(steps.map((step) => step.textContent)).toEqual([...help.steps]);
+      expect(section).toHaveTextContent(`Example: ${help.example}`);
+    }
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+  });
+
+  it("closes with Escape or Close and gives focus back to the button", () => {
+    renderTopics(["routines", "supersets"]);
+    const button = screen.getByRole("button", { name: /^Help: / });
+    fireEvent.click(button);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it("speaks Spanish", () => {
+    renderTopics(["routines", "supersets"], "es");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ayuda: Rutinas y Superseries y circuitos" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Ayuda" });
+    expect(
+      within(dialog)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(["Rutinas", "Superseries y circuitos"]);
+    expect(dialog).toHaveTextContent(`Ejemplo: ${MESSAGES.es.help.topics.supersets.example}`);
+    expect(within(dialog).getByRole("button", { name: "Cerrar" })).toHaveFocus();
+  });
+
+  it("with a single topic in the list, is the same as that topic's own button", () => {
+    renderTopics(["muscleMap"]);
+    fireEvent.click(screen.getByRole("button", { name: "Help: Muscle map" }));
+    const dialog = screen.getByRole("dialog", { name: "Muscle map" });
+    expect(dialog).toHaveAccessibleDescription(MESSAGES.en.help.topics.muscleMap.summary);
+    expect(within(dialog).queryByRole("region")).not.toBeInTheDocument();
+  });
+});

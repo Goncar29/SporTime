@@ -24,31 +24,62 @@ function memoryStore(initial: string | null = null) {
 
 const seen = (...news: string[]) => JSON.stringify({ tips: [], news });
 
-function renderSheet(store: HelpStore, { paused = false, language = "en" as Language } = {}) {
+/** An account from before the entries, and one created on their day (local time, D7). */
+const EXISTING = new Date(2026, 0, 15).getTime();
+const NEW = new Date(2026, 11, 22, 10).getTime();
+
+function renderSheet(
+  store: HelpStore,
+  { paused = false, language = "en" as Language, createdAt = EXISTING as number | null } = {},
+) {
   const languageStore = { get: () => language, set: () => undefined };
-  const tree = (isPaused: boolean) => (
+  const tree = (isPaused: boolean, accountCreatedAt: number | null) => (
     <I18nProvider store={languageStore} browserLanguages={[language]}>
       <HelpStoreProvider store={store}>
         <p>The app</p>
-        <WhatsNew paused={isPaused} />
+        <WhatsNew paused={isPaused} accountCreatedAt={accountCreatedAt} />
       </HelpStoreProvider>
     </I18nProvider>
   );
-  const view = render(tree(paused));
+  let current = { paused, createdAt };
+  const view = render(tree(paused, createdAt));
   return {
     ...view,
     setPaused: (next: boolean) => {
-      view.rerender(tree(next));
+      current = { ...current, paused: next };
+      view.rerender(tree(current.paused, current.createdAt));
+    },
+    setCreatedAt: (next: number | null) => {
+      current = { ...current, createdAt: next };
+      view.rerender(tree(current.paused, current.createdAt));
     },
   };
 }
 
-describe("WhatsNew, the one-time sheet (D4)", () => {
-  it("shows nothing on a new install, and marks every entry seen", () => {
+describe("WhatsNew, the one-time sheet (D4, D7)", () => {
+  it("shows an existing account every entry on a device that never saw any", () => {
     const memory = memoryStore();
     renderSheet(memory.store);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const sheet = screen.getByRole("dialog", { name: "What's new" });
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(2);
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(memory.news()).toEqual(ALL);
+  });
+
+  it("shows nothing to an account created on or after the entries' day", () => {
+    const memory = memoryStore();
+    renderSheet(memory.store, { createdAt: NEW });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(memory.news()).toBeUndefined();
+  });
+
+  it("shows nothing while the creation time is unknown, and shows once it is known", () => {
+    const memory = memoryStore();
+    const { setCreatedAt } = renderSheet(memory.store, { createdAt: null });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(memory.news()).toBeUndefined();
+    setCreatedAt(EXISTING);
+    expect(screen.getByRole("dialog", { name: "What's new" })).toBeInTheDocument();
   });
 
   it("shows nothing when every entry was already seen", () => {
@@ -138,10 +169,9 @@ describe("WhatsNew, the one-time sheet (D4)", () => {
     expect(screen.getByRole("dialog", { name: "What's new" })).toBeInTheDocument();
   });
 
-  it("marks a new install seen even while paused", () => {
+  it("never shows a new account anything, paused or not", () => {
     const memory = memoryStore();
-    const { setPaused } = renderSheet(memory.store, { paused: true });
-    expect(memory.news()).toEqual(ALL);
+    const { setPaused } = renderSheet(memory.store, { paused: true, createdAt: NEW });
     setPaused(false);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

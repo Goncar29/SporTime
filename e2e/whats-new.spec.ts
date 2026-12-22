@@ -10,19 +10,68 @@ const storedNews = (page: Page) =>
     HELP_KEY,
   );
 
+/** When the fake signed-in account was created (see fakeAuthGateway; feature-help D7). */
+const CREATED_AT_KEY = "sportime.fakeAuthCreatedAt";
+
+/**
+ * The fake account was created on that local day and time, as the app starts; and, once per tab,
+ * this device has seen the What's new entries `seen`, or none when it is null (no record yet).
+ */
+async function startAs(
+  page: Page,
+  created: [year: number, monthIndex: number, day: number, hours: number],
+  seen: string[] | null = null,
+) {
+  await page.addInitScript(
+    ({ createdKey, created, helpKey, seen }) => {
+      localStorage.setItem(createdKey, String(new Date(...created).getTime()));
+      if (!sessionStorage.getItem("seeded")) {
+        if (seen) localStorage.setItem(helpKey, JSON.stringify({ tips: [], news: seen }));
+        sessionStorage.setItem("seeded", "true");
+      }
+    },
+    { createdKey: CREATED_AT_KEY, created, helpKey: HELP_KEY, seen },
+  );
+}
+
 /** Nothing scrolls sideways on a 320 px phone. */
 async function noSidewaysScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 }
 
-test.describe("What's new and How to use, en español at 320 px (feature-help T3, D4, D5)", () => {
+test.describe("What's new and How to use, en español at 320 px (feature-help T3, T5, D4, D5, D7)", () => {
   test.use({ locale: "es-AR", viewport: { width: 320, height: 640 } });
 
-  test("a new install sees no What's new, and its entries are marked seen", async ({ page }) => {
+  test("an account created on the entries' day sees no What's new, and nothing is marked", async ({
+    page,
+  }) => {
+    await startAs(page, [2026, 11, 22, 12]);
     await page.goto("/");
     await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect.poll(() => storedNews(page)).toEqual(["2026-12-supersets", "2026-12-muscle-map"]);
+    expect(await storedNews(page)).toBeUndefined();
+    await page.reload();
+    await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("an existing account sees every entry on a device that never saw any, once", async ({
+    page,
+  }) => {
+    await startAs(page, [2026, 0, 15, 12]);
+    await page.goto("/");
+    const sheet = page.getByRole("dialog", { name: "Novedades" });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("heading", { level: 3 })).toHaveText([
+      "Superseries y circuitos",
+      "Mapa muscular",
+    ]);
+    await noSidewaysScroll(page);
+    const close = sheet.getByRole("button", { name: "Cerrar" });
+    await close.scrollIntoViewIfNeeded();
+    await close.click();
+    await expect(sheet).toHaveCount(0);
+    expect(await storedNews(page)).toEqual(["2026-12-supersets", "2026-12-muscle-map"]);
     await page.reload();
     await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -31,13 +80,8 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
   test("a returning device sees the entry it missed once; closed, it is gone after a reload", async ({
     page,
   }) => {
-    // Seen the muscle map in an earlier version, once per tab, before the app loads.
-    await page.addInitScript((key) => {
-      if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem(key, JSON.stringify({ tips: [], news: ["2026-12-muscle-map"] }));
-        sessionStorage.setItem("seeded", "true");
-      }
-    }, HELP_KEY);
+    // An account from before the entries, whose device saw the muscle map in an earlier version.
+    await startAs(page, [2026, 0, 15, 12], ["2026-12-muscle-map"]);
     await page.goto("/");
     const sheet = page.getByRole("dialog", { name: "Novedades" });
     await expect(sheet).toBeVisible();
