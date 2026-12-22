@@ -596,7 +596,7 @@ test.describe("the muscles worked (muscle-map T3)", () => {
     await chest.locator("path").first().tap();
     await expect(chest).toHaveAttribute("aria-pressed", "true");
     const panel = page.getByRole("region", { name: "Chest", exact: true });
-    await expect(panel.getByRole("listitem")).toHaveText(["Bench press — 2 sets · Primary"]);
+    await expect(panel.getByRole("listitem")).toHaveText(["Bench press — 2 sets · Primary✎"]);
     await fits();
     await panel.getByRole("button", { name: "Close", exact: true }).click();
     await expect(panel).toHaveCount(0);

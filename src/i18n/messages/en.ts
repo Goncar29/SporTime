@@ -622,6 +622,25 @@ export const en: Messages = {
   muscleClose: "Close",
   musclesList: "List of muscles worked",
   musclesUnassigned: "No muscles assigned:",
+  editMuscles: (name) => `Edit ${name}'s muscles`,
+  musclesReview: "Review this session's muscles",
+  musclesAutomatic: "automatic",
+  musclesYours: "yours",
+  musclesNotRecognised: "not recognised",
+  musclesOf: (name) => `Muscles of “${name}”`,
+  musclesSheetNote: "This applies to every session with this exercise name, past and future.",
+  muscleRoleNone: "No",
+  musclesSave: "Save",
+  musclesUseDetected: "Use what the app detected",
+  musclesNoneMarked: "Mark at least one muscle as Primary or Secondary.",
+  musclesUnsaved: (name) => `The change to ${name}'s muscles was not saved.`,
+  musclesUnsavedOthers: (count) =>
+    count === 1
+      ? "The change to the muscles of an exercise that is not in this session was not saved."
+      : `The changes to the muscles of ${count} exercises that are not in this session were not saved.`,
+  musclesUnsavedDismiss: "Dismiss",
+  dismissMusclesUnsaved: (name) => `Dismiss the notice for ${name}`,
+  dismissMusclesUnsavedOthers: "Dismiss the notice for other exercises",
   help: {
     topics: {
       timers: {
@@ -808,7 +827,9 @@ export const en: Messages = {
           "Each set counts 1 for the exercise's primary muscles; secondary muscles count half a set.",
           "A muscle with no red was not worked; the strongest red is the one with the most sets in the session.",
           "Tap a muscle to see which exercises worked it, how many sets and whether it was primary or secondary.",
-          "The muscles are guessed from each exercise's name. “No muscles assigned” lists the exercises whose name the app did not recognise.",
+          "The muscles are guessed from each exercise's name, unless you set them. “No muscles assigned” lists the exercises whose name the app did not recognise.",
+          "To correct an exercise, tap the ✎ next to it, there or among a muscle's exercises. “Review this session's muscles” lists them all, each with its ✎.",
+          "Mark each muscle as “Primary”, “Secondary” or “No” and tap “Save”: it applies to every session with that exercise name. “Use what the app detected” undoes it.",
         ],
         example:
           "Bench press, 4 sets: chest 4 sets (primary); triceps and shoulders 2 each (secondary).",

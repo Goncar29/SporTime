@@ -642,6 +642,26 @@ export const es: Messages = {
   muscleClose: "Cerrar",
   musclesList: "Lista de músculos trabajados",
   musclesUnassigned: "Sin músculos asignados:",
+  editMuscles: (name) => `Editar músculos de ${name}`,
+  musclesReview: "Revisar músculos de esta sesión",
+  musclesAutomatic: "automático",
+  musclesYours: "tuyo",
+  musclesNotRecognised: "no reconocido",
+  musclesOf: (name) => `Músculos de «${name}»`,
+  musclesSheetNote:
+    "Se aplica a todas las sesiones con este nombre de ejercicio, pasadas y futuras.",
+  muscleRoleNone: "No",
+  musclesSave: "Guardar",
+  musclesUseDetected: "Usar lo detectado por la app",
+  musclesNoneMarked: "Marca al menos un músculo como Principal o Secundario.",
+  musclesUnsaved: (name) => `El cambio en los músculos de ${name} no se guardó.`,
+  musclesUnsavedOthers: (count) =>
+    count === 1
+      ? "El cambio en los músculos de un ejercicio que no está en esta sesión no se guardó."
+      : `Los cambios en los músculos de ${count} ejercicios que no están en esta sesión no se guardaron.`,
+  musclesUnsavedDismiss: "Cerrar",
+  dismissMusclesUnsaved: (name) => `Cerrar el aviso de ${name}`,
+  dismissMusclesUnsavedOthers: "Cerrar el aviso de otros ejercicios",
   help: {
     topics: {
       timers: {
@@ -837,7 +857,9 @@ export const es: Messages = {
           "Cada serie suma 1 a los músculos principales del ejercicio; los secundarios cuentan media serie.",
           "Un músculo sin rojo no se trabajó; el rojo más fuerte es el que sumó más series en la sesión.",
           "Toca un músculo para ver qué ejercicios lo trabajaron, cuántas series y si fue principal o secundario.",
-          "Los músculos se deducen del nombre de cada ejercicio. «Sin músculos asignados» lista los ejercicios cuyo nombre la app no reconoció.",
+          "Los músculos se deducen del nombre de cada ejercicio, salvo que los elijas tú. «Sin músculos asignados» lista los ejercicios cuyo nombre la app no reconoció.",
+          "Para corregir un ejercicio, toca el ✎ que tiene al lado, ahí o entre los ejercicios de un músculo. «Revisar músculos de esta sesión» los muestra todos, cada uno con su ✎.",
+          "Marca cada músculo como «Principal», «Secundario» o «No» y toca «Guardar»: se aplica a todas las sesiones con ese nombre de ejercicio. «Usar lo detectado por la app» lo deshace.",
         ],
         example:
           "Press banca, 4 series: pecho 4 series (principal); tríceps y hombros, 2 cada uno (secundarios).",

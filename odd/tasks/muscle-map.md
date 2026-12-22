@@ -42,7 +42,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T2 (S2, D2-D5) Domain: muscle groups, ES/EN dictionary, name normalization, session → per-muscle set weight (primary 1, secondary 0.5), muscle → exercises. Route: worker, test-first. Commit: see L4
 - [x] T3 (S2, S3, D3, D5) Session detail integration: the map below the exercises table, legend, tap panel, text list, unassigned exercises, i18n, README, e2e. Route: worker, test-first. Commit: see L5
 - [x] T4a1 (S2, S4, D6, D8, D10) Storage: domain, port, Firestore/outbox/fake adapters, rules with rules tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, so its own commit and verify. Commit: see L10
-- [ ] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit:
+- [x] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit: see L12
 - [ ] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence:
 - [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
 
@@ -104,3 +104,21 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - R4-001: account deletion needs the rules deployed first; recorded in D8.
   - R3-001: a correction held from an earlier page load leaves the queue once the cache holds it, so a refusal that arrives later is never reported. To fix in T4a2, with a delayed-rejection test. The adapter was copied from the body log, so the same gap must be checked there.
   - R3-002: a correction with no `primary` list throws a TypeError instead of INVALID_MUSCLE_CORRECTION. To fix in T4a2.
+- L12 (2026-12-22): T4a2 by gentle-ai-worker, test-first.
+  - Storage follow-ups (adapter and `corrections.ts` only, to commit apart):
+    - R3-001: a version-0 refusal is reported even after the queue dropped the item. It is not reported when this page saved or removed the exercise since (a removal now counts as a version), nor while another tab holds a newer save.
+    - R3-002: a missing `primary` list throws INVALID_MUSCLE_CORRECTION.
+    - The body log HAS the R3-001 gap: in a scratch test outside the repo, a refusal that arrives after the cache confirmed the day is only logged, while the control case, with no cache answer, is reported. Not changed here.
+  - UI:
+    - `muscleResolver` (domain) uses the correction for the key if there is one, else the guess. `useExerciseCorrections` is the one App-level subscription. It also keeps the refused changes, so one refused after its session was left is still told, and it reads again when History is opened after a failed read.
+    - `MuscleCorrectionDialog` has the list and the sheet, each view a Modal of its own. When a ✎ goes with the correction, at once or on a later repaint, the focus goes to "Revisar músculos de esta sesión".
+    - Refusals are told in the session's Muscles worked section: by name for its exercises, and as a count for the rest, whose names are not stored.
+    - The shared Modal now counts a radio group as its checked option for Tab. Before, Shift+Tab from the sheet's first muscle left the dialog.
+    - Without a corrections store the unassigned exercises stay a line of text; with one they are a list, each with its ✎.
+  - RED: adapter 1, domain 1, UI 21 failed. GREEN: unit 2306/2306, e2e 74/74, emulator e2e 65/65, vp check clean. The e2e tests were written after the UI, so they had no RED for the feature.
+  - Mutations, all caught and restored: guesses win over corrections (8 tests), resolver missing from the deps (6), empty selection allowed (2), refusal alert removed (5); in the adapter, a removal not counted as a version (1) and another tab's newer save ignored (1).
+  - One existing e2e expectation changed: a panel row's text now ends with its ✎.
+  - Not proven or open:
+    - A write the cache took and the server refuses only after another reload is still not reported, as Firestore then resends it with no page listening.
+    - A version-0 refusal that arrives after an account deletion discarded the refused list would write that exercise's key back on the device.
+    - The refusal alerts were not seen against real rules, only with failing stores in unit tests. No real phone, screen reader or two-device run.

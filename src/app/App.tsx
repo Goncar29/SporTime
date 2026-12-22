@@ -16,6 +16,7 @@ import type { HistoryLog, MuscleCorrections } from "../history/application/ports
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
 import { HistoryScreen } from "../history/ui/HistoryScreen";
+import { useExerciseCorrections } from "../history/ui/muscleMap/useExerciseCorrections";
 import type { ContactStore } from "../contacts/application/ports";
 import type { Contact } from "../contacts/domain/contact";
 import { ContactsScreen } from "../contacts/ui/ContactsScreen";
@@ -252,6 +253,7 @@ export function App({
   workouts,
   history,
   body,
+  muscleCorrections,
   routines,
   directory,
   contactStore,
@@ -309,6 +311,8 @@ export function App({
     blockedSenders?.subscribe ?? noBlocked,
     "Loading blocked senders",
   );
+  // Read here once (muscle-map D9), so the map repaints at once wherever it is shown.
+  const exerciseCorrections = useExerciseCorrections(muscleCorrections, screen === "history");
   /** The sender whose block was refused, shown only on their routines (a refusal may come late). */
   const [blockFailedFor, setBlockFailedFor] = useState<string | null>(null);
   const [unblockFailed, setUnblockFailed] = useState(false);
@@ -742,6 +746,7 @@ export function App({
         return (
           <HistoryScreen
             log={history}
+            corrections={exerciseCorrections}
             now={() => timer.clock.now()}
             saveFailure={saveFailure?.what === "session" ? saveFailure.kind : null}
           />
