@@ -278,8 +278,12 @@ async function createStoresFactory(
     const blockedOutbox = createLocalStorageOutboxStore<BlockedSender>(blockedOutboxKey(userId));
     // Body log days (T2, S8), each under its date, and the refused ones next to them (T5d).
     const bodyOutbox = createLocalStorageBodyOutbox(userId);
-    // Muscle corrections (muscle-map D8), each under its exercise's key, and the refused ones.
-    const muscleCorrectionOutbox = createLocalStorageMuscleCorrectionOutbox(userId);
+    // Muscle corrections (muscle-map D8), each under its exercise's key, and the refused ones,
+    // which nothing writes any more once another tab ended the account's session (D12 d).
+    const muscleCorrectionOutbox = createLocalStorageMuscleCorrectionOutbox(
+      userId,
+      signOutSignal.signedOutSinceLoad,
+    );
     const discardPendingWrites = () => {
       workoutOutbox.save([]);
       historyOutboxes.discard();
@@ -446,6 +450,8 @@ async function createStoresFactory(
       async remove() {
         await identity.remove();
         signOutSignal.announce("deletion");
+        // Again, now that the other tabs write no more: one may have kept a refusal since erasing.
+        muscleCorrectionOutbox.discard();
         // The account is gone, so its copy in Firestore's cache on this device goes too. Noted
         // first, so a page closed meanwhile, or another tab still holding the cache, leaves it to
         // be cleared on the next start; the deletion itself already succeeded either way.

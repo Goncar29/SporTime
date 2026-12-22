@@ -24,7 +24,10 @@ import { createFirestoreAccountData } from "../src/account/infrastructure/firest
 import type { MuscleCorrection } from "../src/history/domain/muscles/corrections";
 import { MUSCLE_GROUPS } from "../src/history/domain/muscles/muscleGroups";
 import { muscleKey } from "../src/history/domain/muscles/normalize";
-import { createFirestoreMuscleCorrections } from "../src/history/infrastructure/firestoreMuscleCorrections";
+import {
+  createFirestoreMuscleCorrections,
+  type CorrectionChange,
+} from "../src/history/infrastructure/firestoreMuscleCorrections";
 import type { OutboxStore, Pending } from "../src/shared/application/outbox";
 
 /**
@@ -39,6 +42,8 @@ const KEY = "press banca";
 const PATH = `users/alice/exerciseMuscles/${KEY}`;
 /** 40 syllables, the longest name the app takes, whose key holds three letters for each. */
 const HANGUL_KEY = muscleKey("각".repeat(40));
+/** The longest key there is: 40 letters with three marks each, which are kept outside Latin. */
+const LONGEST_KEY = muscleKey("ᾂ".repeat(40));
 
 const dbFor = (uid: string) => env.authenticatedContext(uid).firestore() as unknown as Firestore;
 const correctionRef = (db: Firestore, key = KEY, owner = "alice") =>
@@ -90,7 +95,7 @@ function memoryStore<Draft>(): OutboxStore<Draft> {
 
 const appCorrections = (db: Firestore) =>
   createFirestoreMuscleCorrections(db, "alice", {
-    store: memoryStore<MuscleCorrection>(),
+    store: memoryStore<CorrectionChange>(),
     whenReady: () => Promise.resolve(true),
   });
 
@@ -230,6 +235,17 @@ describe("the muscle corrections (muscle-map D8)", () => {
     expect(await storedData(`users/alice/exerciseMuscles/${HANGUL_KEY}`)).toMatchObject({
       primary: ["chest"],
     });
+  });
+
+  it("accepts the longest key a name can have, of letters whose marks are kept (D12 g)", async () => {
+    expect(LONGEST_KEY).toHaveLength(160);
+    const corrections = appCorrections(dbFor("alice"));
+    await corrections.save({ key: LONGEST_KEY, primary: ["chest"], secondary: [] });
+    expect(await storedData(`users/alice/exerciseMuscles/${LONGEST_KEY}`)).toMatchObject({
+      primary: ["chest"],
+    });
+    await corrections.remove(LONGEST_KEY);
+    expect(await storedData(`users/alice/exerciseMuscles/${LONGEST_KEY}`)).toBeUndefined();
   });
 
   it("saves, replaces and removes through the app's own store, which the rules accept", async () => {

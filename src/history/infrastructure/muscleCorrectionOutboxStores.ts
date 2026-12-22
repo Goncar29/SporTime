@@ -1,17 +1,13 @@
 import type { OutboxStore } from "../../shared/application/outbox";
 import { createLocalStorageOutboxStore } from "../../shared/infrastructure/localStorageOutboxStore";
-import type { MuscleCorrection } from "../domain/muscles/corrections";
 import { muscleKey } from "../domain/muscles/normalize";
-import type { RefusedCorrectionsStore } from "./firestoreMuscleCorrections";
+import type { CorrectionChange, RefusedCorrectionsStore } from "./firestoreMuscleCorrections";
 
-/** Muscle corrections waiting to be sent (muscle-map D8), each under its exercise's key. */
+/** Changes to muscle corrections waiting to be sent (muscle-map D8), each under its exercise's key. */
 export const muscleCorrectionOutboxKey = (userId: string) =>
   `sportime.outbox.exerciseMuscles.${userId}`;
 
-/**
- * Corrections held from an earlier page load that the server refused, next to the outbox: under a
- * key the outbox never reads.
- */
+/** The exercises whose last change the server refused, next to the outbox: under a key it never reads. */
 export const refusedMuscleCorrectionsKey = (userId: string) =>
   `${muscleCorrectionOutboxKey(userId)}.refused`;
 
@@ -30,7 +26,10 @@ const sameKeys = (a: string[], b: string[]) =>
  * Blocked storage or a record it cannot read is ignored: the page still keeps the keys in memory,
  * so only surviving a reload is lost. A corrupt record counts as none and is replaced.
  */
-function createLocalStorageRefusedCorrections(storageKey: string): LocalRefusedCorrections {
+function createLocalStorageRefusedCorrections(
+  storageKey: string,
+  isDiscarded: () => boolean,
+): LocalRefusedCorrections {
   /** Throws only when the storage itself is blocked. */
   const read = (): string[] => {
     const text = localStorage.getItem(storageKey);
@@ -66,6 +65,7 @@ function createLocalStorageRefusedCorrections(storageKey: string): LocalRefusedC
     },
     // Read and written at once, so another tab's change or a discard since this page loaded stays.
     update(change) {
+      if (isDiscarded()) return [];
       try {
         const current = read();
         const next = change(current);
@@ -80,19 +80,39 @@ function createLocalStorageRefusedCorrections(storageKey: string): LocalRefusedC
 }
 
 export interface MuscleCorrectionOutbox {
-  store: OutboxStore<MuscleCorrection>;
+  store: OutboxStore<CorrectionChange>;
   refused: LocalRefusedCorrections;
-  /** Discards both, as a sign-out or the account's deletion does. */
+  /**
+   * Discards both, as a sign-out or the account's deletion does. A change made before, which the
+   * server refuses only now, then writes nothing here (D12 d); one held later, as after a deletion
+   * that failed, is kept as ever.
+   */
   discard: () => void;
 }
 
-export function createLocalStorageMuscleCorrectionOutbox(userId: string): MuscleCorrectionOutbox {
-  const store = createLocalStorageOutboxStore<MuscleCorrection>(muscleCorrectionOutboxKey(userId));
-  const refused = createLocalStorageRefusedCorrections(refusedMuscleCorrectionsKey(userId));
+/** `endedElsewhere` tells whether the account signed out or was deleted in another tab. */
+export function createLocalStorageMuscleCorrectionOutbox(
+  userId: string,
+  endedElsewhere: () => boolean = () => false,
+): MuscleCorrectionOutbox {
+  let discarded = false;
+  const held = createLocalStorageOutboxStore<CorrectionChange>(muscleCorrectionOutboxKey(userId));
+  const refused = createLocalStorageRefusedCorrections(
+    refusedMuscleCorrectionsKey(userId),
+    () => discarded || endedElsewhere(),
+  );
+  const store: OutboxStore<CorrectionChange> = {
+    ...held,
+    put(item) {
+      discarded = false;
+      held.put?.(item);
+    },
+  };
   return {
     store,
     refused,
     discard() {
+      discarded = true;
       store.save([]);
       refused.save([]);
     },

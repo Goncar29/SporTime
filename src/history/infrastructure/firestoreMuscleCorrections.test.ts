@@ -5,6 +5,7 @@ import { INVALID_MUSCLE_CORRECTION, type MuscleCorrection } from "../domain/musc
 import type { MuscleGroupId } from "../domain/muscles/muscleGroups";
 import {
   createFirestoreMuscleCorrections,
+  type CorrectionChange,
   type RefusedCorrectionsStore,
 } from "./firestoreMuscleCorrections";
 import {
@@ -13,6 +14,11 @@ import {
 } from "./muscleCorrectionOutboxStores";
 
 const SERVER_TIME = { serverTimestamp: true };
+
+interface Snapshot {
+  docs: { id: string; data: () => unknown }[];
+  metadata: { fromCache: boolean };
+}
 
 const firestore = vi.hoisted(() => ({
   /** What this device's cache holds, by path. */
@@ -24,10 +30,7 @@ const firestore = vi.hoisted(() => ({
   ),
   deleteDoc: vi.fn((_ref: { path: string }) => Promise.resolve()),
   /** The live queries, with the listener each one feeds. */
-  listened: [] as {
-    query: unknown;
-    onData: (snapshot: { docs: { id: string; data: () => unknown }[] }) => void;
-  }[],
+  listened: [] as { query: unknown; onData: (snapshot: Snapshot) => void }[],
   /** When set, every cache read fails with it. */
   cacheFailure: null as unknown,
 }));
@@ -41,10 +44,7 @@ vi.mock("firebase/firestore", () => ({
     const data = firestore.cache.get(ref.path);
     return Promise.resolve({ exists: () => data !== undefined, data: () => data });
   },
-  onSnapshot: (
-    q: unknown,
-    onData: (snapshot: { docs: { id: string; data: () => unknown }[] }) => void,
-  ) => {
+  onSnapshot: (q: unknown, _options: unknown, onData: (snapshot: Snapshot) => void) => {
     firestore.listened.push({ query: q, onData });
     return () => undefined;
   },
@@ -66,17 +66,17 @@ const document = (primary: MuscleGroupId[], secondary: MuscleGroupId[] = []) => 
   secondary,
   updatedAt: SERVER_TIME,
 });
-const held = (correction: MuscleCorrection): Pending<MuscleCorrection> => ({
-  id: correction.key,
-  draft: correction,
+const held = (change: CorrectionChange): Pending<CorrectionChange> => ({
+  id: change.key,
+  draft: change,
 });
 
 type Guard = <T>(write: () => Promise<T>) => Promise<T>;
 
-function memoryStore(): OutboxStore<MuscleCorrection> & {
-  items: () => Pending<MuscleCorrection>[];
+function memoryStore(): OutboxStore<CorrectionChange> & {
+  items: () => Pending<CorrectionChange>[];
 } {
-  let items: Pending<MuscleCorrection>[] = [];
+  let items: Pending<CorrectionChange>[] = [];
   return {
     load: () => items,
     save(next) {
@@ -164,9 +164,10 @@ function watchRefused(corrections: Corrections) {
 
 /** What the live query hears from Firestore: these documents, as given. */
 function serverSends(docs: { id: string; data: unknown }[]) {
-  firestore.listened
-    .at(-1)
-    ?.onData({ docs: docs.map(({ id, data }) => ({ id, data: () => data })) });
+  firestore.listened.at(-1)?.onData({
+    docs: docs.map(({ id, data }) => ({ id, data: () => data })),
+    metadata: { fromCache: false },
+  });
 }
 
 describe("createFirestoreMuscleCorrections (muscle-map D8)", () => {
@@ -231,8 +232,8 @@ describe("createFirestoreMuscleCorrections (muscle-map D8)", () => {
       const tries = firestore.setDoc.mock.calls.length;
       await expect(corrections.flushNow()).resolves.toBe(0);
       expect(firestore.setDoc).toHaveBeenCalledTimes(tries);
-      // Its save was told, so it is not reported a second time.
-      expect(refused.seen).toEqual([[]]);
+      // Its save was told, and it is kept until dismissed, as the page may go first (D12 e).
+      expect(refused.seen).toEqual([[], [KEY]]);
     });
 
     it("handles a write that throws at once like a refusal", async () => {
@@ -360,10 +361,15 @@ describe("createFirestoreMuscleCorrections (muscle-map D8)", () => {
       const { corrections, store, ready } = setup({ ready: false });
       const saved = corrections.save(correct(["chest"]));
       await settle();
-      await corrections.remove(KEY);
-      expect(store.items()).toEqual([]);
+      const removed = corrections.remove(KEY);
+      await settle();
+      // The removal is held in its place, by name (D12 c).
+      expect(store.items()).toEqual([held({ key: KEY, removed: true })]);
+      expect(firestore.deleteDoc).not.toHaveBeenCalled();
       ready();
+      await expect(removed).resolves.toBeUndefined();
       await expect(saved).resolves.toBeUndefined();
+      expect(store.items()).toEqual([]);
       await corrections.flushNow();
       expect(firestore.setDoc).not.toHaveBeenCalled();
       expect(firestore.deleteDoc).toHaveBeenCalledWith({ path: PATH, id: KEY });
@@ -543,10 +549,9 @@ describe("createFirestoreMuscleCorrections (muscle-map D8)", () => {
         ...page,
         refused,
         onDevice,
+        /** The server refuses the oldest write it has not answered. */
         refuse: async () => {
-          refusals.splice(0).forEach((refuse) => {
-            refuse();
-          });
+          refusals.shift()?.();
           await settle();
         },
       };
@@ -566,9 +571,12 @@ describe("createFirestoreMuscleCorrections (muscle-map D8)", () => {
       const told = expect(corrections.save(correct(["deltoids"]))).rejects.toThrow("refused");
       await settle();
       await refuse();
-      await told;
       expect(refused.seen).toEqual([[]]);
       expect(onDevice.load()).toEqual([]);
+      // The new one's own refusal is told and kept (D12 e).
+      await refuse();
+      await told;
+      expect(onDevice.load()).toEqual([KEY]);
     });
 
     it("does not report it once the correction was removed", async () => {
@@ -576,9 +584,11 @@ describe("createFirestoreMuscleCorrections (muscle-map D8)", () => {
       const told = expect(corrections.remove(KEY)).rejects.toThrow("refused");
       await settle();
       await refuse();
-      await told;
       expect(refused.seen).toEqual([[]]);
       expect(onDevice.load()).toEqual([]);
+      await refuse();
+      await told;
+      expect(onDevice.load()).toEqual([KEY]);
     });
 
     it("does not report it while another tab holds a newer save of the exercise", async () => {

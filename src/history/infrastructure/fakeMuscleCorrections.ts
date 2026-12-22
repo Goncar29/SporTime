@@ -1,5 +1,5 @@
 import { createFakeStoredList } from "../../shared/infrastructure/fakeStoredList";
-import type { MuscleCorrections } from "../application/ports";
+import type { CorrectionsSource, MuscleCorrections } from "../application/ports";
 import { storableMuscleCorrection, type MuscleCorrection } from "../domain/muscles/corrections";
 
 type StoredCorrection = MuscleCorrection & { id: string };
@@ -9,19 +9,51 @@ const byKey = (a: StoredCorrection, b: StoredCorrection) =>
 
 const withoutId = ({ id: _id, ...correction }: StoredCorrection): MuscleCorrection => correction;
 
-/** Tests only: stands in for Firestore, which end-to-end tests cannot reach. Never part of a production build. */
+/** Where a test says how the corrections are read (muscle-map D12): see below. */
+export const fakeCorrectionsReadKey = (userId: string) =>
+  `sportime.fakeExerciseMuscles.${userId}.read`;
+
+/**
+ * Tests only: stands in for Firestore, which end-to-end tests cannot reach. Never part of a
+ * production build. The server answers at once, unless the read key holds "loading" (nothing
+ * answers yet), "cached" (only this device's copy does) or "failed" (each new read fails). A
+ * "storage" event for that key, or for the corrections' own, makes a live read look again.
+ */
 export function createFakeMuscleCorrections(userId: string): MuscleCorrections {
   const storageKey = `sportime.fakeExerciseMuscles.${userId}`;
+  const readKey = fakeCorrectionsReadKey(userId);
   const list = createFakeStoredList<MuscleCorrection, StoredCorrection>(storageKey, byKey);
-  const storedFor = (key: string) =>
-    (JSON.parse(localStorage.getItem(storageKey) ?? "[]") as StoredCorrection[]).find(
-      (correction) => correction.key === key,
-    );
+  const stored = () =>
+    (JSON.parse(localStorage.getItem(storageKey) ?? "[]") as StoredCorrection[]).sort(byKey);
+  const storedFor = (key: string) => stored().find((correction) => correction.key === key);
   return {
-    subscribe: (onData, onError) =>
-      list.subscribe((items) => {
-        onData(items.map(withoutId));
-      }, onError),
+    subscribe(onData, onError) {
+      let stopped = false;
+      const tell = () => {
+        if (stopped) return;
+        const read = localStorage.getItem(readKey);
+        if (read === "failed") {
+          stop();
+          onError(new Error("The fake corrections cannot be read"));
+          return;
+        }
+        const source: CorrectionsSource =
+          read === "loading" ? "device" : read === "cached" ? "cache" : "server";
+        onData(source === "device" ? [] : stored().map(withoutId), source);
+      };
+      const onStorage = ({ key }: StorageEvent) => {
+        if (key === readKey || key === storageKey) tell();
+      };
+      let stopList: () => void = () => undefined;
+      const stop = () => {
+        stopped = true;
+        window.removeEventListener("storage", onStorage);
+        stopList();
+      };
+      window.addEventListener("storage", onStorage);
+      stopList = list.subscribe(tell, onError);
+      return stop;
+    },
     // One correction per exercise: saving it again replaces it whole (D8).
     save(given) {
       let correction: MuscleCorrection;
