@@ -1,4 +1,5 @@
 import {
+  hasNewsRecord,
   parseHelpState,
   withNewsSeen,
   withTipDismissed,
@@ -26,4 +27,19 @@ export function markNewsSeen(store: HelpStore, ids: readonly string[]): HelpStat
   const next = withNewsSeen(readHelpState(store), ids);
   store.set(next);
   return next;
+}
+
+/**
+ * The What's new entries to show now, of `ids`, in their order (D4): those this device has not
+ * seen. A device that never recorded any (a new install, or a missing or broken record) is shown
+ * none, and all of `ids` are marked seen at once. Showing them does not mark them: closing does,
+ * with `markNewsSeen`.
+ */
+export function newsToShow(store: HelpStore, ids: readonly string[]): string[] {
+  if (!hasNewsRecord(store.get())) {
+    markNewsSeen(store, ids);
+    return [];
+  }
+  const { news } = readHelpState(store);
+  return ids.filter((id) => !news.includes(id));
 }

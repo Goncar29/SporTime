@@ -224,7 +224,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
     },
     {
       heading: "What we don't do",
@@ -817,6 +817,12 @@ export const en: Messages = {
     exampleLabel: "Example:",
     close: "Close",
     dismissTip: "Dismiss tip",
+    whatsNew: "What's new",
+    whatsNewIntro: "New in SporTime since you last used it.",
+    howItWorks: "How it works",
+    howItWorksOf: (title) => `How it works: ${title}`,
+    guide: "How to use",
+    guideIntro: "Tap a topic to see how it works, step by step.",
     tips: {
       supersets: "Want to do exercises back to back? Use “Group with next” to make a superset.",
       muscleMap: "Tap a muscle to see which exercises worked it.",

@@ -231,7 +231,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste.",
     },
     {
       heading: "Lo que no hacemos",
@@ -846,6 +846,12 @@ export const es: Messages = {
     exampleLabel: "Ejemplo:",
     close: "Cerrar",
     dismissTip: "Cerrar sugerencia",
+    whatsNew: "Novedades",
+    whatsNewIntro: "Lo nuevo en SporTime desde la última vez que la usaste.",
+    howItWorks: "Cómo funciona",
+    howItWorksOf: (title) => `Cómo funciona: ${title}`,
+    guide: "Cómo usar",
+    guideIntro: "Toca un tema para ver cómo funciona, paso a paso.",
     tips: {
       supersets:
         "¿Quieres hacer ejercicios seguidos? Usa «Agrupar con el siguiente» para armar una superserie.",

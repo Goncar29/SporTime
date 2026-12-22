@@ -36,6 +36,18 @@ export interface HelpMessages {
   dismissTip: string;
   /** The one-line tip shown in context, for the topics that have one (D3). */
   tips: Record<TipTopic, string>;
+  /** What's new (D4): the one-time sheet's title, and Profile's entry and its screen's title. */
+  whatsNew: string;
+  /** One line under the sheet's title. */
+  whatsNewIntro: string;
+  /** The button that opens a What's new entry's help (D4). */
+  howItWorks: string;
+  /** Its accessible name, from the entry's topic title. */
+  howItWorksOf(title: string): string;
+  /** The guide (D5): Profile's entry and its screen's title. */
+  guide: string;
+  /** One line under the guide's title. */
+  guideIntro: string;
 }
 
 export interface MarkMessages {

@@ -13,6 +13,10 @@ interface ProfileScreenProps {
   account?: ReactNode;
   deletion: AccountDeletion;
   onOpenSettings: () => void;
+  /** Without it, the How to use guide is not offered (feature-help D5). */
+  onOpenGuide?: () => void;
+  /** Without it, the list of What's new entries is not offered (feature-help D4). */
+  onOpenNews?: () => void;
   onOpenPrivacy: () => void;
   /** Without it, exporting the history is not offered. */
   onOpenExport?: () => void;
@@ -40,6 +44,8 @@ export function ProfileScreen({
   account,
   deletion,
   onOpenSettings,
+  onOpenGuide,
+  onOpenNews,
   onOpenPrivacy,
   onOpenExport,
   onOpenPlates,
@@ -108,6 +114,18 @@ export function ProfileScreen({
           {t.settings}
           <Chevron />
         </button>
+        {onOpenGuide && (
+          <button className={profile.item} onClick={onOpenGuide}>
+            {t.help.guide}
+            <Chevron />
+          </button>
+        )}
+        {onOpenNews && (
+          <button className={profile.item} onClick={onOpenNews}>
+            {t.help.whatsNew}
+            <Chevron />
+          </button>
+        )}
         <button className={profile.item} onClick={onOpenPrivacy}>
           {t.privacy}
           <Chevron />

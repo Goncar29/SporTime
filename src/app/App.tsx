@@ -5,6 +5,9 @@ import { useAccountDeletion } from "../account/ui/useAccountDeletion";
 import screenStyles from "../account/ui/AccountScreens.module.css";
 import { PrivacyScreen } from "../account/ui/PrivacyScreen";
 import { SettingsScreen } from "../settings/ui/SettingsScreen";
+import { GuideScreen } from "../help/ui/GuideScreen";
+import { NewsScreen } from "../help/ui/NewsScreen";
+import { WhatsNew } from "../help/ui/WhatsNew";
 import type { PlateSettingsStore } from "../plates/application/ports";
 import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
@@ -168,13 +171,15 @@ interface AppProps {
 }
 
 /**
- * Settings, Privacy, Export my data, the plate calculator, My body, the two QR codes, Contacts, with the blocked list, and Routines, with its view
+ * Settings, How to use, What's new, Privacy, Export my data, the plate calculator, My body, the two QR codes, Contacts, with the blocked list, and Routines, with its view
  * and editor, open from Profile, so its tab stays marked while they are shown. So does adding the
  * person a contact QR stands for.
  */
 type Screen =
   | Tab
   | "settings"
+  | "guide"
+  | "news"
   | "privacy"
   | "export"
   | "plates"
@@ -191,6 +196,8 @@ type Screen =
 
 const tabOf = (screen: Screen): Tab =>
   screen === "settings" ||
+  screen === "guide" ||
+  screen === "news" ||
   screen === "privacy" ||
   screen === "export" ||
   screen === "plates" ||
@@ -391,9 +398,11 @@ export function App({
   // A change stored after the account's data is erased and before the account is removed would
   // stay on the server for ever, so nothing can be used until the deletion ends.
   const blocked = signingOut || deletion.deleting || otherTabs !== "idle";
+  /** A workout or a training is running, or the account's session is ending. */
+  const busy = active !== null || training !== null || blocked;
   // A new version of the app reloads the page, which would stop a running workout, or cut a
   // sign-out or a deletion short between its steps.
-  useHoldUpdates(active !== null || training !== null || blocked);
+  useHoldUpdates(busy);
   // A running workout and a training take the whole display, as screens of their own.
   useHeadingFocus(active ? "workout" : training ? "training" : screen);
   // Received routines are saved by themselves (S7), but not while the account's session is ending:
@@ -737,6 +746,12 @@ export function App({
             onOpenSettings={() => {
               setScreen("settings");
             }}
+            onOpenGuide={() => {
+              setScreen("guide");
+            }}
+            onOpenNews={() => {
+              setScreen("news");
+            }}
             onOpenPrivacy={() => {
               setScreen("privacy");
             }}
@@ -1010,6 +1025,10 @@ export function App({
             onBack={openProfile}
           />
         );
+      case "guide":
+        return <GuideScreen onBack={openProfile} />;
+      case "news":
+        return <NewsScreen onBack={openProfile} />;
       case "privacy":
         return <PrivacyScreen onBack={openProfile} />;
       case "export":
@@ -1111,6 +1130,11 @@ export function App({
           />
         )}
         {content}
+        {/*
+          What's new, once per update (feature-help D4): never over a running workout or training,
+          which leave the tabs, nor while a kept training is offered back or the session ends.
+        */}
+        <WhatsNew paused={busy || resumable !== null} />
         <TabBar
           current={tabOf(screen)}
           onSelect={(tab) => {

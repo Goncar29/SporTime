@@ -34,6 +34,28 @@ export function parseHelpState(stored: string | null): HelpState {
   return { tips: parseIds(values.tips), news: parseIds(values.news) };
 }
 
+/**
+ * Whether this device has ever recorded which What's new entries it saw (D4): `news` is a list of
+ * texts, even an empty one. A device with no value, a broken one or a `news` that is not such a
+ * list has not: a new install, or one whose record cannot be trusted. It then gets no sheet and
+ * its entries are marked seen, so a broken value never shows every entry again.
+ *
+ * A dismissed tip writes `news: []`, which counts as a record; the app records the news when its
+ * tabs first show, before any tip can be on screen, so a new install is never mistaken for an old
+ * one.
+ */
+export function hasNewsRecord(stored: string | null): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stored ?? "null");
+  } catch {
+    return false;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
+  const { news } = parsed as Record<string, unknown>;
+  return Array.isArray(news) && news.every((id) => typeof id === "string");
+}
+
 const withIds = (ids: readonly string[], added: readonly string[]) => [
   ...new Set([...ids, ...added]),
 ];
