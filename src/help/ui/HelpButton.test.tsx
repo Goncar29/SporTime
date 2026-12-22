@@ -62,6 +62,25 @@ describe("HelpButton (D2)", () => {
     expect(button).toHaveFocus();
   });
 
+  it("opens at the end of the page, after whatever holds the button, such as the tab bar", () => {
+    const { container } = renderButton("muscleMap");
+    fireEvent.click(screen.getByRole("button", { name: "Help: Muscle map" }));
+    const dialog = screen.getByRole("dialog", { name: "Muscle map" });
+    expect(container).not.toContainElement(dialog);
+    expect(document.body.lastElementChild).toContainElement(dialog);
+  });
+
+  it("gives its button to a ref, to be focused from outside", () => {
+    const ref = { current: null as HTMLButtonElement | null };
+    const store = { get: () => "en" as const, set: () => undefined };
+    render(
+      <I18nProvider store={store} browserLanguages={["en"]}>
+        <HelpButton topic="supersets" ref={ref} />
+      </I18nProvider>,
+    );
+    expect(ref.current).toBe(screen.getByRole("button", { name: "Help: Supersets and circuits" }));
+  });
+
   it("opens again after closing", () => {
     renderButton("supersets");
     const button = screen.getByRole("button", { name: "Help: Supersets and circuits" });

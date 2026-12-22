@@ -135,6 +135,18 @@
   font-weight: 800;
 }
 
+/* A grouped stage's title and its "?" (feature-help D2): the title wraps, the "?" keeps its size. */
+.stageHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stageHeading > .stageTitle {
+  min-width: 0;
+}
+
 /* On the narrowest phones the table scrolls sideways inside its stage, never the page. */
 .tableScroll {
   overflow-x: auto;

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { Modal, modalClass } from "../../shared/ui/Modal";
 import type { HelpTopic } from "../domain/helpTopic";
@@ -11,14 +12,16 @@ interface HelpDialogProps {
 
 /**
  * A topic's help (feature-help D1, D2): its title, summary, steps and example from the catalogue.
- * The Modal shell closes it on Escape and gives focus back to whatever opened it.
+ * The Modal shell closes it on Escape and gives focus back to whatever opened it. It goes at the
+ * end of the page, so it covers the tab bar wherever its "?" is: on a short phone the help is tall
+ * enough to reach down to it, and the tab bar, drawn later, would cover its Close.
  */
 export function HelpDialog({ topic, onClose }: HelpDialogProps) {
   const { t } = useI18n();
   const closeRef = useRef<HTMLButtonElement>(null);
   const help = t.help.topics[topic];
 
-  return (
+  return createPortal(
     <Modal
       title={help.title}
       description={help.summary}
@@ -39,6 +42,7 @@ export function HelpDialog({ topic, onClose }: HelpDialogProps) {
           {t.help.close}
         </button>
       </div>
-    </Modal>
+    </Modal>,
+    document.body,
   );
 }

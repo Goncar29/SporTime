@@ -397,6 +397,57 @@ describe("Muscles worked (muscle-map T3; S2, S3, D3-D5)", () => {
       expect(muscles("es").getAllByRole("button", { name }).length, name).toBeGreaterThan(0);
     }
   });
+
+  it("offers a ? by its heading that opens the muscle map help (feature-help T2, D2)", () => {
+    openRoutine();
+    const heading = muscles().getByRole("heading", { level: 2, name: "Muscles worked" });
+    const help = muscles().getByRole("button", { name: "Help: Muscle map" });
+    expect(help).toHaveTextContent("?");
+    expect(help.parentElement).toBe(heading.parentElement);
+    fireEvent.click(help);
+    const dialog = screen.getByRole("dialog", { name: "Muscle map" });
+    expect(dialog).toHaveAccessibleDescription(
+      "Shows the muscles this session worked: the more sets, the stronger the red.",
+    );
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(help).toHaveFocus();
+  });
+
+  it("shows a tip by the map until its × is pressed, then never again (feature-help T2, D3)", () => {
+    openRoutine();
+    const tip = muscles().getByRole("note");
+    expect(tip).toHaveTextContent("Tap a muscle to see which exercises worked it.");
+    // Between the heading and the map.
+    expect(
+      tip.compareDocumentPosition(muscles().getByRole("figure", { name: "Front" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getAllByRole("note")).toHaveLength(1);
+    fireEvent.click(within(tip).getByRole("button", { name: "Dismiss tip" }));
+    expect(muscles().queryByRole("note")).not.toBeInTheDocument();
+    expect(muscles().getByRole("button", { name: "Help: Muscle map" })).toHaveFocus();
+    expect(JSON.parse(localStorage.getItem("sportime.help") ?? "null")).toEqual({
+      tips: ["muscle-map-tap"],
+      news: [],
+    });
+    // Another visit to the session, or to another one, shows no tip.
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    open(/^Open .*Día A/);
+    expect(muscles().getByRole("figure", { name: "Front" })).toBeInTheDocument();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("says the tip and the ? in Spanish", () => {
+    openRoutine("es");
+    expect(muscles("es").getByRole("button", { name: "Ayuda: Mapa muscular" })).toBeInTheDocument();
+    expect(muscles("es").getByRole("note")).toHaveTextContent(
+      "Toca un músculo para ver qué ejercicios lo trabajaron.",
+    );
+    expect(
+      within(muscles("es").getByRole("note")).getByRole("button", { name: "Cerrar sugerencia" }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", () => {

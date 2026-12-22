@@ -7,6 +7,18 @@
   min-width: 0;
 }
 
+/* The heading and its "?": the heading wraps first, the "?" keeps its size. */
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.heading > h2 {
+  min-width: 0;
+}
+
 /* "Fewer sets", the four reds, "More sets": on one line when it fits, else wrapped. */
 .legend {
   display: flex;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { HelpTopic } from "../domain/helpTopic";
 import styles from "./HelpButton.module.css";
@@ -8,13 +8,15 @@ interface HelpButtonProps {
   topic: HelpTopic;
   /** Added to the button's classes, to place it next to what it explains. */
   className?: string;
+  /** The button itself, for instance to give it the focus once a tip beside it goes. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /**
  * The "?" next to a feature (feature-help D2): named "Help: <topic>", it opens the topic's help,
  * and focus comes back to it when the help closes, even where a click does not focus a button.
  */
-export function HelpButton({ topic, className }: HelpButtonProps) {
+export function HelpButton({ topic, className, ref }: HelpButtonProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -32,7 +34,11 @@ export function HelpButton({ topic, className }: HelpButtonProps) {
   return (
     <>
       <button
-        ref={buttonRef}
+        ref={(element) => {
+          buttonRef.current = element;
+          if (typeof ref === "function") ref(element);
+          else if (ref) ref.current = element;
+        }}
         type="button"
         className={className ? `${styles.button} ${className}` : styles.button}
         aria-label={t.help.open(t.help.topics[topic].title)}

@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
+import type { HelpStore } from "../../help/application/ports";
+import { HelpStoreProvider } from "../../help/ui/HelpStoreProvider";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import type { Routine } from "../domain/routine";
 import { RoutineEditor } from "./RoutineEditor";
@@ -456,5 +458,147 @@ describe("reordering exercises and grouping them (routine groups T4, S1-S4, S8, 
     expect(screen.getByRole("group", { name: "Ejercicio 2 · A2" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Ejercicio 4 · B1" })).toBeInTheDocument();
     expect(names()).toEqual(["Press", "Remo", "Fondos", "Curl", "Dominadas"]);
+  });
+});
+
+describe("help with supersets (feature-help T2, S2, S3, D2, D3)", () => {
+  const HELP = "Ayuda: Superseries y circuitos";
+  const TIP =
+    "¿Quieres hacer ejercicios seguidos? Usa «Agrupar con el siguiente» para armar una superserie.";
+  /** A store kept in memory, as localStorage keeps it between visits. */
+  const memoryStore = (initial: string | null = null) => {
+    let stored = initial;
+    const store: HelpStore = {
+      get: () => stored,
+      set: (state) => {
+        stored = JSON.stringify(state);
+      },
+    };
+    return { store, stored: () => stored };
+  };
+  const routineOf = (stages: Routine["stages"], groups?: Routine["groups"]): Routine => ({
+    id: "r1",
+    name: "Empuje",
+    createdAt: 1_000,
+    stages,
+    ...(groups ? { groups } : {}),
+  });
+  const editor = (routine: Routine | null, store: HelpStore) => (
+    <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["es-AR"]}>
+      <HelpStoreProvider store={store}>
+        <RoutineEditor routine={routine} onSave={vi.fn()} onCancel={vi.fn()} />
+      </HelpStoreProvider>
+    </I18nProvider>
+  );
+  const renderWith = (routine: Routine | null, store = memoryStore().store) => {
+    const view = render(editor(routine, store));
+    return { ...view, user: userEvent.setup() };
+  };
+  const stage = (name: string) => screen.getByRole("group", { name });
+  const pair = { exercises: [{ name: "Press" }, { name: "Remo" }] };
+  const single = { exercises: [{ name: "Curl" }] };
+
+  it("puts a ? next to each stage's first Agrupar con el siguiente, which opens the supersets help", async () => {
+    const { user } = renderWith(
+      routineOf([pair, single, { exercises: [{ name: "Fondos" }, { name: "Dominadas" }] }]),
+    );
+    // Once per stage where exercises can be grouped, not once per exercise.
+    expect(screen.getAllByRole("button", { name: HELP })).toHaveLength(2);
+    expect(within(stage("Etapa 2")).queryByRole("button", { name: HELP })).not.toBeInTheDocument();
+    const help = within(stage("Etapa 1")).getByRole("button", { name: HELP });
+    const join = within(stage("Etapa 1")).getByRole("button", {
+      name: "Agrupar con el siguiente (\u2068Press\u2069)",
+    });
+    expect(help.parentElement).toBe(join.parentElement);
+    expect(help).toHaveTextContent("?");
+
+    await user.click(help);
+    const dialog = screen.getByRole("dialog", { name: "Superseries y circuitos" });
+    expect(dialog).toHaveTextContent("Toca «Agrupar con el siguiente» en el primero");
+    await user.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(help).toHaveFocus();
+  });
+
+  it("shows the tip only in the first stage with 2 or more exercises and no group", () => {
+    renderWith(
+      routineOf(
+        [single, pair, single, { exercises: [{ name: "A" }, { name: "B" }] }, pair],
+        [{ stage: 1, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+      ),
+    );
+    const tips = screen.getAllByRole("note");
+    expect(tips).toHaveLength(1);
+    expect(tips[0]).toHaveTextContent(TIP);
+    expect(within(stage("Etapa 4")).getByRole("note")).toBe(tips[0]);
+    // Right below the first exercise, by its "Agrupar con el siguiente" and "?".
+    const [first, second] = within(stage("Etapa 4")).getAllByRole("group", {
+      name: /^Ejercicio \d$/,
+    });
+    expect(first!.compareDocumentPosition(tips[0]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(tips[0]!.compareDocumentPosition(second!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("shows no tip when the stages have fewer than 2 exercises or a group", () => {
+    const { unmount } = renderWith(routineOf([single, single]));
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    unmount();
+    renderWith(
+      routineOf(
+        [{ exercises: [{ name: "Press" }, { name: "Remo" }, { name: "Fondos" }] }],
+        [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+      ),
+    );
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("follows the stages as they change: a second exercise shows it, a group moves it on", async () => {
+    const { user } = renderWith(routineOf([single, pair]));
+    expect(within(stage("Etapa 2")).getByRole("note")).toBeInTheDocument();
+    await user.click(within(stage("Etapa 1")).getByRole("button", { name: "Agregar ejercicio" }));
+    expect(screen.getAllByRole("note")).toHaveLength(1);
+    expect(within(stage("Etapa 1")).getByRole("note")).toBeInTheDocument();
+    await user.click(
+      within(stage("Etapa 1")).getByRole("button", {
+        name: "Agrupar con el siguiente (\u2068Curl\u2069)",
+      }),
+    );
+    expect(screen.getAllByRole("note")).toHaveLength(1);
+    expect(within(stage("Etapa 2")).getByRole("note")).toBeInTheDocument();
+  });
+
+  it("goes away for good with its ×, giving the focus to the stage's Agrupar con el siguiente", async () => {
+    const memory = memoryStore();
+    const { user, unmount } = renderWith(routineOf([pair, pair]), memory.store);
+    await user.click(within(stage("Etapa 1")).getByRole("button", { name: "Cerrar sugerencia" }));
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(
+      within(stage("Etapa 1")).getByRole("button", {
+        name: "Agrupar con el siguiente (\u2068Press\u2069)",
+      }),
+    ).toHaveFocus();
+    expect(JSON.parse(memory.stored() ?? "null")).toEqual({
+      tips: ["supersets-editor"],
+      news: [],
+    });
+    // Nor in the next stage, nor when the editor opens again.
+    await user.click(
+      within(stage("Etapa 1")).getByRole("button", {
+        name: "Agrupar con el siguiente (\u2068Press\u2069)",
+      }),
+    );
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    unmount();
+    renderWith(routineOf([pair]), memory.store);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: HELP })).toBeInTheDocument();
+  });
+
+  it("keeps a new routine's editor as before until a stage has 2 exercises", async () => {
+    const { user } = renderWith(null);
+    expect(screen.queryByRole("button", { name: HELP })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Agregar etapa" }));
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: HELP })).not.toBeInTheDocument();
   });
 });
