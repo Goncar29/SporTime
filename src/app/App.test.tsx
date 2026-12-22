@@ -889,7 +889,7 @@ describe("App account data", () => {
       for (const text of [
         /name, email and profile photo/,
         /Firebase/,
-        /saved workouts, routines, finished sessions and the body weight and measurements you log/,
+        /saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise/,
         /erased from this device when you sign out/,
         /no analytics/i,
         /Delete account/,

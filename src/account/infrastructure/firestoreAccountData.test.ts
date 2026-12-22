@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { createLocalStorageMuscleCorrectionOutbox } from "../../history/infrastructure/muscleCorrectionOutboxStores";
 import { createLocalStorageOutboxStore } from "../../shared/infrastructure/localStorageOutboxStore";
 import { createFirestoreAccountData } from "./firestoreAccountData";
 
@@ -236,6 +237,40 @@ describe("createFirestoreAccountData", () => {
       "batch users/u1/blocked",
       "batch users/u1/inbox",
     ]);
+  });
+
+  it("erases the muscles set for exercises (muscle-map D10), before the blocked list and the inbox, and no other account's", async () => {
+    for (const name of ["bodyLog", "exerciseMuscles", "blocked", "inbox"]) {
+      server.set(`users/u1/${name}`, [name, `${name} 2`]);
+    }
+    server.set("users/u2/exerciseMuscles", ["press banca"]);
+
+    await accountData(null).erase();
+
+    expect(server.get("users/u1/exerciseMuscles")).toEqual([]);
+    expect(server.get("users/u2/exerciseMuscles")).toEqual(["press banca"]);
+    expect(directory.calls.filter((call) => call.startsWith("batch"))).toEqual([
+      "batch users/u1/bodyLog",
+      "batch users/u1/exerciseMuscles",
+      "batch users/u1/blocked",
+      "batch users/u1/inbox",
+    ]);
+  });
+
+  it("leaves no held or refused muscle correction on this device (muscle-map D10)", async () => {
+    const mine = createLocalStorageMuscleCorrectionOutbox("u1");
+    mine.store.put?.({ id: "remo", draft: { key: "remo", primary: ["abs"], secondary: [] } });
+    mine.refused.save(["curl"]);
+    expect(localStorage).toHaveLength(2);
+
+    await createFirestoreAccountData({
+      db: {} as never,
+      userId: "u1",
+      email: () => null,
+      discardPendingWrites: mine.discard,
+    }).erase();
+
+    expect(localStorage).toHaveLength(0);
   });
 
   it("erases what this device keeps of the account, such as seen routines (T27)", async () => {

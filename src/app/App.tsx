@@ -12,7 +12,7 @@ import type { PlateSettingsStore } from "../plates/application/ports";
 import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
 import { BodyScreen } from "../body/ui/BodyScreen";
-import type { HistoryLog } from "../history/application/ports";
+import type { HistoryLog, MuscleCorrections } from "../history/application/ports";
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
 import { HistoryScreen } from "../history/ui/HistoryScreen";
@@ -119,6 +119,8 @@ interface AppProps {
   history: HistoryLog;
   /** Body weight and measurements (T2, S8); without it, Profile offers no body log. */
   body?: BodyLog;
+  /** The muscles the user set for their exercises (muscle-map D8, D9); without it, none can be set. */
+  muscleCorrections?: MuscleCorrections;
   /** Without it, Profile offers no Routines section. */
   routines?: RoutineLibrary;
   /** Without it, Profile offers no switch to be found by email. */

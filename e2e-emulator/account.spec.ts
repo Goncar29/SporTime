@@ -8,17 +8,22 @@ import {
   eventually,
   finishStopwatch,
   googleButton,
+  idTokenFor,
+  leaveMusclesOnDevice,
+  musclesOnDevice,
   openBody,
   openTab,
   saveBodyDay,
   saveWorkout,
   savedButton,
+  setMuscles,
   signIn,
   signInAs,
   signOut,
   startButton,
   stored,
   storedBody,
+  storedMuscles,
   storedNames,
   uniqueName,
 } from "./helpers";
@@ -122,6 +127,40 @@ test("deleting removes everything the account held, and nobody else's data", asy
     ),
   );
   expect(leftovers).toEqual([]);
+});
+
+test("deleting removes the muscles set for exercises, sent or not, and nobody else's (muscle-map D10)", async ({
+  page,
+}) => {
+  const other = await signInAs(await openedPage(page), uniqueName("other"));
+  await setMuscles("owner", other, "press banca", ["deltoids"]);
+  await signOut(page);
+  const name = uniqueName("leaving");
+  const uid = await signInAs(page, name);
+  const owner = await idTokenFor(name);
+  expect(owner.uid).toBe(uid);
+  // Through the rules, as the app writes them.
+  await setMuscles(owner.idToken, uid, "press banca", ["chest"], ["triceps"]);
+  await setMuscles(owner.idToken, uid, "jalon al pecho", ["upperBack"]);
+  expect(await storedMuscles(uid)).toEqual({
+    "press banca": [["chest"], ["triceps"]],
+    "jalon al pecho": [["upperBack"], []],
+  });
+  expect(await leaveMusclesOnDevice(page, uid)).toHaveLength(2);
+
+  await openDeleteDialog(page);
+  await markPage(page);
+  await acceptDeletion(page);
+  await reloaded(page);
+  await expect(googleButton(page)).toBeVisible({ timeout: 60_000 });
+
+  expect(await accountExists(uid)).toBe(false);
+  expect(await musclesOnDevice(page)).toEqual([]);
+  expect(await stored(uid, "exerciseMuscles")).toEqual([]);
+  expect(await storedMuscles(other)).toEqual({ "press banca": [["deltoids"], []] });
+  // Nothing held here recreates one later.
+  await page.waitForTimeout(3_000);
+  expect(await stored(uid, "exerciseMuscles")).toEqual([]);
 });
 
 test("deleting more than one batch of documents leaves nothing", async ({ page }) => {

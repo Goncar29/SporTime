@@ -8,7 +8,7 @@ import { useAuth } from "../auth/ui/AuthGate";
 import type { BodyLog } from "../body/application/ports";
 import type { ContactStore } from "../contacts/application/ports";
 import type { DirectoryListing } from "../directory/application/ports";
-import type { HistoryLog } from "../history/application/ports";
+import type { HistoryLog, MuscleCorrections } from "../history/application/ports";
 import type { RoutineLibrary, SeenRoutines } from "../routines/application/ports";
 import type { PendingAdd } from "../share/application/ports";
 import type { BlockedSenders, InboxReceiving, RoutineSharing } from "../sharing/application/ports";
@@ -24,6 +24,11 @@ export interface UserStores {
    * the body log is not offered.
    */
   body?: BodyLog;
+  /**
+   * The muscles the user set for their exercises (muscle-map D8, D9); erased with the account, and
+   * from this device on sign-out. None where they cannot be set.
+   */
+  muscleCorrections?: MuscleCorrections;
   routines: RoutineLibrary;
   /** Who the user keeps as contacts; erased with the account and from this device on sign-out. */
   contacts: ContactStore;
@@ -122,6 +127,7 @@ export function SignedInApp({
       workouts={stores.workouts}
       history={stores.history}
       body={stores.body}
+      muscleCorrections={stores.muscleCorrections}
       routines={stores.routines}
       directory={directory}
       contactStore={stores.contacts}

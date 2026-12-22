@@ -23,7 +23,15 @@ interface StoredDocument {
 /** Reads what the server really holds, bypassing the rules and the page. */
 export async function stored(
   uid: string,
-  kind: "workouts" | "history" | "routines" | "contacts" | "inbox" | "blocked" | "bodyLog",
+  kind:
+    | "workouts"
+    | "history"
+    | "routines"
+    | "contacts"
+    | "inbox"
+    | "blocked"
+    | "bodyLog"
+    | "exerciseMuscles",
 ): Promise<StoredDocument[]> {
   const response = await fetch(`http://${DOCUMENTS}/users/${uid}/${kind}?pageSize=300`, {
     headers: { Authorization: "Bearer owner" },
@@ -317,8 +325,12 @@ export async function idTokenFor(name: string): Promise<{ uid: string; idToken: 
   return { uid: body.localId, idToken: body.idToken };
 }
 
-/** A field value in Firestore's REST encoding, including floats, for hand-crafted writes. */
-export type RawValue = { stringValue: string } | { integerValue: string } | { doubleValue: number };
+/** A field value in Firestore's REST encoding, including floats and lists, for hand-crafted writes. */
+export type RawValue =
+  | { stringValue: string }
+  | { integerValue: string }
+  | { doubleValue: number }
+  | { arrayValue: { values: RawValue[] } };
 
 /**
  * Writes one document as a signed-in user would, through the security rules, with `updatedAt`
@@ -342,6 +354,58 @@ export async function writeAs(idToken: string, path: string, fields: Record<stri
   });
   return response.status;
 }
+
+const textList = (values: string[]): RawValue => ({
+  arrayValue: { values: values.map((stringValue) => ({ stringValue })) },
+});
+
+/**
+ * Sets an exercise's muscles, by its key, as the account `idToken` belongs to and through the
+ * security rules; "owner" stands for the emulator's own token, which bypasses them.
+ */
+export async function setMuscles(
+  idToken: string,
+  uid: string,
+  exercise: string,
+  primary: string[],
+  secondary: string[] = [],
+) {
+  const status = await writeAs(idToken, `users/${uid}/exerciseMuscles/${exercise}`, {
+    primary: textList(primary),
+    secondary: textList(secondary),
+  });
+  if (status !== 200) throw new Error(`Firestore emulator answered ${status}`);
+}
+
+/** The muscles the server holds as set by a user, by exercise key: primary, then secondary. */
+export const storedMuscles = async (uid: string) =>
+  Object.fromEntries(
+    (await stored(uid, "exerciseMuscles")).map(({ name, fields }) => [
+      name.split("/").pop() ?? "",
+      [fields.primary, fields.secondary].map((list) =>
+        (list?.arrayValue?.values ?? []).map(({ stringValue }) => stringValue),
+      ),
+    ]),
+  );
+
+/**
+ * Leaves on this device what an earlier visit may have: a correction not sent yet and the key of
+ * one the server refused. Answers their storage keys.
+ */
+export const leaveMusclesOnDevice = (page: Page, uid: string) =>
+  page.evaluate((who) => {
+    const outbox = "sportime.outbox.exerciseMuscles";
+    const draft = { key: "remo", primary: ["upperBack"], secondary: ["biceps"] };
+    localStorage.setItem(`${outbox}#remo.${who}`, JSON.stringify({ id: "remo", draft }));
+    localStorage.setItem(`${outbox}.${who}.refused`, JSON.stringify(["curl"]));
+    return Object.keys(localStorage).filter((name) => name.startsWith(outbox));
+  }, uid);
+
+/** Every storage key of the corrections' outbox on this device, of any account. */
+export const musclesOnDevice = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage).filter((name) => name.startsWith("sportime.outbox.exerciseMuscles")),
+  );
 
 /**
  * Reads, lists or deletes as a signed-in user would, through the security rules; answers the

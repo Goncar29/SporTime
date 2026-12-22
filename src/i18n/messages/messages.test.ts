@@ -523,13 +523,13 @@ it("says body measurements are kept in the account, copied here and erased with 
   const section = (language: "en" | "es", index: number) =>
     MESSAGES[language].privacySections.at(index)!.body;
   expect(section("en", 0)).toContain(
-    "We also keep your saved workouts, routines, finished sessions and the body weight and measurements you log, so you can use them on any device.",
+    "We also keep your saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise, so you can use them on any device.",
   );
   expect(section("es", 0)).toContain(
-    "También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas y el peso y las medidas corporales que anotas, para que puedas usarlos en cualquier dispositivo.",
+    "También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas, el peso y las medidas corporales que anotas y los músculos que asignas a un ejercicio, para que puedas usarlos en cualquier dispositivo.",
   );
-  expect(section("en", 2)).toContain("finished sessions, body measurements, contacts");
-  expect(section("es", 2)).toContain("sesiones terminadas, medidas corporales, contactos");
+  expect(section("en", 2)).toContain("finished sessions, body measurements,");
+  expect(section("es", 2)).toContain("sesiones terminadas, medidas corporales,");
   expect(section("en", 2)).toContain(
     "Your language choice, your sound settings and your kg/cm or lb/in choice stay here.",
   );
@@ -539,9 +539,25 @@ it("says body measurements are kept in the account, copied here and erased with 
   expect(section("en", -1)).toContain("your finished sessions, your body weight and measurements,");
   expect(section("es", -1)).toContain("tus sesiones terminadas, tu peso y tus medidas corporales,");
   expect(MESSAGES.en.deleteAccountWarning).toContain(
-    "the people you blocked and your body weight and measurements.",
+    "the people you blocked, your body weight and measurements and",
   );
   expect(MESSAGES.es.deleteAccountWarning).toContain(
-    "las personas que bloqueaste y tu peso y tus medidas corporales.",
+    "las personas que bloqueaste, tu peso y tus medidas corporales y",
   );
+});
+
+it("says the muscles set for an exercise are kept, copied here and erased with the account (muscle-map D10)", () => {
+  const english = "the muscles you set for an exercise";
+  const spanish = "los músculos que asignas a un ejercicio";
+  // What we keep, on this device, and removing your data.
+  for (const index of [0, 2, 4]) {
+    expect(MESSAGES.en.privacySections[index]!.body).toContain(english);
+    expect(MESSAGES.es.privacySections[index]!.body).toContain(spanish);
+  }
+  expect(MESSAGES.en.deleteAccountWarning).toContain(english);
+  expect(MESSAGES.es.deleteAccountWarning).toContain(spanish);
+  const deletion = (language: "en" | "es", name: string) =>
+    MESSAGES[language].help.topics.data.steps.find((step) => step.startsWith(name));
+  expect(deletion("en", "“Delete account”")).toContain(english);
+  expect(deletion("es", "«Eliminar cuenta»")).toContain(spanish);
 });

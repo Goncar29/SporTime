@@ -7,7 +7,9 @@ import {
   finishStopwatch,
   googleButton,
   holdWrites,
+  leaveMusclesOnDevice,
   markPage,
+  musclesOnDevice,
   openTab,
   queuedWrites,
   reloaded,
@@ -20,6 +22,7 @@ import {
   stallNetwork,
   startButton,
   stored,
+  storedMuscles,
   storedNames,
   uniqueName,
 } from "./helpers";
@@ -127,6 +130,19 @@ test("signing out sends what is pending first, then erases the account from this
   await expect(savedButton(page, "In flight")).toBeVisible();
   await openTab(page, "History");
   await expect(page.getByRole("listitem")).toHaveCount(1, { timeout: 30_000 });
+});
+
+test("signing out sends a held muscle correction first, then leaves none on this device (muscle-map D10)", async ({
+  page,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("muscles"));
+  expect(await leaveMusclesOnDevice(page, uid)).toHaveLength(2);
+  expect(await storedMuscles(uid)).toEqual({});
+
+  await signOut(page);
+
+  expect(await storedMuscles(uid)).toEqual({ remo: [["upperBack"], ["biceps"]] });
+  expect(await musclesOnDevice(page)).toEqual([]);
 });
 
 test("offline, signing out warns, and Stay keeps the session and sends the change later", async ({
