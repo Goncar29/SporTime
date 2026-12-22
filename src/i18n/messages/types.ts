@@ -5,6 +5,8 @@ import type { ContactRefusal } from "../../contacts/domain/contact";
 import type { DeliveryOutcome } from "../../sharing/application/ports";
 import type { ShareProblem } from "../../sharing/domain/sharedCopy";
 import type { ExportColumn } from "../../history/domain/export";
+import type { MuscleRole } from "../../history/domain/muscles/muscleLoad";
+import type { MuscleGroupId } from "../../history/domain/muscles/muscleGroups";
 import type { RecordKind } from "../../history/domain/records";
 import type { GroupError } from "../../routines/domain/groups";
 import type { SoundSwitch } from "../../timer/domain/soundSettings";
@@ -623,4 +625,25 @@ export interface Messages {
    * session, by its routine name, isolated, and `when` as its row shows it; why follows apart.
    */
   sessionUpdateFailedOf(name: string, when: string): string;
+  /** The session detail's muscle map (muscle-map T3; S2, S3, D3-D5): its title and each group. */
+  musclesWorked: string;
+  muscleGroups: Record<MuscleGroupId, string>;
+  /** The captions of the body seen from the front and from the back. */
+  muscleFront: string;
+  muscleBack: string;
+  /** The legend's ends, from the lightest red to the strongest (D3). */
+  muscleLegendFewer: string;
+  muscleLegendMore: string;
+  muscleSecondaryHalf: string;
+  /** A count of sets, `written` being `sets` in the language's numbers (it may be 1.5). */
+  muscleSets(sets: number, written: string): string;
+  /** Whether a muscle is an exercise's primary or secondary one (D5). */
+  muscleRoles: Record<MuscleRole, string>;
+  /** The panel of a muscle chosen that no exercise of the session worked. */
+  muscleNotWorked: string;
+  muscleClose: string;
+  /** The text alternative to the map: the muscles worked as a list (D3). */
+  musclesList: string;
+  /** Before the names of the exercises with no muscles assigned (D4). */
+  musclesUnassigned: string;
 }

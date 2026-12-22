@@ -1,0 +1,77 @@
+# Muscle map in the session detail
+
+Objective: a front and back body map in a routine session's detail, with each muscle group colored by how many sets of that session worked it, and the muscles of each exercise guessed from its name and correctable by the user.
+Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap; feature 7 (routine groups) is PR #47.
+
+## Specs
+
+- S1. User's idea: "mi idea es implemetar con el historial de la seccion de rutinas, asi como tenemos la grafica con los ejercicios de las rutinas mostrando en forma de grafica implementar en la misma seccion cuando veamos la grafica ver algo como un cuerpo humano marcado por secciones divididas de msculos y que estos esten marcados con color segun el ejercicio que se realizo algo como la imagen que esta guardada en la crpeta de descarga con este nombre: WhatsApp Image 2026-12-22 at 12.29.00 PM.jpeg". The reference image shows a dark screen titled "Visualización", with grey front and back bodies whose worked muscles (chest, shoulders, arms, upper back) are red.
+- S2. Answers to the decisions form:
+  - mapping: "C. Mixto: diccionario automático + corrección desde la pantalla del cuerpo (recomendado)";
+  - period: "Una sesión (al abrir el detalle)";
+  - color: "Intensidad según cantidad de series (más series, rojo más fuerte)";
+  - secondary muscles: "Contarlos a media intensidad";
+  - "Tocar un músculo muestra qué ejercicios y cuántas series lo trabajaron": yes.
+- S3. Placement (user): "si eso mismo", confirming the agent's proposal of the session detail screen (History → tap a session), below the exercises table.
+
+## Decisions (agent-owned, proposed to the user)
+
+- D1. Drawing: the path data of react-native-body-highlighter (MIT, "Copyright (c) 2022 ELABBASSI Hicham", https://github.com/HichamELBSI/react-native-body-highlighter) is copied into our own React SVG component: male front and back, left and right paths, with no runtime dependency. Its MIT notice is kept next to the copied data. The colors come from the app's theme; the regions not in D2 (head, hair, hands, feet, ankles, knees, neck) stay neutral.
+- D2. Muscle groups: chest, deltoids, biceps, triceps, forearms, abs, obliques, trapezius, upper back (lats included), lower back, glutes, quadriceps, hamstrings, adductors, calves; tibialis optional. Each one maps to the source's slugs.
+- D3. Each exercise has primary and secondary muscle groups. A primary group gets 1 per set done and a secondary group gets 0.5. The color scale goes from the neutral body color (0) up to the strongest red at the session's highest value, in a few steps. A legend explains the scale. A text list gives the same information for accessibility.
+- D4. Dictionary: a bundled ES/EN keyword dictionary for common gym exercises, matched against the normalized name (lowercase, no accents, words). Unknown exercises are listed as "sin músculos asignados" and color nothing.
+- D5. Tapping a muscle lists that session's exercises that work it, with their sets, primary or secondary.
+- D6. Corrections (second slice): the user can set an exercise's primary and secondary muscles from the map's panel. They are stored per user in Firestore, keyed by the normalized exercise name, and apply to the whole history. This needs new Firestore rules and their tests (risk item 2), so it gets its own commit, its own PR and a verify.
+
+## Tasks
+
+- [x] T1 (S1, S2, D1, D2, D3) MuscleMap SVG component (front + back) from the copied paths, with the MIT notice and intensity coloring; unit tests. Route: worker, test-first. Commit: see L3
+- [x] T2 (S2, D2-D5) Domain: muscle groups, ES/EN dictionary, name normalization, session → per-muscle set weight (primary 1, secondary 0.5), muscle → exercises. Route: worker, test-first. Commit: see L4
+- [x] T3 (S2, S3, D3, D5) Session detail integration: the map below the exercises table, legend, tap panel, text list, unassigned exercises, i18n, README, e2e. Route: worker, test-first. Commit: see L5
+- [ ] T4 (S2, D6) User corrections: Firestore per-user mapping, rules and rules tests, editor in the tap panel, offline behaviour like other saves. Route: worker, test-first; risk 2, so its own commit, PR and verify. Commit:
+
+## Log
+
+- L1 (2026-12-22): The user's request, verbatim: "tengo una idea que podriamos implementar, pero hablemos de como hacerlo porque no es tan sencillo si no me equivoco, mi idea es implemetar con el historial de la seccion de rutinas, asi como tenemos la grafica con los ejercicios de las rutinas mostrando en forma de grafica implementar en la misma seccion cuando veamos la grafica ver algo como un cuerpo humano marcado por secciones divididas de msculos y que estos esten marcados con color segun el ejercicio que se realizo algo como la imagen que esta guardada en la crpeta de descarga con este nombre: WhatsApp Image 2026-12-22 at 12.29.00 PM.jpeg".
+- L2 (2026-12-22): Facts and research.
+  - Exercise names are free text (`Exercise.name`, src/routines/domain/routine.ts:31), and there is no exercise catalog.
+  - SVG research (gentle-ai-explore) compared four sources:
+    - react-native-body-highlighter: MIT, curved paths, slugs listed in D2. Chosen.
+    - react-muscle-highlighter: a port of it whose LICENSE has no copyright line.
+    - react-body-highlighter: polygon shapes, coarser.
+    - Open-Muscle-Map: new, and the origin of its shapes is unclear.
+    - Wikimedia's "Muscles_front_and_back.svg" was rejected because it is CC BY-SA.
+  - The source has no separate lats (they are in upper-back) and a single deltoid region per view.
+- L3 (2026-12-22): T1 done in src/history/ui/muscleMap/.
+  - bodyPaths.ts holds the male front and back paths of react-native-body-highlighter at commit 446e6c004d131795fb4f7d0c5532446a59f63eca, generated from assets/bodyFront.ts and assets/bodyBack.ts. It keeps each region's slug and its left, right and common paths, in the source's drawing order. Its header has the source URL and the LICENSE text verbatim. The view boxes come from components/SvgMaleWrapper.tsx: "0 0 724 1448" for the front and "724 0 724 1448" for the back. The file is 47,051 bytes, 20,705 gzipped. The source's silhouette border path is not copied.
+  - types.ts declares MuscleGroupId, SLUG_GROUP and intensityStep. SLUG_GROUP maps each source slug to a group, or to null for head, hair, neck, hands, knees, ankles and feet. intensityStep turns a level into a step: 0 when the level is absent or not above 0, else its quartile from 1 to 4.
+  - MuscleMap draws the front and back as figures captioned by frontLabel and backLabel. Each mapped region is a `<g>` with data-group and data-intensity, colored by a CSS-module class: neutral #3d434e, then reds #6e2b27, #a3322a, #db3f2e and #ff5c45. With onSelect, a group is a button: tabIndex 0, aria-label from labels, aria-pressed, and click, Enter or Space call onSelect. Without onSelect, the svg is aria-hidden. The selected group is drawn again on top as a stroke-only overlay.
+  - Evidence: RED was 8 of 9 tests failing against a stub that returned null ("Unable to find an accessible element with the role "figure" and name "Front""). The MIT-notice test passed already, because the data file was generated before the test was written. GREEN: `vp test run src/history/ui/muscleMap` passed 9 of 9. `vp check --fix` and `vp check` passed with no warnings, lint errors or type errors.
+  - Not checked in a browser: what the gaps between regions look like without the source's silhouette border, and whether the focus stroke shows on every device.
+- L4 (2026-12-22): T2 by gentle-ai-worker, in src/history/domain/muscles/.
+  - Contents: MUSCLE_GROUPS (16 ids); `muscleKey`, the name normalizer used for matching, renamed by the parent from normalizeExerciseName, which clashed with routine.ts's storage normalizer; an ES/EN dictionary of 45 ordered entries matched on whole words, plurals and filler words; sessionMuscleLoad (primary 1 per set, secondary 0.5, primary wins, duplicates merged, an unassigned list, contributions per group); toLevels; exercisesOfSession(Pick<RoutineSessionDraft,"exercises">), which skips unnamed exercises.
+  - RED: 128 failed / 1 passed. GREEN: 129/129. vp check passes.
+  - Known limits: "Press banca" and "Press de banca" stay separate lines in the load, though both map to the same muscles. A bare "press" or "extension" is left unknown on purpose.
+- L5 (2026-12-22): T3 by gentle-ai-worker.
+  - What: src/history/ui/muscleMap/SessionMuscles.tsx (with its CSS module), rendered by SessionDetail below the exercises table, keyed by the session id. It is a region "Muscles worked" / "Músculos trabajados" holding:
+    - the MuscleMap fed with `toLevels(sessionMuscleLoad(exercisesOfSession(session), guessMuscles))`;
+    - a legend "Fewer sets", the four reds (a new MuscleScale export of MuscleMap, which shares the map's palette variables), "More sets", and "Secondary muscles count half a set.";
+    - on selecting a muscle, a panel region named by the muscle that lists "<exercise> — N sets · Primary|Secondary", or "No exercise of this session worked it.". Selecting it again or Close clears it, and Close returns the focus to the muscle;
+    - "No muscles assigned: …" / "Sin músculos asignados: …";
+    - a `<details>` "List of muscles worked" with each worked group and its set weight, most worked first.
+  - Nothing is rendered when no exercise with sets has a name, nor for timer sessions.
+  - MuscleGroupId has one source: ui/muscleMap/types.ts re-exports the domain's type.
+  - i18n: 16 group labels as `muscleGroups: Record<MuscleGroupId, string>`, plus the captions Front/Frente and Back/Espalda, and the legend, panel, list and unassigned strings. README's Session detail row has one sentence about the map.
+  - Evidence:
+    - RED: 7 new SessionDetail tests failed with "Unable to find an accessible element with the role "region" and name "Muscles worked"" (or the Spanish name). The "shows nothing" test passed already, as it should. GREEN: `vp test run src/history/ui/SessionDetail.test.tsx --testTimeout=60000` passed 33 of 33.
+    - `vp check --fix && vp check` passed. The full `vp test run --testTimeout=60000` exited 0: 128 files, 1963 tests, no "Unhandled".
+    - `npx playwright test e2e/history-edit.spec.ts` passed 5 of 5, with a new test at 320 px. That test sees the map, Chest at step 4 and the legend, taps the chest, sees its panel, closes it, opens the text list, and checks there is no horizontal overflow at each step.
+    - Screenshot at 390x844 (not committed): /tmp/muscle-map.png.
+  - The e2e test had no RED run: it was written after the implementation.
+  - The formatter realigned README's whole feature table, because that column grew.
+- L6 (2026-12-22): Merged origin/main (routine groups #47) into this branch at 67d6f39. The README table conflict was resolved by keeping main's Supersets row and this branch's Session detail row.
+  - Checks: vp check passes; unit tests 2066/2066 with no unhandled errors; e2e 67/67.
+  - Native assess: medium tier, not due (under_budget).
+  - Deployed to hosting:pruebas for the user's device check.
+  - The pruebas site uses the same Firestore project, and so the same rules, as live.
+- L7 (2026-12-22): The user's device check on pruebas: "se ve muy bien". The only unassigned exercise was "Vuelos posteriores en banco a 45°", a rear delt fly on an incline bench; the user linked a TikTok video explaining it. Added "vuelo posterior" to the rear delt entry, which gives deltoids as primary and upper back and trapezius as secondary. Test-first: RED 2 failed / 103 passed; GREEN 132/132 in the muscles domain. vp check passes.
