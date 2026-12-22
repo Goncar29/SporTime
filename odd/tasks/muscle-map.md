@@ -14,6 +14,8 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - "Tocar un músculo muestra qué ejercicios y cuántas series lo trabajaron": yes.
 - S3. Placement (user): "si eso mismo", confirming the agent's proposal of the session detail screen (History → tap a session), below the exercises table.
 
+- S4. Corrections flow, after the agent explained it (correct from the map and from the routine editor, stored by exercise name): "ahh bien me parece perfecto, dime pero no estaria bueno que cuando realices la edicion de ese musculo puedas obtener la opcion de editar todos los demas? en caso de que la app se equivoque? tu que dices que seria lo mejor?". The agent proposed a "Revisar músculos de esta sesión" list and a "Mis ejercicios" list in Profile, and split T4 into two PRs. User: "perfecto vamos por eso".
+
 ## Decisions (agent-owned, proposed to the user)
 
 - D1. Drawing: the path data of react-native-body-highlighter (MIT, "Copyright (c) 2022 ELABBASSI Hicham", https://github.com/HichamELBSI/react-native-body-highlighter) is copied into our own React SVG component: male front and back, left and right paths, with no runtime dependency. Its MIT notice is kept next to the copied data. The colors come from the app's theme; the regions not in D2 (head, hair, hands, feet, ankles, knees, neck) stay neutral.
@@ -28,7 +30,14 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T1 (S1, S2, D1, D2, D3) MuscleMap SVG component (front + back) from the copied paths, with the MIT notice and intensity coloring; unit tests. Route: worker, test-first. Commit: see L3
 - [x] T2 (S2, D2-D5) Domain: muscle groups, ES/EN dictionary, name normalization, session → per-muscle set weight (primary 1, secondary 0.5), muscle → exercises. Route: worker, test-first. Commit: see L4
 - [x] T3 (S2, S3, D3, D5) Session detail integration: the map below the exercises table, legend, tap panel, text list, unassigned exercises, i18n, README, e2e. Route: worker, test-first. Commit: see L5
-- [ ] T4 (S2, D6) User corrections: Firestore per-user mapping, rules and rules tests, editor in the tap panel, offline behaviour like other saves. Route: worker, test-first; risk 2, so its own commit, PR and verify. Commit:
+- [ ] T4a (S2, S4, D6) PR A, corrections at the core:
+  - the "Músculos de X" sheet: each muscle group is Principal, Secundario or No, with "Usar lo detectado por la app";
+  - Firestore per-user mapping keyed by muscleKey, with its rules and rules tests;
+  - offline behaviour like other saves;
+  - a ✎ on unassigned exercises and in the muscle panel;
+  - a "Revisar músculos de esta sesión" list that shows every exercise with its muscles, "automático" or "tuyo", and a ✎, and returns to the list after saving.
+    Route: worker, test-first; risk 2, so its own commit, PR and verify. Commit:
+- [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
 
 ## Log
 
@@ -75,3 +84,4 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - Deployed to hosting:pruebas for the user's device check.
   - The pruebas site uses the same Firestore project, and so the same rules, as live.
 - L7 (2026-12-22): The user's device check on pruebas: "se ve muy bien". The only unassigned exercise was "Vuelos posteriores en banco a 45°", a rear delt fly on an incline bench; the user linked a TikTok video explaining it. Added "vuelo posterior" to the rear delt entry, which gives deltoids as primary and upper back and trapezius as secondary. Test-first: RED 2 failed / 103 passed; GREEN 132/132 in the muscles domain. vp check passes.
+- L8 (2026-12-22): The user asked how to correct muscles. The flow was agreed: the same sheet opens from the map, from the routine editor and from the lists; the correction is stored once by exercise name and applies to all past and future sessions; "Vuelos posteriores" and "Vuelo posterior" are different names. A per-session review list and a "Mis ejercicios" list were added. Wizards and bulk edits were rejected because they add complexity for little value. T4 was split into T4a (PR A) and T4b (PR B), to start after feature-help.
