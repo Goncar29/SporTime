@@ -52,7 +52,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T3 (S2, S3, D3, D5) Session detail integration: the map below the exercises table, legend, tap panel, text list, unassigned exercises, i18n, README, e2e. Route: worker, test-first. Commit: see L5
 - [x] T4a1 (S2, S4, D6, D8, D10) Storage: domain, port, Firestore/outbox/fake adapters, rules with rules tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, so its own commit and verify. Commit: see L10
 - [x] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit: see L12
-- [ ] T4a2b (S4, D12) Fix the Judgment Day findings. Route: worker, test-first; risk 1, so verify and native review after. Commit:
+- [x] T4a2b (S4, D12) Fix the Judgment Day findings. Route: worker, test-first; risk 1, so verify and native review after. Commit: see L14
 - [ ] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence:
 - [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
 
@@ -139,3 +139,19 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - A late refusal writes an exercise key back after account deletion: JD-A-003, JD-B-005 (SUGGESTION, both; reproduced by B).
   - JD-A-004 (key collisions in other scripts), JD-B-004 (refusals lost on reload), JD-B-006 (the dialog escapes `inert`): SUGGESTION.
   - The sheet now highlights only the chosen roles (635ee2d), reviewed by eye at 390x844.
+- L14 (2026-12-22): T4a2b by gentle-ai-worker, test-first. All of D12, with the real adapter, outbox, hook and App over an in-memory Firestore (`src/history/infrastructure/testing/deviceFirestore.ts`) that starts late, answers from its cache and refuses late, which the earlier memory store could not do.
+  - (a) `MuscleCorrections.subscribe` also tells who answered: `device` (only what is held here), `cache` or `server`. The hook turns it into loading, cached or confirmed, plus failed. The adapter listens with `includeMetadataChanges` and drops news that change nothing, so there are no extra repaints. The sheet keeps only the touched choices; the rest follow what applies.
+  - (b) After an error the hook ignores that subscription. History opened again, "Reintentar" and any change start a new one.
+  - (c) A removal is held as `{ key, removed: true }` in the same outbox, with the same versions as a save. Any other shape is read as a correction or dropped. `remove` now settles like `save`: once the account is ready and the server answers.
+  - (d) After a discard, or once another tab ended the session, the refused list is not written. A change held later, as after a failed deletion, opens it again. main.tsx discards once more after the account is removed.
+  - (e) Every refusal of an exercise's last change is kept in the refused list, whichever visit made it.
+  - (f) The dialog's portal is inert while the App is blocked, Escape does not close it, and it gets its focus back if the session does not end.
+  - (g) `muscleKey` removes marks only from Latin letters. Every Latin character of the basic plane keeps its old key, checked one by one. The longest key is now 160 characters (40 Greek letters with three marks each); the rules' limit of 400 stays.
+  - RED: 16 App-level, 8 storage and 7 name tests failed on the old code, the first one storing the guess over the stored correction. GREEN: unit 2353/2353, rules 317/317, e2e 76/76, emulator e2e 68/68, vp check clean. The Playwright tests were written after the code, so they had no RED.
+  - Mutations, all 19 caught and restored: the nine asked for, and ten more (metadata changes off, repeats told, no notice of a change, no new read after a save, a held removal not hiding, another tab's end ignored, the refused list closed for good, only old refusals kept, Escape closing, focus not given back).
+  - No shared code changed. Same flaws elsewhere, NOT fixed here:
+    - (b) `outbox.ts` still tells its subscribers what it holds after the listener failed, which `useLiveList` takes as an answer: contacts, blocked senders, body log and history.
+    - (c) A removal only calls `deleteDoc`: firestoreContactStore.ts:148, firestoreBlockedSenders.ts:136, firestoreBodyLog.ts:297.
+    - (d) The body log's refused days can be written after a discard: firestoreBodyLog.ts:204.
+    - (f) HelpDialog.tsx:50 is also outside `inert`; it is only text.
+  - Not proven or open: a refusal that arrives while no page is open is still never heard (L12); the refusal notices against real rules; the wiring in main.tsx for (d), beyond the deletion and sign-out e2e tests; a real phone or screen reader. The list of the session still says "automático" for a guess while the corrections load or cannot be read; only its sheet says so.

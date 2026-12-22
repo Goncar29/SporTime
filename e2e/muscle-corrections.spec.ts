@@ -4,6 +4,8 @@ import { openTab } from "./helpers";
 /** The fake signed-in user's history and corrections (see fakeHistoryLog, fakeMuscleCorrections). */
 const HISTORY_KEY = "sportime.fakeHistory.e2e-user";
 const CORRECTIONS_KEY = "sportime.fakeExerciseMuscles.e2e-user";
+/** How the fake store answers a read: "loading", "failed", "cached", or the server when empty. */
+const READ_KEY = `${CORRECTIONS_KEY}.read`;
 
 const ISOLATE = (name: string) => `\u2068${name}\u2069`;
 /** As long as a name can be, with nowhere to break it. */
@@ -44,6 +46,13 @@ const TEXT = {
     yours: "yours",
     notRecognised: "not recognised",
     close: "Close",
+    cancel: "Cancel",
+    loading: "Reading your corrections…",
+    failed: "Your corrections could not be read, so this exercise cannot be edited yet.",
+    tryAgain: "Try again",
+    unchecked:
+      "Not connected to the server: if you corrected this exercise on another device, saving replaces that correction.",
+    changed: "This exercise's correction changed while you were editing: saving replaces it.",
   },
   es: {
     start: /^Iniciar/,
@@ -67,6 +76,13 @@ const TEXT = {
     yours: "tuyo",
     notRecognised: "no reconocido",
     close: "Cerrar",
+    cancel: "Cancelar",
+    loading: "Leyendo tus correcciones…",
+    failed: "No se pudieron leer tus correcciones, así que aún no puedes editar este ejercicio.",
+    tryAgain: "Reintentar",
+    unchecked:
+      "Sin conexión con el servidor: si corregiste este ejercicio en otro dispositivo, al guardar reemplazas esa corrección.",
+    changed: "La corrección de este ejercicio cambió mientras editabas: al guardar, la reemplazas.",
   },
 } as const;
 
@@ -92,6 +108,16 @@ const storedCorrections = (page: Page) =>
         }[]
       ).map(({ key, primary, secondary }) => ({ key, primary, secondary })),
     CORRECTIONS_KEY,
+  );
+
+/** Changes what the fake store keeps, as the server or another device would, and has it look. */
+const storeSays = (page: Page, key: string, value: string) =>
+  page.evaluate(
+    ([key, value]) => {
+      localStorage.setItem(key!, value!);
+      window.dispatchEvent(new StorageEvent("storage", { key: key! }));
+    },
+    [key, value],
   );
 
 /** Neither the page nor an open dialog scrolls sideways, and the dialog is inside the screen. */
@@ -225,6 +251,68 @@ for (const language of ["en", "es"] as const) {
       await expect(pencil(muscles, "Malabares")).toBeVisible();
       expect(await storedCorrections(page)).toEqual([]);
       await fits(page);
+    });
+
+    test("nothing can be edited until the corrections are read, and what saving would replace is said; it all fits a 320 px phone (D12)", async ({
+      page,
+    }) => {
+      await seed(page);
+      await page.addInitScript((key) => {
+        localStorage.setItem(key, "loading");
+      }, READ_KEY);
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto("/");
+      await expect(page.getByRole("button", { name: t.start })).toBeVisible();
+      await openTab(page, t.history);
+      await page.getByRole("button", { name: t.open("Push") }).click();
+      await page.getByRole("button", { name: t.edit("Malabares"), exact: true }).click();
+      const sheet = page.getByRole("dialog", { name: t.sheet("Malabares") });
+      const save = sheet.getByRole("button", { name: t.save, exact: true });
+      const checked = (muscle: string, option: string) =>
+        sheet
+          .getByRole("group", { name: muscle, exact: true })
+          .getByRole("radio", { name: option, exact: true });
+
+      await expect(sheet.getByRole("status")).toHaveText(t.loading);
+      await expect(sheet.getByRole("radio")).toHaveCount(0);
+      await expect(save).toHaveCount(0);
+      await expect(sheet.getByRole("button", { name: t.cancel })).toBeFocused();
+      await fits(page);
+
+      await storeSays(page, READ_KEY, "failed");
+      await expect(sheet.getByRole("alert")).toHaveText(t.failed);
+      await expect(save).toHaveCount(0);
+      const tryAgain = sheet.getByRole("button", { name: t.tryAgain });
+      await expect(tryAgain).toBeFocused();
+      await fits(page);
+
+      // Only this device's copy answers, which has none for this exercise.
+      await storeSays(page, READ_KEY, "cached");
+      await tryAgain.click();
+      await expect(sheet.getByText(t.unchecked)).toBeVisible();
+      await expect(checked(t.chest, t.no)).toBeFocused();
+      await fits(page);
+      await mark(sheet, t.calves, t.secondary);
+
+      // Then the one another device made arrives: what was touched stays over it.
+      await storeSays(
+        page,
+        CORRECTIONS_KEY,
+        JSON.stringify([
+          { id: "1", key: "malabares", primary: ["forearms", "calves"], secondary: [] },
+        ]),
+      );
+      await storeSays(page, READ_KEY, "");
+      await expect(sheet.getByRole("alert")).toHaveText(t.changed);
+      await expect(sheet.getByText(t.unchecked)).toHaveCount(0);
+      await expect(checked(t.forearms, t.primary)).toBeChecked();
+      await expect(checked(t.calves, t.secondary)).toBeChecked();
+      await fits(page);
+      await save.click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(await storedCorrections(page)).toEqual([
+        { key: "malabares", primary: ["forearms"], secondary: ["calves"] },
+      ]);
     });
   });
 }
