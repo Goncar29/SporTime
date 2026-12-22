@@ -1,3 +1,4 @@
+Status (2026-12-21): DONE and live. Merged to main via #41 and #45 (e02840a); deployed to the live site by the user. Only open item: iPhone behaviour, from production feedback (T4).
 Objective: make the timer tones and the voice announcements audible while other music plays, on Android and iPhone.
 Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21): L2. iOS research: L3.
 
@@ -138,3 +139,10 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
   - e2e soundSettings + timer + cueClips 15/15 with TMPDIR=/tmp. vp check --fix and vp check pass.
 - L19 (2026-12-21): Delivery, user's choice "Sí, pushear y abrir los PRs": four chained PRs, none merged, nothing deployed to live. #41 feat/audio-louder-tones (645dbcb) → main; #42 feat/audio-volume-beep (e15273c) → #41; #43 feat/audio-android-clips (c613ab6) → #42; #44 feat/audio-over-music (this branch) → #43. gh was logged in on this PC as Goncar29 (device code). Open: iPhone check from production feedback.
 - L20 (2026-12-21): CI on the chain: #43 "Check, unit tests and build" failed with 4 unhandled rejections (all 1812 tests passed) from the AbortError fallback test, which rejected a promise for every clip. Fixed on feat/audio-android-clips in e69cf98 (mockImplementationOnce) and merged into this branch (5dd4c9e, kept this branch's version). Local filter only showed totals, which hid it; check exit codes, not only totals. Final CI: #41-#44 all 3 checks pass (check/unit/build, Firestore rules, e2e).
+- L21 (2026-12-21): Closure.
+  - The user merged #41-#44 and deployed hosting:live. The live bundle was checked: the hold clip, the Apple WebKit gate and the CSP `media-src 'self' blob:` are all there.
+  - #42-#44 had been merged into their stacked base branches, so main only got #41. #45 (feat/audio-android-clips → main, 18 commits, +1110/-46) passed CI and was merged by the user (e02840a). main now has the same tree as the feature's last commit f9a3b26.
+  - All six chain branches were deleted, local and remote. Each one was first checked to contain no non-merge commit missing from main.
+  - Lesson for chained PRs: before merging the next PR, retarget it to main, or delete the merged base branch so GitHub retargets it.
+  - Still open: T4 iPhone (including the silent switch). The user has no iPhone; it will come from users in production.
+  - For the next session on another PC: Engram is local to each PC (Engram Cloud is not enabled), so this document is the record. Test deploys go only to https://sportime-pruebas.web.app with `firebase deploy --only hosting:pruebas`. Never create hosting preview channels: each new domain needs Google sign-in setup in the Google Cloud and Firebase consoles (L15).
