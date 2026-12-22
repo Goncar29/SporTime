@@ -50,6 +50,7 @@ Branch: feat/feature-help, from feat/muscle-map at 6138fb2. Merge main into it o
 - [x] T3 (S2, D4, D5) What's new (the one-time sheet and the Profile list) and the "Cómo usar" guide in Profile; README; tests and e2e. Route: worker, test-first. Commit: see L6
 
 - [x] T5 (S5, D7, D8) Account-date rule for What's new; a multi-topic "?"; one "?" in the routine editor. Route: worker, test-first. Commit: see L8
+- [ ] T6 (D7, L10) Review and verify follow-ups: W1, W2, R3-001, R3-002, and a privacy regression test. Route: worker, test-first. Commit:
 
 ## Log
 
@@ -66,3 +67,10 @@ Branch: feat/feature-help, from feat/muscle-map at 6138fb2. Merge main into it o
   - AuthGate.test: the sign-in note assertion was updated to the new text. The privacy-screen assertion keeps the unchanged first clause.
   - Checks: focused account/auth/i18n/help 352/352; vp check passes.
   - Risk: item 2. Auth code changed: toUser reads metadata.creationTime, the session snapshot strips fields, and the fake auth has a creation time. The independent verify is therefore required.
+- L10 (2026-12-22): Evidence on 1d95fc3.
+  - Checks: vp check passes; unit tests 2195/2195 with no unhandled errors; e2e 72/72; rules 296/296; emulator e2e 62/62. Deployed to pruebas.
+  - Native review: the whole branch exceeded the reviewer context budget (lens_context_budget_exceeded), so the auth commit 1d95fc3 was reviewed alone, escalated as item 2. review-acfcebad98b813be (tier high, 857 lines) was approved and acknowledged, with suggestions R3-001 (a storage write-back during render in WhatsNew), R3-002 (an empty fake creation time parses as epoch) and R3-003 (the day-granularity edge, which is accepted as D7 says).
+  - Independent verify (gentle-ai-verify) found no blockers. 12 of 12 mutations were caught. The fake auth is absent from the production build, and the session snapshot keeps the same 4 fields as on main.
+    - W1: the privacy texts say "the date you created your Google account", but Firebase metadata.creationTime is the first sign-in to SporTime.
+    - W2: when storage is full and a value already exists, What's new can come back at every start.
+  - T6 was added for these fixes.
