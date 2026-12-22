@@ -167,6 +167,19 @@ const edited: Routine = {
   stages: [{ exercises: [{ name: "Dips", repsMin: 12 }] }],
 };
 const { notes: _dropped, ...withoutNotes } = edited;
+/** Two exercises done back to back for 3 rounds (routine-groups T2, S2). */
+const grouped: Routine = {
+  ...edited,
+  stages: [
+    {
+      exercises: [
+        { name: "Dips", repsMin: 12 },
+        { name: "Curl", repsMin: 10 },
+      ],
+    },
+  ],
+  groups: [{ stage: 0, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+};
 
 type Guard = <T>(write: () => Promise<T>) => Promise<T>;
 
@@ -327,6 +340,20 @@ describe("writes while another tab may be signing out", () => {
     expect(firestore.deleteDoc).toHaveBeenCalledWith({ path: PATH });
   });
 
+  it("saves a new routine's groups as one string beside its lines (routine-groups T2, D1)", async () => {
+    firestore.setDoc.mockImplementation((ref) => {
+      firestore.cached.add(ref.path);
+      return Promise.resolve();
+    });
+    const { library } = setup();
+    const { id: _id, ...groupedDraft } = grouped;
+    await expect(library.save(groupedDraft)).resolves.toBeUndefined();
+    expect(firestore.setDoc).toHaveBeenCalledWith(
+      { path: "users/u1/routines/new-id" },
+      { ...toStoredRoutine(groupedDraft), groups: "0:0-1:3:90" },
+    );
+  });
+
   it("passes on the server's refusal of an update made while holding the lock", async () => {
     firestore.cached.add(PATH);
     firestore.onServer.add(PATH);
@@ -361,7 +388,11 @@ describe("update", () => {
     const { library } = setup();
     await library.update(edited);
     const { id: _id, ...editedDraft } = edited;
-    expect(firestore.updateDoc).toHaveBeenCalledWith({ path: PATH }, toStoredRoutine(editedDraft));
+    // Without groups, the stored ones are removed (routine-groups T2).
+    expect(firestore.updateDoc).toHaveBeenCalledWith(
+      { path: PATH },
+      { ...toStoredRoutine(editedDraft), groups: firestore.deleted },
+    );
     expect(firestore.setDoc).not.toHaveBeenCalled();
   });
 
@@ -372,8 +403,28 @@ describe("update", () => {
     const { id: _id, ...editedDraft } = withoutNotes;
     expect(firestore.updateDoc).toHaveBeenCalledWith(
       { path: PATH },
-      { ...toStoredRoutine(editedDraft), notes: firestore.deleted },
+      { ...toStoredRoutine(editedDraft), notes: firestore.deleted, groups: firestore.deleted },
     );
+  });
+
+  it("writes the groups of an edited routine as their stored string (routine-groups T2, D1)", async () => {
+    firestore.cached.add(PATH);
+    const { library } = setup();
+    await library.update(grouped);
+    const { id: _id, ...groupedDraft } = grouped;
+    expect(toStoredRoutine(groupedDraft).groups).toBe("0:0-1:3:90");
+    expect(firestore.updateDoc).toHaveBeenCalledWith({ path: PATH }, toStoredRoutine(groupedDraft));
+  });
+
+  it("removes the stored groups when the edit leaves none, keeping every exercise (routine-groups T2)", async () => {
+    firestore.cached.add(PATH);
+    const { library } = setup();
+    const { groups: _groups, ...ungrouped } = grouped;
+    await library.update(ungrouped);
+    const { id: _id, ...ungroupedDraft } = ungrouped;
+    const sent = firestore.updateDoc.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect(sent).toEqual({ ...toStoredRoutine(ungroupedDraft), groups: firestore.deleted });
+    expect(sent.stages).toEqual(toStoredRoutine(grouped).stages);
   });
 
   it("only revises a save still waiting in the outbox, writing nothing twice", async () => {
@@ -479,6 +530,18 @@ describe("receive (T26, S12; T29 W2)", () => {
     expect(firestore.calls.indexOf(`transaction set ${COPY_PATH}`)).toBeLessThan(
       firestore.calls.indexOf("unlock"),
     );
+  });
+
+  it("stores a received routine's groups with it (routine-groups T3, S6)", async () => {
+    const { id: _id, ...groupedDraft } = {
+      ...received,
+      stages: grouped.stages,
+      groups: grouped.groups,
+    };
+    const { library } = setup();
+    await expect(library.receive({ ...groupedDraft, id: "copy-1" })).resolves.toBeUndefined();
+    expect(firestore.transactionWrites).toEqual([[COPY_PATH, toStoredRoutine(groupedDraft)]]);
+    expect((firestore.transactionWrites[0]![1] as { groups?: string }).groups).toBe("0:0-1:3:90");
   });
 
   it("leaves a routine the server already holds as it is: received before, maybe edited since", async () => {

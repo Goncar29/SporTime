@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
@@ -13,6 +13,7 @@ import {
   type Sender,
   type Stage,
 } from "../domain/routine";
+import { groupLetter, stageGroups, type ExerciseGroup } from "../domain/groups";
 import { ReceivedFrom } from "./ReceivedFrom";
 import styles from "./RoutineView.module.css";
 
@@ -178,7 +179,12 @@ export function RoutineView({
 
       {routine.stages.length === 0 && <p className={styles.empty}>{t.noStagesYet}</p>}
       {routine.stages.map((stage, index) => (
-        <StageTable key={index} stage={stage} position={index + 1} />
+        <StageTable
+          key={index}
+          stage={stage}
+          position={index + 1}
+          groups={stageGroups(routine.groups, index)}
+        />
       ))}
 
       {confirming && (
@@ -217,6 +223,13 @@ type Column = "reps" | "rest" | "weight";
 interface StageTableProps {
   stage: Stage;
   position: number;
+  /** The stage's supersets and circuits, by their first exercise (S1, S2; stageGroups). */
+  groups: readonly ExerciseGroup[];
+}
+
+/** Where an exercise stands in its group, like A1; only for a grouped exercise. */
+interface Placement {
+  tag: string;
 }
 
 /** A link safe to open and the site it goes to. */
@@ -234,8 +247,12 @@ function safeLink({ link }: Exercise): SafeLink | undefined {
   return typeof href === "string" ? { href, host: linkHost(href) } : undefined;
 }
 
-function StageTable({ stage, position }: StageTableProps) {
+function StageTable({ stage, position, groups }: StageTableProps) {
   const { t, language } = useI18n();
+  /** The group holding each exercise, or undefined. */
+  const groupOf = stage.exercises.map((_, index) =>
+    groups.find((group) => group.first <= index && index <= group.last),
+  );
   const headingId = useId();
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1, useGrouping: false });
 
@@ -244,13 +261,15 @@ function StageTable({ stage, position }: StageTableProps) {
     label: string;
     /** Shown instead of the label on a phone too narrow for it. */
     short?: string;
-    value: (exercise: Exercise) => string;
+    value: (exercise: Exercise, grouped: boolean) => string;
   }[] = [
     { id: "reps", label: t.reps, short: t.repsShort, value: (exercise) => formatReps(exercise) },
     {
       id: "rest",
       label: t.restTime,
-      value: ({ restSeconds }) => (restSeconds === undefined ? "" : formatRest(restSeconds)),
+      // D2: inside a group an exercise's own rest is not used, so it is not shown.
+      value: ({ restSeconds }, grouped) =>
+        restSeconds === undefined || grouped ? "" : formatRest(restSeconds),
     },
     {
       id: "weight",
@@ -261,8 +280,46 @@ function StageTable({ stage, position }: StageTableProps) {
   ];
   // A column no exercise of the stage fills only takes room on a narrow screen.
   const shown = columns.filter((column) =>
-    stage.exercises.some((exercise) => column.value(exercise) !== ""),
+    stage.exercises.some(
+      (exercise, index) => column.value(exercise, groupOf[index] !== undefined) !== "",
+    ),
   );
+  const rowsOf = (from: number, to: number, letter?: string) =>
+    stage.exercises
+      .slice(from, to + 1)
+      .map((exercise, offset) => (
+        <ExerciseRows
+          key={from + offset}
+          exercise={exercise}
+          columns={shown}
+          placement={letter === undefined ? undefined : { tag: `${letter}${offset + 1}` }}
+        />
+      ));
+  // Ungrouped exercises in one body each run, as before; each group in a body of its own, under
+  // a header row with its rounds and rest (S3, S4).
+  const bodies: ReactNode[] = [];
+  let next = 0;
+  for (const group of groups) {
+    if (group.first > next) {
+      bodies.push(<tbody key={`plain:${next}`}>{rowsOf(next, group.first - 1)}</tbody>);
+    }
+    const letter = groupLetter(groups, group);
+    const title = t.groupTitle(group.last - group.first + 1, letter);
+    bodies.push(
+      <tbody key={`group:${group.first}`} className={styles.groupBody}>
+        <tr className={styles.groupHeader}>
+          <th scope="rowgroup" colSpan={shown.length + 1}>
+            {t.groupSummary(title, group.rounds, formatRest(group.restSeconds))}
+          </th>
+        </tr>
+        {rowsOf(group.first, group.last, letter)}
+      </tbody>,
+    );
+    next = group.last + 1;
+  }
+  if (next < stage.exercises.length) {
+    bodies.push(<tbody key={`plain:${next}`}>{rowsOf(next, stage.exercises.length - 1)}</tbody>);
+  }
 
   return (
     <section className={styles.stage}>
@@ -297,11 +354,7 @@ function StageTable({ stage, position }: StageTableProps) {
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {stage.exercises.map((exercise, index) => (
-                <ExerciseRows key={index} exercise={exercise} columns={shown} />
-              ))}
-            </tbody>
+            {bodies}
           </table>
         </div>
       )}
@@ -311,7 +364,9 @@ function StageTable({ stage, position }: StageTableProps) {
 
 interface ExerciseRowsProps {
   exercise: Exercise;
-  columns: readonly { id: Column; value: (exercise: Exercise) => string }[];
+  columns: readonly { id: Column; value: (exercise: Exercise, grouped: boolean) => string }[];
+  /** Its place in a group, shown before its name; undefined when it is not grouped. */
+  placement?: Placement;
 }
 
 /**
@@ -319,7 +374,7 @@ interface ExerciseRowsProps {
  * stage with links has the same columns as one without), and its notes on a full-width row right
  * below when it has any.
  */
-function ExerciseRows({ exercise, columns }: ExerciseRowsProps) {
+function ExerciseRows({ exercise, columns, placement }: ExerciseRowsProps) {
   const { t } = useI18n();
   const link = safeLink(exercise);
   const cells = columns.length + 1;
@@ -328,6 +383,11 @@ function ExerciseRows({ exercise, columns }: ExerciseRowsProps) {
       <tr className={exercise.notes === undefined ? undefined : styles.withNotes}>
         <td className={styles.name}>
           <span className={styles.nameLine}>
+            {placement !== undefined && (
+              <>
+                <span className={styles.groupTag}>{placement.tag}</span>{" "}
+              </>
+            )}
             {exercise.name === undefined ? EMPTY : <bdi>{exercise.name}</bdi>}
             {link !== undefined && (
               <a
@@ -363,7 +423,7 @@ function ExerciseRows({ exercise, columns }: ExerciseRowsProps) {
         </td>
         {columns.map((column) => (
           <td key={column.id} className={styles.narrow}>
-            {column.value(exercise) || EMPTY}
+            {column.value(exercise, placement !== undefined) || EMPTY}
           </td>
         ))}
       </tr>

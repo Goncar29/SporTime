@@ -335,6 +335,9 @@ function largestRoutine(stages: number = L.stages): StoredRoutine {
   });
 }
 
+/** The longest groups string the rules take (STORED_GROUPS): 70 groups and 69 separators. */
+const LONGEST_GROUPS = Array.from({ length: 70 }, () => "9:13-14:20:3600").join(";");
+
 const base = "https://lh3.googleusercontent.com/";
 const longestToken = {
   ...aliceToken,
@@ -347,6 +350,13 @@ describe("the largest copy with the blocked check (T27, L6)", () => {
     await seed(blockedPath("bob", "carol"), { name: "Carol", email: "carol@example.com" });
     const largest = largestRoutine();
     expect(largest.stages).toHaveLength(L.stages);
+    expect(await sent(asAlice(longestToken), copyOf(largest, longestToken))).toBe(true);
+  });
+
+  it("is still accepted with the longest groups too (routine-groups T3, D6)", async () => {
+    await seed(blockedPath("bob", "carol"), { name: "Carol", email: "carol@example.com" });
+    const largest = { ...largestRoutine(), groups: LONGEST_GROUPS };
+    expect(LONGEST_GROUPS).toHaveLength(1119);
     expect(await sent(asAlice(longestToken), copyOf(largest, longestToken))).toBe(true);
   });
 
@@ -393,28 +403,48 @@ describe("the largest copy with the blocked check (T27, L6)", () => {
       await lifted.cleanup();
     });
 
+    /** The most full stages a copy from the longest sender is accepted with. */
+    async function fullStagesThatFit(groups?: string): Promise<number> {
+      const db = lifted
+        .authenticatedContext("alice", longestToken)
+        .firestore() as unknown as Firestore;
+      const full = largestRoutine(1);
+      let fit = 0;
+      for (let stages = 1; stages <= LIFTED; stages++) {
+        const copy = {
+          ...copyOf(full, longestToken),
+          stages: Array.from({ length: stages }, () => full.stages[0]!),
+          ...(groups === undefined ? {} : { groups }),
+        };
+        const id = `budget-${groups === undefined ? "" : "g"}${stages}`;
+        const ok = await setDoc(doc(db, inboxPath("bob", id)), copy).then(
+          () => true,
+          () => false,
+        );
+        if (!ok) break;
+        fit = stages;
+      }
+      return fit;
+    }
+
     it(
       "keeps a stage of headroom over the limit of 10 with the longest sender",
       { timeout: 60_000 },
       async () => {
-        const db = lifted
-          .authenticatedContext("alice", longestToken)
-          .firestore() as unknown as Firestore;
-        const full = largestRoutine(1);
-        let fit = 0;
-        for (let stages = 1; stages <= LIFTED; stages++) {
-          const copy = {
-            ...copyOf(full, longestToken),
-            stages: Array.from({ length: stages }, () => full.stages[0]!),
-          };
-          const ok = await setDoc(doc(db, inboxPath("bob", `budget-${stages}`)), copy).then(
-            () => true,
-            () => false,
-          );
-          if (!ok) break;
-          fit = stages;
-        }
+        const fit = await fullStagesThatFit();
         console.warn(`Inbox create with the blocked check: ${fit} full stages fit`);
+        expect(fit).toBeGreaterThan(L.stages);
+      },
+    );
+
+    it(
+      "keeps a stage of headroom with the longest groups too (routine-groups T3, D6)",
+      { timeout: 60_000 },
+      async () => {
+        const fit = await fullStagesThatFit(LONGEST_GROUPS);
+        console.warn(
+          `Inbox create with the blocked check and the longest groups: ${fit} full stages fit`,
+        );
         expect(fit).toBeGreaterThan(L.stages);
       },
     );

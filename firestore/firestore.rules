@@ -186,15 +186,25 @@ service cloud.firestore {
             && sender.photo.matches('https://([a-z0-9-]+\\.)*googleusercontent\\.com/[^\\p{Cc}\\p{Z}]*')));
     }
 
+    // Supersets and circuits (routine-groups D1, D6): the optional `groups` of a routine or a copy
+    // is one string, `stage:first-last:rounds:rest` for each group joined by ';' (STORED_GROUPS in
+    // src/routines/domain/groups.ts, written out here; a test holds the two equal): stage 0 to 9,
+    // exercises 0 to 14, rounds 1 to 20, rest 0 to 3600 seconds, no leading zeros, at most 70
+    // groups. A value that is not text fails `matches`, which refuses. Whether a group fits its
+    // stage or overlaps another is the app's to check: reading a routine drops such a group, and a
+    // copy holding one is not received. Exercise lines keep their format, so an app from before
+    // groups still reads every exercise of a routine. One check per write, never per stage.
+
     // The name, stages and createdAt are required: each fails to evaluate where it is read when
     // missing, which refuses, so no hasAll is spent on them (T29: the sender's photo needed the room).
     function isRoutine(data) {
-      return data.keys().hasOnly(['name', 'notes', 'stages', 'createdAt', 'receivedFrom'])
+      return data.keys().hasOnly(['name', 'notes', 'stages', 'createdAt', 'receivedFrom', 'groups'])
         && isLine(data.name, 40)
         && (!('notes' in data) || isNotes(data.notes, 500))
         && isStages(data.stages)
         && isTimestamp(data.createdAt)
-        && (!('receivedFrom' in data) || isSender(data.receivedFrom));
+        && (!('receivedFrom' in data) || isSender(data.receivedFrom))
+        && (!('groups' in data) || data.groups.matches('[0-9]:(?:1[0-4]|[0-9])-(?:1[0-4]|[0-9]):(?:20|1[0-9]|[1-9]):(?:3600|3[0-5][0-9][0-9]|[12][0-9]{3}|[1-9][0-9]{0,2}|0)(?:;[0-9]:(?:1[0-4]|[0-9])-(?:1[0-4]|[0-9]):(?:20|1[0-9]|[1-9]):(?:3600|3[0-5][0-9][0-9]|[12][0-9]{3}|[1-9][0-9]{0,2}|0)){0,69}'));
     }
 
     // A name as the directory keeps it (directoryName): one line of up to 100 characters, possibly
@@ -322,7 +332,10 @@ service cloud.firestore {
     //                                 googleusercontent.com (isGooglePhoto); left out otherwise;
     //   sentAt                        request.time, so serverTimestamp() and nothing else;
     //   name, notes (optional), stages  the routine, as in isRoutine but checked strictly
-    //                                 (isSharedExercises); no createdAt, the recipient sets it.
+    //                                 (isSharedExercises); no createdAt, the recipient sets it;
+    //   groups (optional)             the routine's groups, as in isRoutine (routine-groups T3).
+    //                                 An app from before groups does not know the key, so it
+    //                                 shows such a copy by its sender instead of receiving it.
     // The sender's email must be verified and the recipient one of their contacts (S7 "Solo quien
     // me tiene en contactos": the sender added the recipient), and the recipient can still be found
     // by email (T29 W1, "Exigir que siga encontrable"): the directory entry under the email the
@@ -340,7 +353,7 @@ service cloud.firestore {
       return request.auth.uid != recipient
         && request.auth.token.email_verified == true
         && data.keys().hasAll(['fromUid', 'fromEmail', 'fromName', 'sentAt', 'name', 'stages'])
-        && data.keys().hasOnly(['fromUid', 'fromEmail', 'fromName', 'fromPhoto', 'sentAt', 'name', 'notes', 'stages'])
+        && data.keys().hasOnly(['fromUid', 'fromEmail', 'fromName', 'fromPhoto', 'sentAt', 'name', 'notes', 'stages', 'groups'])
         && data.fromUid == request.auth.uid
         && data.fromEmail == request.auth.token.email
         && data.fromName == request.auth.token.get('name', '')
@@ -351,6 +364,7 @@ service cloud.firestore {
         && data.name.matches('[^\\p{C}\\p{Z}\\x{061C}\\x{08E2}\\x{0890}-\\x{0891}\\x{110BD}\\x{110CD}\\x{13430}-\\x{1345F}\\x{1BCA0}-\\x{1BCA3}\\x{2060}-\\x{206F}\\x{FFF0}-\\x{FFFF}\\x{E0000}-\\x{E0FFF}][^\\p{Cc}]{0,39}')
         && (!('notes' in data) || data.notes.matches('[^\\p{C}\\p{Z}\\x{061C}\\x{08E2}\\x{0890}-\\x{0891}\\x{110BD}\\x{110CD}\\x{13430}-\\x{1345F}\\x{1BCA0}-\\x{1BCA3}\\x{2060}-\\x{206F}\\x{FFF0}-\\x{FFFF}\\x{E0000}-\\x{E0FFF}][^\\x00-\\x09\\x0B-\\x1F\\x7F-\\x9F]{0,499}'))
         && isSharedStages(data.stages)
+        && (!('groups' in data) || data.groups.matches('[0-9]:(?:1[0-4]|[0-9])-(?:1[0-4]|[0-9]):(?:20|1[0-9]|[1-9]):(?:3600|3[0-5][0-9][0-9]|[12][0-9]{3}|[1-9][0-9]{0,2}|0)(?:;[0-9]:(?:1[0-4]|[0-9])-(?:1[0-4]|[0-9]):(?:20|1[0-9]|[1-9]):(?:3600|3[0-5][0-9][0-9]|[12][0-9]{3}|[1-9][0-9]{0,2}|0)){0,69}'))
         && get(/databases/$(database)/documents/directory/$(get(/databases/$(database)/documents/users/$(request.auth.uid)/contacts/$(recipient)).data.email)).data.uid == recipient
         && !exists(/databases/$(database)/documents/users/$(recipient)/blocked/$(request.auth.uid));
     }

@@ -166,9 +166,13 @@ export function createFirestoreRoutineLibrary(
         if (heldHere && !(await isInLocalCache(() => getDocFromCache(ref)))) return null;
         const stored = toStoredRoutine(draft);
         // An update, unlike setDoc, fails for a routine deleted elsewhere instead of bringing it back.
-        // It merges top-level fields, so notes the edit cleared must be removed explicitly.
+        // It merges top-level fields, so notes or groups the edit cleared must be removed explicitly.
         const updated = answerLater(
-          updateDoc(ref, { ...stored, notes: stored.notes ?? deleteField() }),
+          updateDoc(ref, {
+            ...stored,
+            notes: stored.notes ?? deleteField(),
+            groups: stored.groups ?? deleteField(),
+          }),
         );
         await inLocalCache(ref);
         return updated;
