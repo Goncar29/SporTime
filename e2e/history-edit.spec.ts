@@ -536,6 +536,52 @@ test.describe("in English", () => {
   });
 });
 
+test.describe("the muscles worked (muscle-map T3)", () => {
+  // A phone: the muscle is tapped.
+  test.use({ locale: "en-US", hasTouch: true });
+
+  test("a routine session shows its muscle map below the exercises, a tapped muscle lists its exercises, and it all fits a 320 px phone (S2, S3, D3, D5)", async ({
+    page,
+  }) => {
+    await seed(page, [OLD, TARGET]);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openApp(page);
+    const fits = async () => {
+      const { scroll, client } = await pageFits(page);
+      expect(scroll).toBeLessThanOrEqual(client);
+    };
+
+    await opener(page, ISOLATE("Legs"), await dateTime(page, "en", TARGET.finishedAt)).click();
+    const muscles = page.getByRole("region", { name: "Muscles worked" });
+    await expect(muscles).toBeVisible();
+    for (const name of ["Front", "Back"]) {
+      const box = (await muscles.getByRole("figure", { name, exact: true }).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+    }
+    // Bench press, 2 sets: the chest is the most worked, so the strongest red.
+    const chest = muscles.getByRole("button", { name: "Chest", exact: true });
+    await expect(chest).toHaveAttribute("data-intensity", "4");
+    await expect(muscles.getByText("Fewer sets", { exact: true })).toBeVisible();
+    await expect(muscles.getByText("More sets", { exact: true })).toBeVisible();
+    await fits();
+
+    // A tap on the muscle itself opens its panel; Close closes it.
+    await chest.locator("path").first().tap();
+    await expect(chest).toHaveAttribute("aria-pressed", "true");
+    const panel = page.getByRole("region", { name: "Chest", exact: true });
+    await expect(panel.getByRole("listitem")).toHaveText(["Bench press — 2 sets · Primary"]);
+    await fits();
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+
+    // The same as text, for whoever does not see the colors.
+    await muscles.getByText("List of muscles worked", { exact: true }).click();
+    await expect(muscles.getByRole("listitem").first()).toHaveText("Chest: 2 sets");
+    await fits();
+  });
+});
+
 test.describe("en español", () => {
   test.use({ locale: "es-AR" });
 

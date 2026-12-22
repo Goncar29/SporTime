@@ -18,6 +18,7 @@ import {
   type SessionEditErrors,
   type SetEdit,
 } from "../domain/sessionEdit";
+import { SessionMuscles } from "./muscleMap/SessionMuscles";
 import styles from "./SessionDetail.module.css";
 
 const EMPTY = "—";
@@ -221,6 +222,8 @@ export function SessionDetail({ entry, now, onSave, onBack }: SessionDetailProps
                 </button>
               </div>
               <ExercisesTable exercises={entry.exercises} />
+              {/* Its own selection for each session (muscle-map T3). */}
+              <SessionMuscles key={entry.id} session={entry} />
             </>
           ) : (
             <TimerSettings config={entry.config} marks={entry.marks} />

@@ -1,12 +1,15 @@
-.map {
+.map,
+.scale {
   /* The body a grey a little lighter than the lines, on the dark surface, as in the reference
-     (S1); then four reds, each stronger than the last (D3). */
+     (S1); then four reds, each stronger than the last (D3). The legend's scale shares them. */
   --body: #3d434e;
   --muscle-1: #6e2b27;
   --muscle-2: #a3322a;
   --muscle-3: #db3f2e;
   --muscle-4: #ff5c45;
+}
 
+.map {
   display: flex;
   justify-content: center;
   gap: 8px;
@@ -59,6 +62,35 @@
 
 .step4 {
   fill: var(--muscle-4);
+}
+
+/* The legend's reds, one swatch each, lightest first. */
+.scale {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 3px;
+}
+
+.swatch {
+  width: 22px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.swatch.step1 {
+  background: var(--muscle-1);
+}
+
+.swatch.step2 {
+  background: var(--muscle-2);
+}
+
+.swatch.step3 {
+  background: var(--muscle-3);
+}
+
+.swatch.step4 {
+  background: var(--muscle-4);
 }
 
 .interactive {

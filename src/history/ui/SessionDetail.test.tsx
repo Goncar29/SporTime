@@ -211,6 +211,194 @@ describe("Session detail (history-session-edit T3, S4, S5, S7, D1)", () => {
   });
 });
 
+describe("Muscles worked (muscle-map T3; S2, S3, D3-D5)", () => {
+  /** Press banca (2 sets): chest primary, triceps and shoulders secondary; Remo (1 set): upper
+   * back primary, biceps, trapezius and shoulders secondary. */
+  const muscles = (language: "en" | "es" = "en") =>
+    within(
+      screen.getByRole("region", {
+        name: language === "en" ? "Muscles worked" : "Músculos trabajados",
+      }),
+    );
+  const openRoutine = (language: "en" | "es" = "en", list?: HistoryEntry[]) => {
+    renderWith(language, list);
+    open(language === "en" ? /^Open .*Día A/ : /^Abrir .*Día A/);
+  };
+  /** Each drawing of a group's button (front and back), as its intensity step. */
+  const steps = (name: string) =>
+    muscles()
+      .getAllByRole("button", { name })
+      .map((button) => button.getAttribute("data-intensity"));
+
+  it("shows the front and back below the exercises, each muscle colored by its sets (S3, D3)", () => {
+    openRoutine();
+    const region = screen.getByRole("region", { name: "Muscles worked" });
+    // Below the exercises table.
+    expect(
+      screen.getByRole("table").compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(muscles().getByRole("figure", { name: "Front" })).toBeInTheDocument();
+    expect(muscles().getByRole("figure", { name: "Back" })).toBeInTheDocument();
+    // Chest 2 (the most), shoulders 1.5, triceps 1, upper back 1, biceps 0.5, trapezius 0.5.
+    expect(steps("Chest")).toEqual(["4"]);
+    expect(steps("Shoulders")).toEqual(["3", "3"]);
+    expect(steps("Triceps")).toEqual(["2", "2"]);
+    expect(steps("Upper back")).toEqual(["2"]);
+    expect(steps("Biceps")).toEqual(["1"]);
+    expect(steps("Trapezius")).toEqual(["1", "1"]);
+    expect(steps("Quadriceps")).toEqual(["0"]);
+    expect(steps("Glutes")).toEqual(["0"]);
+  });
+
+  it("explains the scale with a legend (D3)", () => {
+    openRoutine();
+    expect(muscles().getByText("Fewer sets")).toBeInTheDocument();
+    expect(muscles().getByText("More sets")).toBeInTheDocument();
+    expect(muscles().getByText("Secondary muscles count half a set.")).toBeInTheDocument();
+  });
+
+  it("lists the muscles worked with their sets, as text, most worked first (D3)", () => {
+    openRoutine();
+    const summary = muscles().getByText("List of muscles worked");
+    expect(summary.tagName).toBe("SUMMARY");
+    const list = within(summary.parentElement!).getByRole("list");
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Chest: 2 sets",
+      "Shoulders: 1.5 sets",
+      "Triceps: 1 set",
+      "Upper back: 1 set",
+      "Biceps: 0.5 sets",
+      "Trapezius: 0.5 sets",
+    ]);
+  });
+
+  it("shows a muscle's exercises, sets and role when it is selected, until selected again or closed (D5)", () => {
+    openRoutine();
+    const shoulders = muscles().getAllByRole("button", { name: "Shoulders" })[0]!;
+    expect(screen.queryByRole("region", { name: "Shoulders" })).not.toBeInTheDocument();
+    fireEvent.click(shoulders);
+    expect(shoulders).toHaveAttribute("aria-pressed", "true");
+    const panel = within(screen.getByRole("region", { name: "Shoulders" }));
+    expect(panel.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Press banca — 2 sets · Secondary",
+      "Remo — 1 set · Secondary",
+    ]);
+    fireEvent.click(shoulders);
+    expect(screen.queryByRole("region", { name: "Shoulders" })).not.toBeInTheDocument();
+    expect(shoulders).toHaveAttribute("aria-pressed", "false");
+
+    const chest = muscles().getByRole("button", { name: "Chest" });
+    fireEvent.keyDown(chest, { key: "Enter" });
+    const chestPanel = within(screen.getByRole("region", { name: "Chest" }));
+    expect(chestPanel.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Press banca — 2 sets · Primary",
+    ]);
+    fireEvent.click(chestPanel.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "Chest" })).not.toBeInTheDocument();
+    expect(chest).toHaveFocus();
+
+    // Another session's muscle, not worked in this one.
+    fireEvent.click(muscles().getByRole("button", { name: "Quadriceps" }));
+    const quadriceps = within(screen.getByRole("region", { name: "Quadriceps" }));
+    expect(quadriceps.getByText("No exercise of this session worked it.")).toBeInTheDocument();
+    expect(quadriceps.queryByRole("listitem")).not.toBeInTheDocument();
+  });
+
+  it("lists the exercises with no muscles assigned, which color nothing (D4)", () => {
+    openRoutine("en", [
+      {
+        ...routine,
+        exercises: [
+          { name: "Malabares", sets: [{ reps: 3 }] },
+          { name: "Remo", sets: [{ reps: 12 }] },
+          { name: "Zumba", sets: [{ reps: 1 }, { reps: 1 }] },
+        ],
+      },
+    ]);
+    expect(muscles().getByText(/^No muscles assigned:/).textContent).toBe(
+      "No muscles assigned: Malabares, Zumba",
+    );
+    expect(steps("Upper back")).toEqual(["4"]);
+  });
+
+  it("shows a neutral body and the unassigned exercises when none is known", () => {
+    openRoutine("en", [{ ...routine, exercises: [{ name: "Malabares", sets: [{ reps: 3 }] }] }]);
+    for (const button of muscles().getAllByRole("button", { pressed: false })) {
+      expect(button).toHaveAttribute("data-intensity", "0");
+    }
+    expect(muscles().getByText(/^No muscles assigned:/)).toHaveTextContent(
+      "No muscles assigned: Malabares",
+    );
+    expect(muscles().queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("shows nothing when no exercise has a name to tell its muscles, nor for a timer", () => {
+    openRoutine("en", [{ ...routine, exercises: [{ sets: [{ reps: 5 }] }] }, timer]);
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Muscles worked" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    open(/^Open Tabata/);
+    expect(screen.queryByRole("region", { name: "Muscles worked" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("figure")).not.toBeInTheDocument();
+  });
+
+  it("says it in Spanish", () => {
+    openRoutine("es", [
+      { ...routine, exercises: [...routine.exercises, { name: "Malabares", sets: [{}] }] },
+    ]);
+    expect(muscles("es").getByRole("figure", { name: "Frente" })).toBeInTheDocument();
+    expect(muscles("es").getByRole("figure", { name: "Espalda" })).toBeInTheDocument();
+    expect(muscles("es").getByText("Menos series")).toBeInTheDocument();
+    expect(muscles("es").getByText("Más series")).toBeInTheDocument();
+    expect(
+      muscles("es").getByText("Los músculos secundarios cuentan media serie."),
+    ).toBeInTheDocument();
+    const summary = muscles("es").getByText("Lista de músculos trabajados");
+    expect(
+      within(summary.parentElement!)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Pecho: 2 series",
+      "Hombros: 1,5 series",
+      "Tríceps: 1 serie",
+      "Espalda alta: 1 serie",
+      "Bíceps: 0,5 series",
+      "Trapecios: 0,5 series",
+    ]);
+    expect(muscles("es").getByText(/^Sin músculos asignados:/)).toHaveTextContent(
+      "Sin músculos asignados: Malabares",
+    );
+    fireEvent.click(muscles("es").getAllByRole("button", { name: "Hombros" })[0]!);
+    const panel = within(screen.getByRole("region", { name: "Hombros" }));
+    expect(panel.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Press banca — 2 series · Secundario",
+      "Remo — 1 serie · Secundario",
+    ]);
+    fireEvent.click(panel.getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(muscles("es").getByRole("button", { name: "Cuádriceps" }));
+    expect(
+      within(screen.getByRole("region", { name: "Cuádriceps" })).getByText(
+        "Ningún ejercicio de esta sesión lo trabajó.",
+      ),
+    ).toBeInTheDocument();
+    for (const name of ["Pecho", "Hombros", "Bíceps", "Tríceps", "Antebrazos", "Abdominales"]) {
+      expect(muscles("es").getAllByRole("button", { name }).length, name).toBeGreaterThan(0);
+    }
+    for (const name of ["Oblicuos", "Trapecios", "Espalda alta", "Espalda baja", "Glúteos"]) {
+      expect(muscles("es").getAllByRole("button", { name }).length, name).toBeGreaterThan(0);
+    }
+    for (const name of ["Isquiotibiales", "Aductores", "Gemelos", "Tibial anterior"]) {
+      expect(muscles("es").getAllByRole("button", { name }).length, name).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", () => {
   const form = () => within(screen.getByRole("form", { name: "Edit session" }));
   const exercise = (position: number) =>

@@ -1,23 +1,8 @@
+import type { MuscleGroupId } from "../../domain/muscles/muscleGroups";
 import type { BodySlug } from "./bodyPaths";
 
-/** The muscle groups the map colors (D2). */
-export type MuscleGroupId =
-  | "chest"
-  | "deltoids"
-  | "biceps"
-  | "triceps"
-  | "forearms"
-  | "abs"
-  | "obliques"
-  | "trapezius"
-  | "upperBack"
-  | "lowerBack"
-  | "glutes"
-  | "quadriceps"
-  | "hamstrings"
-  | "adductors"
-  | "calves"
-  | "tibialis";
+/** The muscle groups the map colors (D2): the domain's, the only list of them. */
+export type { MuscleGroupId };
 
 /**
  * The group each region of the drawing belongs to (D2); null for the regions that are not a

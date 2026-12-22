@@ -111,6 +111,17 @@ function View({ parts, viewBox, label, levels, selected, onSelect, labels }: Vie
   );
 }
 
+/** The scale's reds, from the lightest to the strongest, for a legend; decorative (D3). */
+export function MuscleScale() {
+  return (
+    <span className={styles.scale} aria-hidden="true">
+      {STEP_CLASS.slice(1).map((step, index) => (
+        <span key={index} className={`${styles.swatch} ${step}`} data-step={index + 1} />
+      ))}
+    </span>
+  );
+}
+
 /**
  * The body from the front and the back, side by side, each muscle group colored by how much it
  * was worked (T1; S1, S2, D1-D3).
