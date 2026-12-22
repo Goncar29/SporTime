@@ -25,18 +25,24 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - D5. Tapping a muscle lists that session's exercises that work it, with their sets, primary or secondary.
 - D6. Corrections (second slice): the user can set an exercise's primary and secondary muscles from the map's panel. They are stored per user in Firestore, keyed by the normalized exercise name, and apply to the whole history. This needs new Firestore rules and their tests (risk item 2), so it gets its own commit, its own PR and a verify.
 
+- D8. Storage of corrections (T4a), after the L9 map:
+  - Path `users/{uid}/exerciseMuscles/{muscleKey}`, fields exactly `primary` (list), `secondary` (list) and `updatedAt`. A flat document with a natural id, like the body log. "Usar lo detectado por la app" deletes it.
+  - A correction needs at least one muscle; no group repeats or sits in both lists; only the 16 known ids. The sheet cannot save with nothing marked, and says why.
+  - An exercise whose key is empty ("!!!", emoji only) cannot be corrected: no ✎, and the domain refuses it. The rule bounds the id length loosely, not at 40, because the key can be longer than the name.
+  - Reading is lenient: unknown groups are dropped, and a correction left with none counts as no correction.
+  - The adapter follows firestoreBodyLog's version/answered logic, NOT firestoreBlockedSenders, whose `has` would silently drop a second edit of the same exercise made offline.
+- D9. A correction replaces the guess completely for every session with that key, past and future. One live subscription at App level (like contacts), so the map repaints at once and T4b can share it. While corrections have not loaded, the map uses the guesses.
+- D10. Everything that erases or lists user data learns the new collection: account deletion (before blocked; inbox stays last), outbox discard, send before sign-out, the other-tab lock, the fake adapters, the privacy texts, the delete warning and the help texts. The export stays as it is: it covers training history and body log, not app settings or routines.
+- D11. UI: one modal with two views, the session's list and the sheet for one exercise. Opened from the list, saving or going back returns to the list; opened from a ✎ on the map, it closes to the map. Native radios per muscle group (Principal / Secundario / No), preset with what applies now.
+
 ## Tasks
 
 - [x] T1 (S1, S2, D1, D2, D3) MuscleMap SVG component (front + back) from the copied paths, with the MIT notice and intensity coloring; unit tests. Route: worker, test-first. Commit: see L3
 - [x] T2 (S2, D2-D5) Domain: muscle groups, ES/EN dictionary, name normalization, session → per-muscle set weight (primary 1, secondary 0.5), muscle → exercises. Route: worker, test-first. Commit: see L4
 - [x] T3 (S2, S3, D3, D5) Session detail integration: the map below the exercises table, legend, tap panel, text list, unassigned exercises, i18n, README, e2e. Route: worker, test-first. Commit: see L5
-- [ ] T4a (S2, S4, D6) PR A, corrections at the core:
-  - the "Músculos de X" sheet: each muscle group is Principal, Secundario or No, with "Usar lo detectado por la app";
-  - Firestore per-user mapping keyed by muscleKey, with its rules and rules tests;
-  - offline behaviour like other saves;
-  - a ✎ on unassigned exercises and in the muscle panel;
-  - a "Revisar músculos de esta sesión" list that shows every exercise with its muscles, "automático" or "tuyo", and a ✎, and returns to the list after saving.
-    Route: worker, test-first; risk 2, so its own commit, PR and verify. Commit:
+- [ ] T4a1 (S2, S4, D6, D8, D10) Storage: domain, port, Firestore/outbox/fake adapters, rules with rules tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, so its own commit and verify. Commit:
+- [ ] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit:
+- [ ] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence:
 - [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
 
 ## Log
@@ -85,3 +91,4 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - The pruebas site uses the same Firestore project, and so the same rules, as live.
 - L7 (2026-12-22): The user's device check on pruebas: "se ve muy bien". The only unassigned exercise was "Vuelos posteriores en banco a 45°", a rear delt fly on an incline bench; the user linked a TikTok video explaining it. Added "vuelo posterior" to the rear delt entry, which gives deltoids as primary and upper back and trapezius as secondary. Test-first: RED 2 failed / 103 passed; GREEN 132/132 in the muscles domain. vp check passes.
 - L8 (2026-12-22): The user asked how to correct muscles. The flow was agreed: the same sheet opens from the map, from the routine editor and from the lists; the correction is stored once by exercise name and applies to all past and future sessions; "Vuelos posteriores" and "Vuelo posterior" are different names. A per-session review list and a "Mis ejercicios" list were added. Wizards and bulk edits were rejected because they add complexity for little value. T4 was split into T4a (PR A) and T4b (PR B), to start after feature-help.
+- L9 (2026-12-22): Started on feat/muscle-corrections from main 749d77c. gentle-ai-explore mapped the storage patterns; D8-D11 come from it. Accepted limit: an older cached version of the app that deletes an account does not know this collection and would leave it behind, as with every collection added before.
