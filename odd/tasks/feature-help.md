@@ -50,7 +50,7 @@ Branch: feat/feature-help, from feat/muscle-map at 6138fb2. Merge main into it o
 - [x] T3 (S2, D4, D5) What's new (the one-time sheet and the Profile list) and the "Cómo usar" guide in Profile; README; tests and e2e. Route: worker, test-first. Commit: see L6
 
 - [x] T5 (S5, D7, D8) Account-date rule for What's new; a multi-topic "?"; one "?" in the routine editor. Route: worker, test-first. Commit: see L8
-- [ ] T6 (D7, L10) Review and verify follow-ups: W1, W2, R3-001, R3-002, and a privacy regression test. Route: worker, test-first. Commit:
+- [x] T6 (D7, L10) Review and verify follow-ups: W1, W2, R3-001, R3-002, and a privacy regression test. Route: worker, test-first. Commit: see L11
 
 ## Log
 
@@ -74,3 +74,10 @@ Branch: feat/feature-help, from feat/muscle-map at 6138fb2. Merge main into it o
     - W1: the privacy texts say "the date you created your Google account", but Firebase metadata.creationTime is the first sign-in to SporTime.
     - W2: when storage is full and a value already exists, What's new can come back at every start.
   - T6 was added for these fixes.
+- L11 (2026-12-22): T6 implemented by the worker (D7, L10); not yet committed.
+  - W1: Firebase `metadata.creationTime` is the first sign-in to Sportime, so the texts now say "the date you started using Sportime" / "la fecha en que empezaste a usar Sportime" (the app's own spelling, as in "Install Sportime"): the sign-in notes and the first Privacy section (EN/ES; "only to know which news to show you; that date is not stored" kept), the README Account row ("your first sign-in") and Help row ("released after you started using Sportime"; "someone who started after a feature never sees it"), and the `User.createdAt` comment. New `src/i18n/messages/privacyHonesty.test.ts`: no EN/ES message text matches the old notes without the date (`only use your name, email and profile photo.`, `Solo usamos tu nombre, correo y foto de perfil.`) or calls it the creation date (`date you created`, `fecha en que (la )creaste`), and both sign-in notes and privacy bodies name the start date. `AuthGate.test` asserts the new note and privacy clause.
+  - W2: `HelpStore.set` now throws when the value cannot be kept; `localStorageHelpStore.set` lets `setItem`'s error through. `helpProgress` writes through `keep()`: `dismissTip` and `markNewsSeen` still never throw (the tip still goes away for the visit), and `newsToShow` returns [] when the write-back fails, whatever `get()` returns, so a full storage with an older value no longer brings the sheet back at every start. The blocked case (reads null) is unchanged.
+  - R3-001: `WhatsNew` reads the entries (`newsToShow`, which writes back) in an effect once the creation time is known, no longer in a state initialiser or during render. Tested with `renderToString` (render only, no effects, paused and not): no write; then a client render writes back and shows the sheet.
+  - R3-002: `fakeAuthGateway` reads an empty or blank `sportime.fakeAuthCreatedAt` (and a non-number) as unknown, never 0 (1970). New `fakeAuthGateway.test.ts`.
+  - RED: `vp test run src/auth/ui/AuthGate.test.tsx src/i18n/messages/privacyHonesty.test.ts src/auth/infrastructure/fakeAuthGateway.test.ts src/help` 10 failed (AuthGate 2, privacy 3, fake auth "" read as createdAt, full-store `newsToShow` 2 and `set` not throwing, `WhatsNew` render write "called 1 times"). GREEN: `vp test run src/auth src/i18n src/help src/app` 28 files, 543 tests passed. Mutation: dropping the W2 guard (`keep(store, state);` without `return []`) failed 2 tests (whatsNew and localStorageHelpStore W2), then was restored.
+  - Checks: `vp check --fix && vp check` exit 0 (488 files formatted, 404 linted/type-checked); `vp test run --testTimeout=60000` exit 0, 143 files, 2205 tests, no "Unhandled"; `npx playwright test e2e/whats-new.spec.ts e2e/feature-help.spec.ts e2e/auth.spec.ts` 9 passed (no e2e asserts the sign-in note text; the unit tests do).

@@ -119,7 +119,7 @@ export const es: Messages = {
   continueWithGoogle: "Continuar con Google",
   signingIn: "Abriendo Google…",
   signInDataNote:
-    "Solo usamos tu nombre, correo, foto de perfil y la fecha en que creaste tu cuenta.",
+    "Solo usamos tu nombre, correo, foto de perfil y la fecha en que empezaste a usar Sportime.",
   signInErrorNetwork:
     "Necesitas conexión para iniciar sesión. Inténtalo de nuevo cuando vuelvas a estar en línea.",
   signInErrorUnknown: "No pudimos iniciar tu sesión. Inténtalo de nuevo.",
@@ -224,7 +224,7 @@ export const es: Messages = {
   privacySections: [
     {
       heading: "Qué guardamos",
-      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión, y la fecha en que la creaste, solo para saber qué novedades mostrarte; esa fecha no se guarda. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas y el peso y las medidas corporales que anotas, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
+      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión, y la fecha en que empezaste a usar Sportime, solo para saber qué novedades mostrarte; esa fecha no se guarda. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas y el peso y las medidas corporales que anotas, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
     },
     {
       heading: "Dónde se guarda",

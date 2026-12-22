@@ -61,7 +61,9 @@ describe("AuthGate", () => {
     expect(screen.queryByText("Private app")).not.toBeInTheDocument();
     expect(googleButton()).toBeInTheDocument();
     expect(
-      screen.getByText(/name, email, profile photo and the date you created your account/),
+      screen.getByText(
+        "We only use your name, email, profile photo and the date you started using Sportime.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -207,7 +209,7 @@ describe("AccountMenu", () => {
     emit(null);
     fireEvent.click(screen.getByRole("button", { name: "Privacy" }));
     expect(screen.getByRole("main")).toHaveTextContent(
-      /name, email and profile photo, to show who is signed in, and the date you created it/,
+      /name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored\./,
     );
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("button", { name: "Continue with Google" })).toBeInTheDocument();

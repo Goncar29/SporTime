@@ -4,8 +4,9 @@ export interface User {
   email: string;
   photoUrl: string | null;
   /**
-   * When the account was created, in milliseconds, if known (feature-help D7): read from the
-   * provider each time and never kept on the device.
+   * When the account was created, in milliseconds, if known (feature-help D7): Firebase's creation
+   * time, which is the person's first sign-in to Sportime, not when their Google account was made.
+   * Read from the provider each time and never kept on the device.
    */
   createdAt?: number;
 }

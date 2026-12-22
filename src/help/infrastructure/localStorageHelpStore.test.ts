@@ -3,8 +3,10 @@ import {
   dismissTip,
   isTipDismissed,
   markNewsSeen,
+  newsToShow,
   readHelpState,
 } from "../application/helpProgress";
+import { NEWS } from "../domain/news";
 import { HELP_STORAGE_KEY, localStorageHelpStore } from "./localStorageHelpStore";
 
 beforeEach(() => {
@@ -69,5 +71,25 @@ it("does not break when storage is blocked: it then simply is not remembered", (
   });
   expect(readHelpState(localStorageHelpStore)).toEqual({ tips: [], news: [] });
   expect(() => dismissTip(localStorageHelpStore, "supersets")).not.toThrow();
+  expect(() => markNewsSeen(localStorageHelpStore, ["supersets"])).not.toThrow();
+  expect(newsToShow(localStorageHelpStore, NEWS, new Date(2026, 0, 15).getTime())).toEqual([]);
+});
+
+it("says when a value cannot be kept, as when storage is full", () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  expect(() => {
+    localStorageHelpStore.set({ tips: [], news: [] });
+  }).toThrow("full");
+});
+
+it("shows no What's new where a value is kept but storage is full, so it never comes back at every start (W2)", () => {
+  localStorage.setItem("sportime.help", JSON.stringify({ tips: ["supersets"], news: [] }));
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("full");
+  });
+  expect(newsToShow(localStorageHelpStore, NEWS, new Date(2026, 0, 15).getTime())).toEqual([]);
+  expect(() => dismissTip(localStorageHelpStore, "muscleMap")).not.toThrow();
   expect(() => markNewsSeen(localStorageHelpStore, ["supersets"])).not.toThrow();
 });

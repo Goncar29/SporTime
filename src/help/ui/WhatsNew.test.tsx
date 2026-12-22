@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vite-plus/test";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { Language } from "../../i18n/domain/language";
 import { MESSAGES } from "../../i18n/messages";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
@@ -174,6 +175,29 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
     const { setPaused } = renderSheet(memory.store, { paused: true, createdAt: NEW });
     setPaused(false);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("writes nothing while rendering: the write-back waits for the effects (R3-001)", () => {
+    const memory = memoryStore(seen());
+    const set = vi.spyOn(memory.store, "set");
+    const languageStore = { get: () => "en" as const, set: () => undefined };
+    const tree = (paused: boolean) => (
+      <I18nProvider store={languageStore} browserLanguages={["en"]}>
+        <HelpStoreProvider store={memory.store}>
+          <WhatsNew paused={paused} accountCreatedAt={EXISTING} />
+        </HelpStoreProvider>
+      </I18nProvider>
+    );
+    // A server render runs the render alone, never the effects.
+    for (const paused of [true, false]) {
+      renderToString(tree(paused));
+      expect(set).not.toHaveBeenCalled();
+    }
+    // Once the effects run, the value is written back as read and the sheet shows.
+    render(tree(false));
+    expect(set).toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "What's new" })).toBeInTheDocument();
+    expect(memory.news()).toEqual([]);
   });
 
   it("says it in Spanish", () => {

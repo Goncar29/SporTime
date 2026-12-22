@@ -84,6 +84,22 @@ describe("newsToShow (D4, D6, D7)", () => {
     expect(newsToShow(blocked, NEWS, EXISTING)).toEqual([]);
   });
 
+  it("shows nothing where a value is kept but can no longer be written, as on a full storage (W2)", () => {
+    // The value read back is the old one, so only the failed write tells that closing would not
+    // be remembered and the sheet would come back at every start.
+    const full: HelpStore = {
+      get: () => '{"tips":["supersets"],"news":[]}',
+      set: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    expect(newsToShow(full, NEWS, EXISTING)).toEqual([]);
+    expect(newsToShow(full, NEWS, EXISTING)).toEqual([]);
+    // Dismissing a tip or closing the sheet there still does not break.
+    expect(() => dismissTip(full, "muscleMap")).not.toThrow();
+    expect(() => markNewsSeen(full, IDS)).not.toThrow();
+  });
+
   it("keeps what was stored: a tip dismissed before still counts, in the same shape", () => {
     const memory = memoryStore();
     dismissTip(memory.store, "supersets");

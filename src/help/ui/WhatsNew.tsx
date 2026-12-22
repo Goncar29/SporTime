@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { Modal, modalClass } from "../../shared/ui/Modal";
@@ -31,17 +31,16 @@ interface WhatsNewProps {
 export function WhatsNew({ paused, accountCreatedAt }: WhatsNewProps) {
   const { t } = useI18n();
   const store = useHelpStore();
-  const entriesFor = (createdAt: number | null) => {
-    const shown = newsToShow(store, NEWS, createdAt);
-    return NEWS.filter(({ id }) => shown.includes(id));
-  };
   // Read once per start, as soon as the creation time is known: a session kept on this device is
-  // shown before the provider confirms it, with no creation time yet. Reading marks nothing, so a
-  // second read (StrictMode) finds the same entries.
-  const [entries, setEntries] = useState<readonly NewsEntry[] | null>(() =>
-    accountCreatedAt === null ? null : entriesFor(accountCreatedAt),
-  );
-  if (entries === null && accountCreatedAt !== null) setEntries(entriesFor(accountCreatedAt));
+  // shown before the provider confirms it, with no creation time yet. Reading writes the value back
+  // (to learn whether it is kept), so it runs in an effect, never while rendering. It marks nothing,
+  // so a second read (StrictMode) finds the same entries.
+  const [entries, setEntries] = useState<readonly NewsEntry[] | null>(null);
+  useEffect(() => {
+    if (entries !== null || accountCreatedAt === null) return;
+    const shown = newsToShow(store, NEWS, accountCreatedAt);
+    setEntries(NEWS.filter(({ id }) => shown.includes(id)));
+  }, [entries, accountCreatedAt, store]);
   const help = useTopicHelp();
   const closeRef = useRef<HTMLButtonElement>(null);
 

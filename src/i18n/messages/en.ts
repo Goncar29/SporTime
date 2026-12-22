@@ -113,7 +113,7 @@ export const en: Messages = {
   continueWithGoogle: "Continue with Google",
   signingIn: "Opening Google…",
   signInDataNote:
-    "We only use your name, email, profile photo and the date you created your account.",
+    "We only use your name, email, profile photo and the date you started using Sportime.",
   signInErrorNetwork: "You need a connection to sign in. Try again when you're back online.",
   signInErrorUnknown: "We couldn't sign you in. Please try again.",
   signOut: "Sign out",
@@ -217,7 +217,7 @@ export const en: Messages = {
   privacySections: [
     {
       heading: "What we keep",
-      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you created it, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions and the body weight and measurements you log, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
+      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions and the body weight and measurements you log, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
     },
     {
       heading: "Where it is kept",

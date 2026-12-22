@@ -2,7 +2,10 @@ import type { HelpStore } from "../application/ports";
 
 export const HELP_STORAGE_KEY = "sportime.help";
 
-/** Storage can be blocked or full; what was seen then simply is not remembered. */
+/**
+ * Storage can be blocked or full; what was seen then simply is not remembered. Reading then gives
+ * null, and writing throws, so that What's new can tell it would not be remembered (helpProgress).
+ */
 export const localStorageHelpStore: HelpStore = {
   get() {
     try {
@@ -12,10 +15,6 @@ export const localStorageHelpStore: HelpStore = {
     }
   },
   set(state) {
-    try {
-      localStorage.setItem(HELP_STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Nothing to do: the tip still goes away for this visit.
-    }
+    localStorage.setItem(HELP_STORAGE_KEY, JSON.stringify(state));
   },
 };
