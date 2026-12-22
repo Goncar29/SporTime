@@ -69,3 +69,8 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
     - Screenshot at 390x844 (not committed): /tmp/muscle-map.png.
   - The e2e test had no RED run: it was written after the implementation.
   - The formatter realigned README's whole feature table, because that column grew.
+- L6 (2026-12-22): Merged origin/main (routine groups #47) into this branch at 67d6f39. The README table conflict was resolved by keeping main's Supersets row and this branch's Session detail row.
+  - Checks: vp check passes; unit tests 2066/2066 with no unhandled errors; e2e 67/67.
+  - Native assess: medium tier, not due (under_budget).
+  - Deployed to hosting:pruebas for the user's device check.
+  - The pruebas site uses the same Firestore project, and so the same rules, as live.
