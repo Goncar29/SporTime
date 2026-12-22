@@ -36,6 +36,15 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - D10. Everything that erases or lists user data learns the new collection: account deletion (before blocked; inbox stays last), outbox discard, send before sign-out, the other-tab lock, the fake adapters, the privacy texts, the delete warning and the help texts. The export stays as it is: it covers training history and body log, not app settings or routines.
 - D11. UI: one modal with two views, the session's list and the sheet for one exercise. Opened from the list, saving or going back returns to the list; opened from a ✎ on the map, it closes to the map. Native radios per muscle group (Principal / Secundario / No), preset with what applies now.
 
+- D12. No silent loss (from Judgment Day, L13):
+  - (a) An edit never starts from a guess that may hide a stored correction. The corrections carry a state: loading, failed, known only from this device's cache, or confirmed by the server. While loading, the sheet waits and says so. After a failure it says the corrections could not be read and offers to try again; nothing can be saved. Known only from the cache (offline), editing works, and when the exercise has no correction here the sheet warns that saving replaces one made on another device. If the stored correction changes while the sheet is open, untouched choices follow it; touched ones stay, with a notice that saving replaces it.
+  - (b) A failed live read stays failed until a new subscription answers. A save never counts as a successful read; it triggers a new subscription.
+  - (c) "Usar lo detectado por la app" is durable: the removal is held on the device like a save, sent again after a reload, and hides the stored correction meanwhile. An explicit marker says it is a removal, never "a correction with no muscles", so an unreadable held value cannot delete anything.
+  - (d) Once the account's local data is discarded, nothing writes to it again: a late refusal is dropped.
+  - (e) Every refusal the user has not dismissed is kept on the device, whichever visit it came from.
+  - (f) While another tab signs out or deletes the account, the sheet and the list cannot be used, like the rest of the app.
+  - (g) muscleKey removes only the accents of Latin letters, not the marks that tell letters apart in other scripts (Japanese, Hindi, Thai). Changed now, while no key is stored. Names that differ only in symbols ("Dips +", "Dips -") still share a key; accepted.
+
 ## Tasks
 
 - [x] T1 (S1, S2, D1, D2, D3) MuscleMap SVG component (front + back) from the copied paths, with the MIT notice and intensity coloring; unit tests. Route: worker, test-first. Commit: see L3
@@ -43,6 +52,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T3 (S2, S3, D3, D5) Session detail integration: the map below the exercises table, legend, tap panel, text list, unassigned exercises, i18n, README, e2e. Route: worker, test-first. Commit: see L5
 - [x] T4a1 (S2, S4, D6, D8, D10) Storage: domain, port, Firestore/outbox/fake adapters, rules with rules tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, so its own commit and verify. Commit: see L10
 - [x] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit: see L12
+- [ ] T4a2b (S4, D12) Fix the Judgment Day findings. Route: worker, test-first; risk 1, so verify and native review after. Commit:
 - [ ] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence:
 - [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
 
@@ -122,3 +132,10 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
     - A write the cache took and the server refuses only after another reload is still not reported, as Firestore then resends it with no page listening.
     - A version-0 refusal that arrives after an account deletion discarded the refused list would write that exercise's key back on the device.
     - The refusal alerts were not seen against real rules, only with failing stores in unit tests. No real phone, screen reader or two-device run.
+- L13 (2026-12-22): Judgment Day on 635ee2d (tree 5a23b081), two blind judges, one round, no fix round needed. No BLOCKER or CRITICAL rows: JUDGMENT: APPROVED. Informational rows, fixed anyway as T4a2b because they lose data without telling the user (user rule: green tests are not enough):
+  - Editing before the corrections load, or after they failed to load, overwrites a stored one: JD-A-002, JD-B-001 (WARNING, both judges; reproduced by B).
+  - After a failed read, one save hides every stored correction and disables the retry: JD-A-001, JD-B-002 (WARNING, both; reproduced by B).
+  - A removal made during a stalled start is lost and the old correction comes back: JD-B-003 (WARNING, reproduced), JD-A-005 (SUGGESTION).
+  - A late refusal writes an exercise key back after account deletion: JD-A-003, JD-B-005 (SUGGESTION, both; reproduced by B).
+  - JD-A-004 (key collisions in other scripts), JD-B-004 (refusals lost on reload), JD-B-006 (the dialog escapes `inert`): SUGGESTION.
+  - The sheet now highlights only the chosen roles (635ee2d), reviewed by eye at 390x844.
