@@ -176,6 +176,20 @@
   font-weight: 600;
 }
 
+/* What saving would replace (D12): to weigh before saving, not an error. */
+.notice {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  font-size: 1.0625rem;
+}
+
+.actions > .notice {
+  margin-bottom: 12px;
+}
+
 .save {
   border-color: var(--accent);
   color: var(--ink);

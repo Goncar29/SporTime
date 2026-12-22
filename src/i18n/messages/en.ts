@@ -632,6 +632,12 @@ export const en: Messages = {
   muscleRoleNone: "No",
   musclesSave: "Save",
   musclesUseDetected: "Use what the app detected",
+  musclesLoading: "Reading your corrections…",
+  musclesLoadFailed: "Your corrections could not be read, so this exercise cannot be edited yet.",
+  musclesUnchecked:
+    "Not connected to the server: if you corrected this exercise on another device, saving replaces that correction.",
+  musclesChangedMeanwhile:
+    "This exercise's correction changed while you were editing: saving replaces it.",
   musclesNoneMarked: "Mark at least one muscle as Primary or Secondary.",
   musclesUnsaved: (name) => `The change to ${name}'s muscles was not saved.`,
   musclesUnsavedOthers: (count) =>

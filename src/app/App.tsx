@@ -311,8 +311,6 @@ export function App({
     blockedSenders?.subscribe ?? noBlocked,
     "Loading blocked senders",
   );
-  // Read here once (muscle-map D9), so the map repaints at once wherever it is shown.
-  const exerciseCorrections = useExerciseCorrections(muscleCorrections, screen === "history");
   /** The sender whose block was refused, shown only on their routines (a refusal may come late). */
   const [blockFailedFor, setBlockFailedFor] = useState<string | null>(null);
   const [unblockFailed, setUnblockFailed] = useState(false);
@@ -410,6 +408,11 @@ export function App({
   // A change stored after the account's data is erased and before the account is removed would
   // stay on the server for ever, so nothing can be used until the deletion ends.
   const blocked = signingOut || deletion.deleting || otherTabs !== "idle";
+  // Read here once (muscle-map D9), so the map repaints at once wherever it is shown.
+  const exerciseCorrections = useExerciseCorrections(muscleCorrections, {
+    shown: screen === "history",
+    blocked,
+  });
   /** A workout or a training is running, or the account's session is ending. */
   const busy = active !== null || training !== null || blocked;
   // A new version of the app reloads the page, which would stop a running workout, or cut a

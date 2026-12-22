@@ -700,6 +700,16 @@ export interface Messages {
   muscleRoleNone: string;
   musclesSave: string;
   musclesUseDetected: string;
+  /**
+   * The sheet when the user's corrections are not known for sure (muscle-map D12): still being
+   * read; not readable, with `tryAgain` below; or known only from this device's copy, which has
+   * none for the exercise.
+   */
+  musclesLoading: string;
+  musclesLoadFailed: string;
+  musclesUnchecked: string;
+  /** A change that arrived from elsewhere while the sheet was being filled in (D12). */
+  musclesChangedMeanwhile: string;
   /** Saving the sheet with no muscle marked (D8). */
   musclesNoneMarked: string;
   /** A change to an exercise's muscles that was refused; `name` isolated. Why follows apart. */

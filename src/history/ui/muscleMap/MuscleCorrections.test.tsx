@@ -6,7 +6,7 @@ import { I18nProvider } from "../../../i18n/ui/I18nProvider";
 import { createAppUpdater } from "../../../update/application/appUpdater";
 import { UpdateProvider } from "../../../update/ui/UpdateProvider";
 import { createFakeWorkoutLibrary } from "../../../workouts/infrastructure/fakeWorkoutLibrary";
-import type { MuscleCorrections } from "../../application/ports";
+import type { CorrectionsSource, MuscleCorrections } from "../../application/ports";
 import type { MuscleCorrection } from "../../domain/muscles/corrections";
 import type { HistoryEntry } from "../../domain/historyEntry";
 import { createFakeHistoryLog } from "../../infrastructure/fakeHistoryLog";
@@ -32,6 +32,7 @@ const PUSH = session("push", "Push", 9, ["Press banca", "Malabares", "!!!"]);
 const OLD = session("old", "Old", 1, ["MALABARES", "Press Banca"]);
 
 type Answer = () => Promise<void>;
+type Told = (items: MuscleCorrection[], source: CorrectionsSource) => void;
 
 /** Corrections kept in memory, whose answers and moment of repainting the test decides. */
 function memoryCorrections(
@@ -44,12 +45,12 @@ function memoryCorrections(
 ) {
   let items = initial;
   let refused = initialRefused;
-  const listeners = new Set<(items: MuscleCorrection[]) => void>();
+  const listeners = new Set<Told>();
   const failures = new Set<(error: Error) => void>();
   const refusedListeners = new Set<(keys: string[]) => void>();
   const tell = () => {
     listeners.forEach((listener) => {
-      listener(items);
+      listener(items, "server");
     });
   };
   const change = (next: MuscleCorrection[]) => {
@@ -58,10 +59,10 @@ function memoryCorrections(
     return answer();
   };
   const store = {
-    subscribe: vi.fn((onData: (items: MuscleCorrection[]) => void, onError: (e: Error) => void) => {
+    subscribe: vi.fn((onData: Told, onError: (e: Error) => void) => {
       listeners.add(onData);
       failures.add(onError);
-      onData(items);
+      onData(items, "server");
       return () => {
         listeners.delete(onData);
         failures.delete(onError);
@@ -228,7 +229,7 @@ describe("which muscles the map uses (D9)", () => {
   });
 
   it("uses the guesses until the corrections load, and when they cannot be read", () => {
-    let answer: (items: MuscleCorrection[]) => void = () => undefined;
+    let answer: Told = () => undefined;
     const { store, fail } = memoryCorrections([
       { key: "press banca", primary: ["calves"], secondary: [] },
     ]);
@@ -240,7 +241,7 @@ describe("which muscles the map uses (D9)", () => {
     setup(store);
     expect(step("Chest")).toBe("4");
     act(() => {
-      answer([{ key: "press banca", primary: ["calves"], secondary: [] }]);
+      answer([{ key: "press banca", primary: ["calves"], secondary: [] }], "server");
     });
     expect(step("Chest")).toBe("0");
     expect(step("Calves")).toBe("4");
@@ -442,7 +443,7 @@ describe("the sheet", () => {
     expect(store.save).toHaveBeenCalledOnce();
   });
 
-  it("offers the app's guess back only over a correction, removing it and any refusal kept of it", () => {
+  it("offers the app's guess back only over a correction, removing it", () => {
     const { store } = memoryCorrections([
       { key: "press banca", primary: ["calves"], secondary: [] },
     ]);
@@ -458,7 +459,6 @@ describe("the sheet", () => {
     expect(marked("Chest")).toEqual(["No"]);
     press(sheet("Press banca").getByRole("button", useDetected));
     expect(store.remove).toHaveBeenCalledExactlyOnceWith("press banca");
-    expect(store.dismissRefused).toHaveBeenCalledExactlyOnceWith("press banca");
     expect(store.save).not.toHaveBeenCalled();
     expect(rows()[0]).toEqual([
       "Press banca",
