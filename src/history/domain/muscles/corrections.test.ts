@@ -115,7 +115,9 @@ describe("storableMuscleCorrection (muscle-map D8)", () => {
     ["a group in both lists", { key: KEY, primary: ["chest"], secondary: ["chest"] }],
     ["an unknown primary group", { key: KEY, primary: ["chest", "neck"], secondary: [] }],
     ["an unknown secondary group", { key: KEY, primary: ["chest"], secondary: ["neck"] }],
-    ["a missing list", { key: KEY, primary: ["chest"] }],
+    ["a missing secondary list", { key: KEY, primary: ["chest"] }],
+    ["a missing primary list", { key: KEY, secondary: ["chest"] }],
+    ["no list at all", { key: KEY }],
   ])("refuses %s", (_what, correction) => {
     expect(() => storableMuscleCorrection(correction as MuscleCorrection)).toThrow(
       INVALID_MUSCLE_CORRECTION,

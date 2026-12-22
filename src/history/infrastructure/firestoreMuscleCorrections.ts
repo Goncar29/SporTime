@@ -107,8 +107,8 @@ export function createFirestoreMuscleCorrections(
    */
   const written = new Map<string, MuscleCorrection>();
   /**
-   * How many times this page saved each key, so the server's answer to an older version never
-   * completes a newer one saved meanwhile. One held from an earlier page load is version 0.
+   * How many times this page saved or removed each key, so the server's answer to an older version
+   * never completes a newer one saved meanwhile. One held from an earlier page load is version 0.
    */
   const versions = new Map<string, number>();
   /**
@@ -188,12 +188,15 @@ export function createFirestoreMuscleCorrections(
         }
         const finished = (refusal: boolean) => {
           if (written.get(id) === correction) written.delete(id);
-          // Only a version still held here, and only that version: a newer save is still sent.
-          if (version === (versions.get(id) ?? 0) && isHeld(id, correction)) {
-            answered.set(id, { version, correction });
-            // Held from an earlier page load and not saved since: no save hears of the refusal.
-            if (refusal && version === 0) changeRefused(id, true);
-          }
+          // Only that version: one saved here meanwhile is still sent, and tells its own save.
+          if (version !== (versions.get(id) ?? 0)) return;
+          const stillHeld = isHeld(id, correction);
+          // Another tab holds a newer save of the exercise, which replaces this one.
+          if (!stillHeld && heldDraft(id) !== undefined) return;
+          if (stillHeld) answered.set(id, { version, correction });
+          // Held from an earlier page load: no save hears of the refusal, even once the cache had
+          // it and it left the queue, as the server may refuse it long after (R3-001).
+          if (refusal && version === 0) changeRefused(id, true);
         };
         // Attached before the outbox hears the answer, so it is recorded by then; the version then
         // leaves the queue once the outbox has passed the answer on to its save.
@@ -290,6 +293,8 @@ export function createFirestoreMuscleCorrections(
         outbox.cancel(key);
         written.delete(key);
         answered.delete(key);
+        // Whatever the server answers to the save removed no longer matters.
+        versions.set(key, (versions.get(key) ?? 0) + 1);
         // Also covers a write that was already on its way when it was cancelled.
         const removed = answerLater(deleteDoc(ref));
         // Firestore answers in order, so once this read answers, the removal is in the cache.

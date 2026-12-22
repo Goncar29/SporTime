@@ -43,7 +43,7 @@ export function storableMuscleCorrection(correction: MuscleCorrection): MuscleCo
   const stored = isKey ? parseStoredMuscleCorrection(key, correction) : undefined;
   if (
     stored === undefined ||
-    stored.primary.length !== correction.primary.length ||
+    stored.primary.length !== correction.primary?.length ||
     stored.secondary.length !== correction.secondary?.length
   ) {
     throw new Error(INVALID_MUSCLE_CORRECTION);

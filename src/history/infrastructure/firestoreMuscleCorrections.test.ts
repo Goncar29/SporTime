@@ -519,6 +519,77 @@ describe("createFirestoreMuscleCorrections (muscle-map D8)", () => {
     });
   });
 
+  describe("a refusal that arrives after the cache held the earlier page load's correction (R3-001)", () => {
+    /** Holds a correction from an earlier page load, which the cache takes and the queue drops. */
+    const confirmedByCache = async () => {
+      const refusals: (() => void)[] = [];
+      cachingWrites(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            refusals.push(() => {
+              reject(new FirebaseError("permission-denied", "refused"));
+            });
+          }),
+      );
+      const { refused: onDevice } = createLocalStorageMuscleCorrectionOutbox("u1");
+      const page = setup({ ready: false, refused: onDevice });
+      page.store.save([held(correct(["chest"]))]);
+      page.ready();
+      await expect(page.corrections.flushNow()).resolves.toBe(0);
+      expect(page.store.items()).toEqual([]);
+      const refused = watchRefused(page.corrections);
+      expect(refused.seen).toEqual([[]]);
+      return {
+        ...page,
+        refused,
+        onDevice,
+        refuse: async () => {
+          refusals.splice(0).forEach((refuse) => {
+            refuse();
+          });
+          await settle();
+        },
+      };
+    };
+
+    it("reports it, on the device too, and never sends it again", async () => {
+      const { corrections, refused, onDevice, refuse } = await confirmedByCache();
+      await refuse();
+      expect(refused.seen.at(-1)).toEqual([KEY]);
+      expect(onDevice.load()).toEqual([KEY]);
+      await expect(corrections.flushNow()).resolves.toBe(0);
+      expect(firestore.setDoc).toHaveBeenCalledOnce();
+    });
+
+    it("does not report it once the exercise was saved again", async () => {
+      const { corrections, refused, onDevice, refuse } = await confirmedByCache();
+      const told = expect(corrections.save(correct(["deltoids"]))).rejects.toThrow("refused");
+      await settle();
+      await refuse();
+      await told;
+      expect(refused.seen).toEqual([[]]);
+      expect(onDevice.load()).toEqual([]);
+    });
+
+    it("does not report it once the correction was removed", async () => {
+      const { corrections, refused, onDevice, refuse } = await confirmedByCache();
+      const told = expect(corrections.remove(KEY)).rejects.toThrow("refused");
+      await settle();
+      await refuse();
+      await told;
+      expect(refused.seen).toEqual([[]]);
+      expect(onDevice.load()).toEqual([]);
+    });
+
+    it("does not report it while another tab holds a newer save of the exercise", async () => {
+      const { store, refused, onDevice, refuse } = await confirmedByCache();
+      store.save([held(correct(["deltoids"]))]);
+      await refuse();
+      expect(refused.seen).toEqual([[]]);
+      expect(onDevice.load()).toEqual([]);
+    });
+  });
+
   describe("another account's held writes", () => {
     it("are never sent, listed or discarded by this account", async () => {
       const mine = createLocalStorageMuscleCorrectionOutbox("u1");
