@@ -246,6 +246,7 @@ const DICTIONARY: Entry[] = [
       "face pull",
       "pajaro",
       "deltoide posterior",
+      "vuelo posterior",
       "aperturas invertidas",
     ],
     primary: ["deltoids"],

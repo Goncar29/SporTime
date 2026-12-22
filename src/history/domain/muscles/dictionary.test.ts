@@ -24,6 +24,10 @@ describe("guessMuscles: common exercises in Spanish and English", () => {
     ["Overhead press", "deltoids"],
     ["Press de hombros", "deltoids"],
     ["Elevaciones laterales", "deltoids"],
+    // A user's name for the rear delt fly on a 45° incline bench (muscle-map L7).
+    ["Vuelos posteriores en banco a 45°", "deltoids"],
+    ["Vuelo posterior con mancuernas", "deltoids"],
+    ["Vuelos laterales", "deltoids"],
     ["Lateral raise", "deltoids"],
     ["Front raise", "deltoids"],
     ["Elevaciones frontales", "deltoids"],

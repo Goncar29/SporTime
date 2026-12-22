@@ -74,3 +74,4 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - Native assess: medium tier, not due (under_budget).
   - Deployed to hosting:pruebas for the user's device check.
   - The pruebas site uses the same Firestore project, and so the same rules, as live.
+- L7 (2026-12-22): The user's device check on pruebas: "se ve muy bien". The only unassigned exercise was "Vuelos posteriores en banco a 45°", a rear delt fly on an incline bench; the user linked a TikTok video explaining it. Added "vuelo posterior" to the rear delt entry, which gives deltoids as primary and upper back and trapezius as secondary. Test-first: RED 2 failed / 103 passed; GREEN 132/132 in the muscles domain. vp check passes.
