@@ -339,7 +339,8 @@ describe("createWebAudioCuePlayer", () => {
       const cues = createWebAudioCuePlayer();
       cues.unlock(1);
       const abort = Object.assign(new Error("interrupted"), { name: "AbortError" });
-      FakeClip.all.forEach((clip) => clip.play.mockReturnValueOnce(Promise.reject(abort)));
+      // Reject only when a clip plays, so no rejection is left unhandled for the others.
+      FakeClip.all.forEach((clip) => clip.play.mockImplementationOnce(() => Promise.reject(abort)));
       cues.play("tick");
       await Promise.resolve();
       await Promise.resolve();
