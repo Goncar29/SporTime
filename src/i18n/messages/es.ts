@@ -205,12 +205,14 @@ export const es: Messages = {
   soundSettings: "Ajuste de sonidos",
   soundOptions: {
     voice: "Avisos por voz",
+    beforeVoice: "Pitido antes de la voz",
     countdown: "Cuenta 3-2-1",
     tenSecondsLeft: "Quedan 10 segundos",
     halfway: "Mitad",
     intervalName: "Nombre de intervalo",
     intervalSound: "Sonido de intervalo",
   },
+  soundVolume: "Volumen",
   voiceNote: "La voz es la de tu dispositivo. Si no tiene ninguna disponible, escucharás tonos.",
   voiceUnavailable:
     "Este navegador no tiene una voz para este idioma, así que escucharás tonos. Prueba con otro navegador o en tu teléfono.",

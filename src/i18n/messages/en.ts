@@ -198,12 +198,14 @@ export const en: Messages = {
   soundSettings: "Sound settings",
   soundOptions: {
     voice: "Voice announcements",
+    beforeVoice: "Beep before the voice",
     countdown: "3-2-1 countdown",
     tenSecondsLeft: "10 seconds left",
     halfway: "Halfway",
     intervalName: "Interval name",
     intervalSound: "Interval sound",
   },
+  soundVolume: "Volume",
   voiceNote: "The voice is your device's own. If it has none available, you'll hear tones instead.",
   voiceUnavailable:
     "This browser has no voice for this language, so you'll hear tones instead. Try another browser or your phone.",

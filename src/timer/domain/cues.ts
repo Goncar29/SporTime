@@ -1,7 +1,12 @@
 import type { Phase, PhaseKind, Timeline } from "../../workouts/domain/timeline";
 import type { SoundSettings } from "./soundSettings";
 
-export type Cue = "tick" | "work" | "rest" | "finish";
+/**
+ * `attention` is the beep before the voice, and `hold` the near-silent clip before a spoken
+ * 3-2-1 number that keeps the music down while it is said: only the controller plays them,
+ * never a domain event.
+ */
+export type Cue = "tick" | "work" | "rest" | "finish" | "attention" | "hold";
 
 export type Announcement =
   /** `name` is the round's own name, said instead of the phase's default name. */

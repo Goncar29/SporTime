@@ -444,8 +444,8 @@ export function App({
 
   /** The voice of a timer, in the app's language. */
   const announcer = (): Announcer => ({
-    unlock: () => {
-      timer.voice.unlock();
+    unlock: (volume) => {
+      timer.voice.unlock(volume);
     },
     canSpeak: () => timer.voice.canSpeak(language),
     say: (announcement) => {

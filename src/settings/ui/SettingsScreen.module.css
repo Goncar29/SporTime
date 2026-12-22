@@ -21,6 +21,29 @@
   accent-color: var(--accent);
 }
 
+.volume {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.volumeLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.slider {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .note {
   margin: 8px 0 0;
   color: var(--muted);

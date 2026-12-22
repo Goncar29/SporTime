@@ -7,7 +7,7 @@ import type { ShareProblem } from "../../sharing/domain/sharedCopy";
 import type { ExportColumn } from "../../history/domain/export";
 import type { RecordKind } from "../../history/domain/records";
 import type { GroupError } from "../../routines/domain/groups";
-import type { SoundSettings } from "../../timer/domain/soundSettings";
+import type { SoundSwitch } from "../../timer/domain/soundSettings";
 import type { PhaseKind } from "../../workouts/domain/timeline";
 import type { FieldId, WorkoutMode } from "../../workouts/domain/workout";
 
@@ -154,7 +154,9 @@ export interface Messages {
   showMore: string;
   settings: string;
   soundSettings: string;
-  soundOptions: Record<keyof SoundSettings, string>;
+  soundOptions: Record<SoundSwitch, string>;
+  /** Labels the volume slider in the sound settings. */
+  soundVolume: string;
   voiceNote: string;
   voiceUnavailable: string;
   spokenTenSecondsLeft: string;
