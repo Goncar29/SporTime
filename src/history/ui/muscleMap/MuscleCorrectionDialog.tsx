@@ -259,6 +259,7 @@ function MuscleSheet({
                     ref={index === 0 && choices[group] === choice ? firstRef : undefined}
                     type="radio"
                     name={`${id}-${group}`}
+                    value={choice}
                     className={styles.mark}
                     checked={choices[group] === choice}
                     onChange={() => {

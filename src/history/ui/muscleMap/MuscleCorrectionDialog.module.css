@@ -127,8 +127,14 @@
   cursor: pointer;
 }
 
-.choice:has(:checked) {
+/* Most groups stay on No, so only a chosen role stands out: the marked muscles show at a glance. */
+.choice:has(:checked:not([value="none"])) {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.choice:has([value="none"]:checked) {
+  color: var(--muted);
 }
 
 .mark {
@@ -137,6 +143,10 @@
   height: 20px;
   margin: 0;
   accent-color: var(--accent);
+}
+
+.mark[value="none"] {
+  accent-color: var(--muted);
 }
 
 /* On the narrowest phones the three choices still share one line. */
