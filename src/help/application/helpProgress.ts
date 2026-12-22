@@ -58,7 +58,9 @@ export function newsToShow(
   const state = readHelpState(store);
   const shown = newsForAccount(entries, state.news, accountCreatedAt).map(({ id }) => id);
   if (shown.length === 0) return [];
-  // Written back as read (a broken value as nothing seen), to find out whether it is kept.
-  if (!keep(store, state)) return [];
-  return store.get() === null ? [] : shown;
+  // Tried with the value closing will write, which is longer than the one kept now: a full storage
+  // can still take back a value of the same size. Then written back as read, so nothing is marked.
+  if (!keep(store, withNewsSeen(state, shown)) || store.get() === null) return [];
+  keep(store, state);
+  return shown;
 }

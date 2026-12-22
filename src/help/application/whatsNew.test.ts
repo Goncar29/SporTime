@@ -100,6 +100,22 @@ describe("newsToShow (D4, D6, D7)", () => {
     expect(() => markNewsSeen(full, IDS)).not.toThrow();
   });
 
+  it("shows nothing where a value of the same size still fits but the one closing writes does not", () => {
+    // At its quota, storage takes back a value as long as the one it had, but nothing longer.
+    const initial = '{"tips":["supersets"],"news":[]}';
+    let stored = initial;
+    const atQuota: HelpStore = {
+      get: () => stored,
+      set: (state: HelpState) => {
+        const next = JSON.stringify(state);
+        if (next.length > initial.length) throw new Error("QuotaExceededError");
+        stored = next;
+      },
+    };
+    expect(newsToShow(atQuota, NEWS, EXISTING)).toEqual([]);
+    expect(stored).toBe(initial);
+  });
+
   it("keeps what was stored: a tip dismissed before still counts, in the same shape", () => {
     const memory = memoryStore();
     dismissTip(memory.store, "supersets");
