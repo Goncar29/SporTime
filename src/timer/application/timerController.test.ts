@@ -184,8 +184,9 @@ describe("timerController", () => {
       expect(on.voice.say).toHaveBeenCalledTimes(2);
       expect(on.voice.say).toHaveBeenLastCalledWith({ kind: "count", seconds: 3 });
       expect(on.cues.vibrate).toHaveBeenCalledWith("tick");
-      // Getting ready has no tone of its own, so only the beep before the voice plays.
-      expect(on.cues.play.mock.calls).toEqual([["attention"]]);
+      // Getting ready has no tone of its own, so only the beep before the voice plays; the
+      // spoken 3 replaces its tick, so the near-silent hold plays before it (T8, S9, D9).
+      expect(on.cues.play.mock.calls).toEqual([["attention"], ["hold"]]);
     });
 
     it("goes back to tones for the rest of the workout once the voice cannot speak", () => {
@@ -256,13 +257,33 @@ describe("timerController", () => {
       expect(on.voice.say).toHaveBeenLastCalledWith({ kind: "phase", phase: "work" });
     });
 
-    it("does not beep before the spoken 3-2-1", () => {
+    /** Moves to `ms` and expects exactly the near-silent hold, then `announcement`. */
+    const expectHoldThen = (on: ReturnType<typeof setup>, ms: number, announcement: object) => {
+      on.cues.play.mockClear();
+      on.voice.say.mockClear();
+      on.advanceTo(ms);
+      expect(on.cues.play.mock.calls).toEqual([["hold"]]);
+      expect(on.voice.say.mock.calls).toEqual([[announcement]]);
+      const [holdAt] = on.cues.play.mock.invocationCallOrder;
+      const [sayAt] = on.voice.say.mock.invocationCallOrder;
+      expect(holdAt).toBeLessThan(sayAt!);
+    };
+
+    it("plays the near-silent hold, not the beep, right before each spoken 3-2-1 (T8, S9, D9)", () => {
       const on = setup(timeline, voiceOnly);
       on.controller.start();
+      expectHoldThen(on, 2_000, { kind: "count", seconds: 3 });
+      expectHoldThen(on, 3_000, { kind: "count", seconds: 2 });
+      expectHoldThen(on, 4_000, { kind: "count", seconds: 1 });
+    });
+
+    it("plays the hold before the spoken 3-2-1 even with the beep switched off (T8, D9)", () => {
+      const on = setup(timeline, { ...voiceOnly, beforeVoice: false });
+      on.controller.start();
+      expectHoldThen(on, 2_000, { kind: "count", seconds: 3 });
+      // The phase name after it still gets no beep.
       on.cues.play.mockClear();
-      on.advanceTo(2_000);
-      on.advanceTo(3_000);
-      expect(on.voice.say).toHaveBeenLastCalledWith({ kind: "count", seconds: 2 });
+      on.advanceTo(5_000);
       expect(on.cues.play).not.toHaveBeenCalled();
     });
 
