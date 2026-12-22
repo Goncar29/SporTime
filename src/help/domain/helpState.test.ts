@@ -4,8 +4,23 @@ import { EMPTY_HELP_STATE, parseHelpState, withNewsSeen, withTipDismissed } from
 import { HELP_TOPICS } from "./helpTopic";
 
 describe("the help topics (D1)", () => {
-  it("are supersets and the muscle map", () => {
-    expect(HELP_TOPICS).toEqual(["supersets", "muscleMap"]);
+  it("are the 14 features of S4, in its order", () => {
+    expect(HELP_TOPICS).toEqual([
+      "timers",
+      "sound",
+      "savedWorkouts",
+      "routines",
+      "supersets",
+      "training",
+      "history",
+      "progress",
+      "muscleMap",
+      "plates",
+      "body",
+      "contacts",
+      "data",
+      "language",
+    ]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
@@ -64,7 +65,10 @@ export function RoutinesScreen({
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{t.routines}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={styles.title}>{t.routines}</h1>
+          <HelpButton topic="routines" />
+        </div>
         <button type="button" className={styles.back} onClick={onBack}>
           {t.back}
         </button>

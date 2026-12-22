@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { WEIGHT_UNITS, parseWeightInput, type WeightUnit } from "../../routines/domain/routine";
 import fieldStyles from "../../shared/ui/Field.module.css";
@@ -40,7 +41,10 @@ export function PlateCalculatorScreen({ store, onBack }: PlateCalculatorScreenPr
   return (
     <main className={accountStyles.page}>
       <header className={accountStyles.header}>
-        <h1 className={accountStyles.title}>{t.plateCalculator}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={accountStyles.title}>{t.plateCalculator}</h1>
+          <HelpButton topic="plates" />
+        </div>
         <button className={accountStyles.back} onClick={onBack}>
           {t.back}
         </button>

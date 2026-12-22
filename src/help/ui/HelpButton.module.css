@@ -21,3 +21,17 @@
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
+
+/*
+ * A screen's title and its "?" right after it, taking the room the header leaves (Back stays at
+ * the end). When the title fills the line, as a long one does on a 320 px phone, the "?" goes
+ * under it instead of squeezing the title or pushing Back off the screen.
+ */
+.titleGroup {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}

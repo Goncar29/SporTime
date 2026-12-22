@@ -643,6 +643,177 @@ export const es: Messages = {
   musclesUnassigned: "Sin músculos asignados:",
   help: {
     topics: {
+      timers: {
+        title: "Timers",
+        summary:
+          "Seis modos para cronometrar tu entrenamiento: eliges uno, ajustas los tiempos y tocas «Iniciar».",
+        steps: [
+          "En «Timer», elige el modo: «Cronómetro», «For Time», «AMRAP», «EMOM», «Tabata» o «Intervalos»; debajo se explica cada uno.",
+          "Ajusta cada valor con − y +, como «Prepárate», «Trabajo», «Descanso», «Rondas» o «Series». El botón «Iniciar» muestra el tiempo total.",
+          "En «EMOM», «Tabata» e «Intervalos», abre «Nombres de las rondas» para ponerle nombre al trabajo de cada ronda, como Burpees.",
+          "Toca «Iniciar». Puedes tocar «Pausa» y, en pausa, «Salir». «Saltar» pasa a la siguiente fase; en «Cronómetro» y «For Time», toca «Terminar» cuando acabes el trabajo.",
+          "En «Cronómetro», «Vuelta» marca cada vuelta; en «AMRAP», toca «+1 Ronda» cada vez que completes una.",
+          "Al terminar, la sesión se guarda en «Historial». La pantalla se mantiene encendida mientras el timer corre.",
+        ],
+        example: "Tabata: 8 rondas de 20 s de trabajo y 10 s de descanso.",
+      },
+      sound: {
+        title: "Sonido y voz",
+        summary:
+          "Elige qué avisos escuchas en un timer y en los descansos de una rutina: tonos, voz y volumen.",
+        steps: [
+          "Ve a «Perfil» → «Configuración» → «Ajuste de sonidos».",
+          "«Sonido de intervalo» da un tono cuando cambia la fase y al terminar; «Cuenta 3-2-1» marca los últimos 3 segundos de una fase.",
+          "Activa «Avisos por voz» para oír la cuenta en voz alta y, si los dejas activos, «Quedan 10 segundos», «Mitad» y el «Nombre de intervalo».",
+          "Con la voz activa, «Pitido antes de la voz» da un pitido corto antes de un aviso hablado, para que lo oigas sobre la música.",
+          "«Volumen» ajusta los tonos y la voz a la vez.",
+          "La voz es la de tu dispositivo: si no tiene una para tu idioma, escucharás tonos.",
+        ],
+        example:
+          "Con «Avisos por voz» y «Mitad» activos, en un AMRAP de 12 minutos escuchas «Mitad» a los 6 minutos.",
+      },
+      savedWorkouts: {
+        title: "Entrenamientos guardados",
+        summary:
+          "Guarda los ajustes de un timer con un nombre para volver a usarlos cuando quieras.",
+        steps: [
+          "En «Timer», elige el modo y ajusta los valores.",
+          "Escribe un «Nombre del entrenamiento» y toca «Guardar».",
+          "En «Guardados», toca un entrenamiento para cargarlo en el Timer y luego toca «Iniciar».",
+          "Para cambiarlo, toca el lápiz junto a su nombre, ajusta los valores en el Timer y toca «Guardar cambios».",
+          "Para borrarlo, toca × y confirma con «Eliminar».",
+          "Se ven los 20 más nuevos; «Ver más» muestra 20 más.",
+        ],
+        example:
+          "Ajustas un Tabata de 10 rondas, lo guardas como Tabata piernas y la próxima vez lo abres desde «Guardados» y tocas «Iniciar».",
+      },
+      routines: {
+        title: "Rutinas",
+        summary:
+          "Planifica tu entrenamiento por etapas, con las repeticiones, la pausa y el peso de cada ejercicio.",
+        steps: [
+          "Ve a «Perfil» → «Rutinas» y toca «Nueva rutina».",
+          "Escribe el «Nombre de la rutina» y, si quieres, «Comentarios». Suma etapas con «Agregar etapa» (hasta 10) y ejercicios con «Agregar ejercicio» (hasta 15 por etapa).",
+          "En cada ejercicio completa lo que necesites: «Nombre del ejercicio», «Repeticiones» (10 o un rango como 8 - 10), «Pausa» (90 o 1:30), «Peso» en kg o lb, comentarios y un «Enlace» https, como un video.",
+          "Al escribir un nombre, la app te sugiere ejercicios que ya usaste.",
+          "Toca «Guardar rutina». Al abrirla, ves cada etapa como una tabla.",
+          "Desde la rutina puedes «Entrenar», «Editar», «Duplicar», «Eliminar» o «Compartir».",
+        ],
+        example:
+          "Rutina Empuje, etapa Fuerza: Press banca, 8 - 10 repeticiones, pausa 1:30, 60 kg.",
+      },
+      training: {
+        title: "Entrenar una rutina",
+        summary:
+          "Sigue una rutina ejercicio por ejercicio, anota cada serie y descansa con el timer.",
+        steps: [
+          "Abre una rutina en «Perfil» → «Rutinas» y toca «Entrenar».",
+          "«Repeticiones» y «Peso» vienen con tu última serie, la de la vez anterior o el objetivo de la rutina. Cámbialos si hace falta y toca «Serie hecha».",
+          "Al anotar una serie empieza la «Pausa» del ejercicio, con los avisos del timer; puedes tocar «Saltar descanso».",
+          "Verás «La última vez» y tu «Récord»; si lo superas, aparece «¡Récord nuevo!».",
+          "Muévete con «Ejercicio anterior» y «Siguiente ejercicio»; «Deshacer la última serie» borra la última que anotaste.",
+          "Toca «Terminar» y confírmalo: la sesión se guarda en «Historial». Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar».",
+        ],
+        example:
+          "Press banca: escribes 8 y 60 kg, tocas «Serie hecha» y empiezan los 90 s de pausa.",
+      },
+      history: {
+        title: "Historial y calendario",
+        summary:
+          "Cada timer y cada rutina que terminas se guarda en «Historial», con tu racha de semanas seguidas.",
+        steps: [
+          "Abre «Historial». En «Sesiones» ves cada entrenamiento terminado, del más nuevo al más antiguo.",
+          "Toca una sesión para ver cuándo fue, cuánto duró y, si es una rutina, cada serie con sus repeticiones y su peso.",
+          "En una sesión de rutina, «Editar» corrige lo que anotaste mal: series, pesos, ejercicios, fecha y duración.",
+          "Para borrar una sesión, toca su × y confirma con «Eliminar».",
+          "«Calendario» muestra el mes con los días que entrenaste, con rutinas y timers marcados aparte; toca un día para ver sus sesiones.",
+          "La racha cuenta las semanas seguidas, de lunes a domingo, con al menos una sesión.",
+        ],
+        example: "¿Entrenaste esta semana y la anterior? Verás «2 semanas seguidas».",
+      },
+      progress: {
+        title: "Progreso y récords",
+        summary:
+          "Mira cómo sube el peso de cada ejercicio y tus récords personales, a partir de las rutinas que entrenas.",
+        steps: [
+          "En «Historial», toca «Progreso».",
+          "Elige el «Ejercicio»: el gráfico muestra la serie más pesada de cada sesión de rutina, con el primer y el último día debajo.",
+          "Con una sola sesión te dice ese peso y su día; desde la segunda ves el gráfico.",
+          "«Récords personales» muestra, por ejercicio, «Mayor peso», «1RM estimado» y «Más repeticiones» (en series sin peso).",
+          "Mientras entrenas, cada ejercicio muestra su «Récord» y lo celebra cuando lo superas.",
+          "Se calculan con tus últimas 100 sesiones; si editas una sesión, se recalculan.",
+        ],
+        example:
+          "Press banca: 60 kg el 3 de marzo y 70 kg el 2 de abril; el gráfico sube y debajo dice «Último: 70 kg».",
+      },
+      plates: {
+        title: "Calculadora de discos",
+        summary: "Te dice qué discos poner a cada lado de la barra para llegar a un peso total.",
+        steps: [
+          "Ve a «Perfil» → «Calculadora de discos».",
+          "Elige kg o lb y escribe el «Peso total».",
+          "En «Barra», elige la tuya: 20, 15 o 10 kg (45, 35 o 25 lb).",
+          "En «Discos que tienes», desmarca los que no tengas. La barra y los discos quedan guardados en este dispositivo.",
+          "Verás «Por lado» y un dibujo de la barra cargada. Si el peso no sale exacto, te muestra el más cercano por debajo y por arriba. Los cierres no se cuentan.",
+          "Al entrenar, el botón «Discos» junto al peso abre la calculadora, y «Usar» con el peso que elijas lo pone en la serie.",
+        ],
+        example: "100 kg con barra de 20 kg: «Por lado: 25 + 15».",
+      },
+      body: {
+        title: "Mi cuerpo",
+        summary: "Anota tu peso y tus medidas, y mira cómo cambian con el tiempo.",
+        steps: [
+          "Ve a «Perfil» → «Mi cuerpo» y elige tus «Unidades»: «kg/cm» o «lb/in».",
+          "En «Nuevo registro», elige la «Fecha» (hoy o un día anterior) y escribe los valores que quieras: «Peso», «Cintura», «Pecho», «Cadera», «Brazo» o «Muslo».",
+          "Toca «Guardar». Hay un registro por día: si guardas otra vez el mismo día, lo reemplaza.",
+          "En «Registros» puedes editar o eliminar cada uno.",
+          "En «Evolución», elige la «Medida» y el «Periodo»: «30 d», «90 d» o «Todo».",
+          "Tus registros se guardan en tu cuenta, funcionan sin conexión y se incluyen en «Exportar mis datos».",
+        ],
+        example:
+          "Cada lunes anotas tu peso, como 80,5 kg; en «Evolución», con «90 d», ves cómo cambió en tres meses.",
+      },
+      contacts: {
+        title: "Contactos y compartir",
+        summary:
+          "Agrega personas por email o con un código QR y envíales una copia de tus rutinas.",
+        steps: [
+          "En «Perfil», activa «Permitir que me encuentren por email»: quien escriba tu email exacto verá tu nombre y tu foto de Google.",
+          "En «Perfil» → «Contactos», escribe el «Email del contacto» y toca «Agregar». Esa persona también debe tener activada esa opción. Puedes tener hasta 50 contactos.",
+          "O muéstrale «Mi QR de contacto»: lo escanea con la cámara de su teléfono y toca «Agregar contacto». El código contiene tu email. «Compartir SporTime» muestra otro QR, para abrir la app.",
+          "Para compartir una rutina, ábrela, toca «Compartir», elige quién recibe una copia, toca «Continuar» y luego «Enviar». Necesitas conexión.",
+          "Las rutinas que te envían aparecen solas en «Rutinas», marcadas como «Nueva».",
+          "Desde una rutina recibida puedes bloquear a quien te la envió; lo desbloqueas en «Contactos» → «Bloqueados».",
+        ],
+        example:
+          "Agregas a ana@ejemplo.com, le compartes tu rutina Empuje y ella recibe su propia copia, con tu nombre, foto y email de Google.",
+      },
+      data: {
+        title: "Tus datos",
+        summary:
+          "Exporta tu historial, usa la app sin conexión, instálala y decide qué pasa con tu cuenta.",
+        steps: [
+          "«Exportar mis datos», en «Perfil», descarga tu historial: «Descargar CSV» para una planilla o «Descargar JSON» con todos los detalles. Necesitas conexión.",
+          "Después de la primera visita, la app abre y cronometra sin conexión. Lo que guardes sin conexión se envía cuando vuelve.",
+          "Si en «Perfil» aparece «Instalar app», tócala para instalarla; en iPhone te explica los pasos.",
+          "«Cerrar sesión» primero envía lo pendiente; si algo no se puede enviar, te avisa y puedes elegir «Quedarme». Después borra de este dispositivo la copia de tu cuenta.",
+          "«Eliminar cuenta» borra para siempre tu cuenta y tus datos: entrenamientos guardados, rutinas, sesiones, medidas y contactos. Antes te pregunta: «Eliminar mi cuenta» la borra y «Conservar mi cuenta» cancela. No se puede deshacer.",
+          "Las rutinas que compartiste se quedan con quienes las recibieron. «Privacidad» explica qué guardamos y dónde.",
+        ],
+        example:
+          "Descargas el CSV y lo abres en una planilla: una fila por serie, con la fecha, el ejercicio, las repeticiones y el peso.",
+      },
+      language: {
+        title: "Idioma",
+        summary: "La app está en español y en inglés, y empieza en el idioma de tu navegador.",
+        steps: [
+          "Ve a «Perfil».",
+          "En «Idioma», toca ES para español o EN para inglés.",
+          "El cambio es inmediato y queda guardado en este dispositivo.",
+        ],
+        example:
+          "Si tu navegador está en inglés, toca ES en «Idioma» y toda la app pasa a español.",
+      },
       supersets: {
         title: "Superseries y circuitos",
         summary:

@@ -1,5 +1,6 @@
 import { useId } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
+import { HelpButton } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import {
   SOUND_SETTINGS_KEYS,
@@ -39,7 +40,10 @@ export function SettingsScreen({
         </button>
       </header>
       <section className={accountStyles.section}>
-        <h2 className={accountStyles.heading}>{t.soundSettings}</h2>
+        <div className={styles.sectionHeading}>
+          <h2 className={accountStyles.heading}>{t.soundSettings}</h2>
+          <HelpButton topic="sound" />
+        </div>
         {SOUND_SETTINGS_KEYS.map((key) => (
           <label key={key} className={styles.option}>
             {t.soundOptions[key]}

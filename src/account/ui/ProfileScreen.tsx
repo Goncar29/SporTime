@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { LanguageSwitcher } from "../../i18n/ui/LanguageSwitcher";
 import { InstallOption } from "../../install/ui/InstallBanner";
@@ -56,7 +57,11 @@ export function ProfileScreen({
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{t.profile}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={styles.title}>{t.profile}</h1>
+          {/* Export, offline, installing, signing out and deleting the account (feature-help T4). */}
+          <HelpButton topic="data" />
+        </div>
       </header>
 
       {account}

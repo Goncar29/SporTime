@@ -3,20 +3,59 @@ import { describe, expect, it } from "vite-plus/test";
 import { MESSAGES } from "../i18n/messages";
 import { HELP_TOPICS } from "./domain/helpTopic";
 
+/** Every string the app shows, from the messages, the help itself left out. */
+function shownTexts(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(shownTexts);
+  if (typeof value === "object" && value !== null) return Object.values(value).flatMap(shownTexts);
+  return [];
+}
+
 describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) => {
   const t = MESSAGES[language];
 
-  it("gives every topic a title, a one-line summary, steps and an example", () => {
+  it("gives every topic a title, a one-line summary, up to 6 steps and an example", () => {
     for (const topic of HELP_TOPICS) {
       const help = t.help.topics[topic];
-      expect(help.title).not.toBe("");
-      expect(help.summary).not.toBe("");
+      expect(help.title.trim()).not.toBe("");
+      expect(help.summary.trim()).not.toBe("");
       expect(help.summary).not.toContain("\n");
-      expect(help.example).not.toBe("");
+      expect(help.example.trim()).not.toBe("");
       expect(help.example).not.toContain("\n");
       expect(help.steps.length).toBeGreaterThanOrEqual(3);
-      for (const step of help.steps) expect(step).not.toBe("");
-      expect(t.help.tips[topic]).not.toBe("");
+      expect(help.steps.length).toBeLessThanOrEqual(6);
+      for (const step of help.steps) expect(step.trim()).not.toBe("");
+    }
+  });
+
+  it("gives a tip only to the topics that show one (D3)", () => {
+    expect(Object.keys(t.help.tips).sort()).toEqual(["muscleMap", "supersets"]);
+    for (const tip of Object.values(t.help.tips)) expect(tip.trim()).not.toBe("");
+  });
+
+  it("quotes only labels the app really shows", () => {
+    const { help, ...rest } = t;
+    // What the app builds from a value, as the help quotes it.
+    const built = [
+      t.weeklyStreak(2),
+      t.perSide("25 + 15"),
+      t.lastWeight("70 kg"),
+      t.applyLoad(""),
+      t.recordToBeat(""),
+      t.lastTime(""),
+      t.newRecord(""),
+    ];
+    const texts = [...shownTexts(rest), ...built];
+    const quote = language === "es" ? /«([^«»]+)»/g : /“([^“”]+)”/g;
+    for (const topic of HELP_TOPICS) {
+      const { title, summary, steps, example } = help.topics[topic];
+      for (const [, label] of [summary, ...steps, example].join(" ").matchAll(quote)) {
+        expect(
+          texts.some((text) => text.includes(label!.trim())),
+          `${topic}: ${label}`,
+        ).toBe(true);
+      }
+      expect(title).not.toMatch(quote);
     }
   });
 
@@ -84,4 +123,10 @@ it("says the help in Spanish, with tú like the rest of the app", () => {
   expect(map).toMatch(/no reconoció/);
   // The app speaks with tú, never vos.
   expect(`${all} ${map} ${help.tips.supersets}`).not.toMatch(/\b(Tocá|Usá|Elegí|Ordená|Poné)\b/);
+  const everything = Object.values(help.topics)
+    .flatMap(({ title, summary, steps, example }) => [title, summary, ...steps, example])
+    .join(" ");
+  expect(everything).not.toMatch(
+    /(?<!\p{L})(tocá|usá|elegí|ordená|poné|escribí|abrí|activá|andá|agregá|mirá|guardá|registrá|podés|tenés|querés|acá)(?!\p{L})/iu,
+  );
 });

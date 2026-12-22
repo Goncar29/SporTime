@@ -4,7 +4,7 @@ import type { UnitSystem } from "../../body/domain/units";
 import type { ContactRefusal } from "../../contacts/domain/contact";
 import type { DeliveryOutcome } from "../../sharing/application/ports";
 import type { ShareProblem } from "../../sharing/domain/sharedCopy";
-import type { HelpTopic } from "../../help/domain/helpTopic";
+import type { HelpTopic, TipTopic } from "../../help/domain/helpTopic";
 import type { ExportColumn } from "../../history/domain/export";
 import type { MuscleRole } from "../../history/domain/muscles/muscleLoad";
 import type { MuscleGroupId } from "../../history/domain/muscles/muscleGroups";
@@ -34,8 +34,8 @@ export interface HelpMessages {
   close: string;
   /** The accessible name of a tip's × (D3). */
   dismissTip: string;
-  /** The one-line tip shown in context for each topic (D3). */
-  tips: Record<HelpTopic, string>;
+  /** The one-line tip shown in context, for the topics that have one (D3). */
+  tips: Record<TipTopic, string>;
 }
 
 export interface MarkMessages {

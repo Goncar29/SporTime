@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { HistoryEntry } from "../../history/domain/historyEntry";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { exerciseKey, lastSets } from "../../history/domain/progress";
 import {
   beatenRecords,
@@ -324,9 +325,13 @@ export function TrainingScreen({
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>
-          <bdi>{training.routine}</bdi>
-        </h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={styles.title}>
+            <bdi>{training.routine}</bdi>
+          </h1>
+          {/* In the header, away from Set done and the rest's countdown (feature-help T4). */}
+          <HelpButton topic="training" />
+        </div>
         <button
           type="button"
           className={styles.secondary}

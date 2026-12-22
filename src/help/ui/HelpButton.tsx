@@ -4,6 +4,12 @@ import type { HelpTopic } from "../domain/helpTopic";
 import styles from "./HelpButton.module.css";
 import { HelpDialog } from "./HelpDialog";
 
+/** Where a "?" can sit, for the screens that place one. */
+export const helpButtonClass = {
+  /** Holds a screen's title and its "?", right after it or under it when the title fills the line. */
+  titleGroup: styles.titleGroup,
+};
+
 interface HelpButtonProps {
   topic: HelpTopic;
   /** Added to the button's classes, to place it next to what it explains. */

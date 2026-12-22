@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { StoreFailureKind } from "../../shared/domain/storeFailure";
@@ -182,7 +183,14 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
     <>
       <main className={styles.page} hidden={opened !== null}>
         <header className={styles.header}>
-          <h1 className={styles.title}>{t.history}</h1>
+          <div className={helpButtonClass.titleGroup}>
+            <h1 className={styles.title}>{t.history}</h1>
+            {/* One "?" for the view shown: the progress and records on Progress, the history else. */}
+            <HelpButton
+              key={view === "progress" ? "progress" : "history"}
+              topic={view === "progress" ? "progress" : "history"}
+            />
+          </div>
         </header>
 
         {streak > 0 && (

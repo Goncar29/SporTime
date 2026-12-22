@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import {
   MAX_WORKOUT_NAME_LENGTH,
@@ -110,7 +111,10 @@ export function SavedWorkouts({
   return (
     <main className={styles.page}>
       <header>
-        <h1 className={styles.pageTitle}>{t.savedWorkouts}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={styles.pageTitle}>{t.savedWorkouts}</h1>
+          <HelpButton topic="savedWorkouts" />
+        </div>
       </header>
 
       {errors.map((error) => (

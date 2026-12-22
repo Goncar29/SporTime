@@ -398,6 +398,7 @@ test.describe("en español", () => {
     };
     const buttons = [
       "Volver",
+      "Ayuda: Mi cuerpo",
       "kg/cm",
       "lb/in",
       "30 d",

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { HelpButton } from "../../help/ui/HelpButton";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { Tip } from "../../help/ui/Tip";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
@@ -375,7 +375,11 @@ export function RoutineEditor({
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{routine ? t.editRoutineTitle : t.newRoutine}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={styles.title}>{routine ? t.editRoutineTitle : t.newRoutine}</h1>
+          {/* The routine as a whole; each stage's supersets have their own "?" (feature-help T4). */}
+          <HelpButton topic="routines" />
+        </div>
       </header>
 
       <form

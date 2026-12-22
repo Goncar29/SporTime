@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import styles from "../../account/ui/AccountScreens.module.css";
 import type { DirectoryListing } from "../../directory/application/ports";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { CopyableText } from "../../shared/ui/CopyableText";
 import { copyToClipboard, type CopyText } from "../../shared/ui/copyText";
@@ -61,7 +62,10 @@ export function ShareContactScreen({
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{t.shareContact}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={styles.title}>{t.shareContact}</h1>
+          <HelpButton topic="contacts" />
+        </div>
         <button className={styles.back} onClick={onBack}>
           {t.back}
         </button>

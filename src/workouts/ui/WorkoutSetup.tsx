@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { HelpButton } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { formatClock } from "../../timer/domain/format";
 import { buildTimeline } from "../domain/timeline";
@@ -54,6 +55,8 @@ export function WorkoutSetup({
     <main className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.brand}>Sportime</h1>
+        {/* Up by the title, away from the modes and the Start button (feature-help T4). */}
+        <HelpButton topic="timers" />
         <p className={styles.tagline}>{t.tagline}</p>
       </header>
 

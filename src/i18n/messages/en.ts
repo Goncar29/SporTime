@@ -623,6 +623,170 @@ export const en: Messages = {
   musclesUnassigned: "No muscles assigned:",
   help: {
     topics: {
+      timers: {
+        title: "Timers",
+        summary: "Six modes to time your workout: pick one, set the times and tap “Start”.",
+        steps: [
+          "In “Timer”, pick the mode: “Stopwatch”, “For Time”, “AMRAP”, “EMOM”, “Tabata” or “Intervals”; the line below explains each one.",
+          "Set each value with − and +, such as “Get ready”, “Work”, “Rest”, “Rounds” or “Sets”. The “Start” button shows the total time.",
+          "In “EMOM”, “Tabata” and “Intervals”, open “Round names” to name the work of each round, like Burpees.",
+          "Tap “Start”. You can tap “Pause” and, while paused, “Exit”. “Skip” moves on to the next phase; in “Stopwatch” and “For Time”, tap “Finish” when the work is done.",
+          "In “Stopwatch”, “Lap” marks each lap; in “AMRAP”, tap “+1 Round” each time you complete one.",
+          "When it ends, the session is saved in “History”. The screen stays on while the timer runs.",
+        ],
+        example: "Tabata: 8 rounds of 20 s of work and 10 s of rest.",
+      },
+      sound: {
+        title: "Sound and voice",
+        summary:
+          "Choose which cues you hear during a timer and a routine's rests: tones, voice and volume.",
+        steps: [
+          "Go to “Profile” → “Settings” → “Sound settings”.",
+          "“Interval sound” plays a tone when the phase changes and at the end; “3-2-1 countdown” marks the last 3 seconds of a phase.",
+          "Turn on “Voice announcements” to hear the countdown spoken and, if you leave them on, “10 seconds left”, “Halfway” and the “Interval name”.",
+          "With the voice on, “Beep before the voice” plays a short beep before a spoken cue, so you hear it over music.",
+          "“Volume” sets the tones and the voice together.",
+          "The voice is your device's own: if it has none for your language, you'll hear tones instead.",
+        ],
+        example:
+          "With “Voice announcements” and “Halfway” on, a 12-minute AMRAP says “Halfway” at 6 minutes.",
+      },
+      savedWorkouts: {
+        title: "Saved workouts",
+        summary: "Save a timer's settings under a name to use them again whenever you want.",
+        steps: [
+          "In “Timer”, pick the mode and set the values.",
+          "Type a “Workout name” and tap “Save”.",
+          "In “Saved”, tap a workout to load it on the Timer, then tap “Start”.",
+          "To change it, tap the pencil next to its name, adjust the values on the Timer and tap “Save changes”.",
+          "To delete it, tap × and confirm with “Delete”.",
+          "The 20 newest are shown; “Show more” brings 20 more.",
+        ],
+        example:
+          "You set a 10-round Tabata, save it as Leg Tabata, and next time you open it from “Saved” and tap “Start”.",
+      },
+      routines: {
+        title: "Routines",
+        summary: "Plan your training in stages, with each exercise's reps, rest and weight.",
+        steps: [
+          "Go to “Profile” → “Routines” and tap “New routine”.",
+          "Type the “Routine name” and, if you like, “Notes”. Add stages with “Add stage” (up to 10) and exercises with “Add exercise” (up to 15 per stage).",
+          "Fill in what you need for each exercise: “Exercise name”, “Reps” (10 or a range like 8 - 10), “Rest” (90 or 1:30), “Weight” in kg or lb, notes and an https “Link”, such as a video.",
+          "As you type a name, the app suggests exercises you already used.",
+          "Tap “Save routine”. When you open it, each stage shows as a table.",
+          "From the routine you can “Train”, “Edit”, “Duplicate”, “Delete” or “Share” it.",
+        ],
+        example: "Push routine, Strength stage: Bench press, 8 - 10 reps, 1:30 rest, 60 kg.",
+      },
+      training: {
+        title: "Training a routine",
+        summary: "Follow a routine exercise by exercise, log each set and rest with the timer.",
+        steps: [
+          "Open a routine in “Profile” → “Routines” and tap “Train”.",
+          "“Reps” and “Weight” come filled in with your last set, the one from last time or the routine's target. Change them if needed and tap “Set done”.",
+          "Logging a set starts the exercise's “Rest”, with the timer's cues; you can tap “Skip rest”.",
+          "You'll see “Last time” and your “Record”; beat it and “New record!” shows.",
+          "Move with “Previous exercise” and “Next exercise”; “Undo last set” removes the last one you logged.",
+          "Tap “Finish” and confirm: the session is saved in “History”. If the app closes midway, it offers to “Resume” or “Discard” it when you come back.",
+        ],
+        example: "Bench press: you type 8 and 60 kg, tap “Set done” and the 90 s rest starts.",
+      },
+      history: {
+        title: "History and calendar",
+        summary:
+          "Every timer and routine you finish is saved in “History”, with your streak of weeks in a row.",
+        steps: [
+          "Open “History”. “Sessions” lists every finished workout, newest first.",
+          "Tap a session to see when it was, how long it took and, for a routine, each set with its reps and weight.",
+          "In a routine session, “Edit” fixes what you logged wrong: sets, weights, exercises, date and duration.",
+          "To delete a session, tap its × and confirm with “Delete”.",
+          "“Calendar” shows the month with the days you trained, routines and timers marked apart; tap a day to see its sessions.",
+          "The streak counts the weeks in a row, Monday to Sunday, with at least one session.",
+        ],
+        example: "Trained this week and the week before? You'll see “2 weeks in a row”.",
+      },
+      progress: {
+        title: "Progress and records",
+        summary:
+          "See how each exercise's weight goes up and your personal records, from the routines you train.",
+        steps: [
+          "In “History”, tap “Progress”.",
+          "Choose the “Exercise”: the chart shows the heaviest set of each routine session, with the first and last day below it.",
+          "With a single session it tells you that weight and its day; from the second one on you see the chart.",
+          "“Personal records” shows, for each exercise, “Heaviest”, “Estimated 1RM” and “Most reps” (in sets without weight).",
+          "While you train, each exercise shows its “Record” and celebrates when you beat it.",
+          "They come from your last 100 sessions; if you edit a session, they are recalculated.",
+        ],
+        example:
+          "Bench press: 60 kg on 3 March and 70 kg on 2 April; the chart goes up and below it says “Last: 70 kg”.",
+      },
+      plates: {
+        title: "Plate calculator",
+        summary: "Tells you which plates go on each side of the bar to reach a total weight.",
+        steps: [
+          "Go to “Profile” → “Plate calculator”.",
+          "Choose kg or lb and type the “Total weight”.",
+          "In “Bar”, choose yours: 20, 15 or 10 kg (45, 35 or 25 lb).",
+          "In “Plates you have”, unmark the ones you don't have. The bar and the plates are kept on this device.",
+          "You'll see “Per side” and a drawing of the loaded bar. If the weight can't be made exactly, it shows the nearest below and above. Collars are not counted.",
+          "While training, the “Plates” button next to the weight opens the calculator, and “Use” with the weight you pick puts it in the set.",
+        ],
+        example: "100 kg with a 20 kg bar: “Per side: 25 + 15”.",
+      },
+      body: {
+        title: "My body",
+        summary: "Log your weight and measurements, and see how they change over time.",
+        steps: [
+          "Go to “Profile” → “My body” and choose your “Units”: “kg/cm” or “lb/in”.",
+          "In “New entry”, choose the “Date” (today or an earlier day) and type the values you want: “Weight”, “Waist”, “Chest”, “Hips”, “Arm” or “Thigh”.",
+          "Tap “Save”. There is one entry per day: saving the same day again replaces it.",
+          "In “Entries” you can edit or delete each one.",
+          "In “Over time”, choose the “Measure” and the “Period”: “30 d”, “90 d” or “All”.",
+          "Your entries are kept in your account, work offline and are included in “Export my data”.",
+        ],
+        example:
+          "Every Monday you log your weight, like 80.5 kg; in “Over time”, with “90 d”, you see how it changed in three months.",
+      },
+      contacts: {
+        title: "Contacts and sharing",
+        summary: "Add people by email or with a QR code and send them a copy of your routines.",
+        steps: [
+          "In “Profile”, turn on “Let people find me by email”: whoever types your exact email will see your Google name and photo.",
+          "In “Profile” → “Contacts”, type the “Contact's email” and tap “Add”. That person must have the same option on. You can have up to 50 contacts.",
+          "Or show them “My contact QR”: they scan it with their phone's camera and tap “Add contact”. The code contains your email. “Share SporTime” shows another QR, to open the app.",
+          "To share a routine, open it, tap “Share”, choose who gets a copy, tap “Continue” and then “Send”. You need a connection.",
+          "Routines sent to you show up by themselves in “Routines”, marked “New”.",
+          "From a received routine you can block whoever sent it; unblock them in “Contacts” → “Blocked”.",
+        ],
+        example:
+          "You add ana@example.com, share your Push routine with her, and she gets her own copy, with your Google name, photo and email.",
+      },
+      data: {
+        title: "Your data",
+        summary:
+          "Export your history, use the app offline, install it and decide what happens to your account.",
+        steps: [
+          "“Export my data”, in “Profile”, downloads your history: “Download CSV” for a spreadsheet or “Download JSON” with every detail. You need a connection.",
+          "After the first visit, the app opens and times workouts offline. What you save offline is sent when the connection returns.",
+          "If “Install app” shows in “Profile”, tap it to install the app; on iPhone it explains the steps.",
+          "“Sign out” first sends what is pending; if something can't be sent, it warns you and you can choose “Stay”. Then it erases your account's copy from this device.",
+          "“Delete account” permanently deletes your account and your data: saved workouts, routines, sessions, measurements and contacts. It asks first: “Delete my account” deletes it and “Keep my account” cancels. It cannot be undone.",
+          "Routines you shared stay with the people who got them. “Privacy” explains what we keep and where.",
+        ],
+        example:
+          "You download the CSV and open it in a spreadsheet: one row per set, with the date, exercise, reps and weight.",
+      },
+      language: {
+        title: "Language",
+        summary: "The app speaks English and Spanish, and starts in your browser's language.",
+        steps: [
+          "Go to “Profile”.",
+          "In “Language”, tap EN for English or ES for Spanish.",
+          "The change is immediate and is kept on this device.",
+        ],
+        example:
+          "If your browser is in Spanish, tap EN in “Language” and the whole app switches to English.",
+      },
       supersets: {
         title: "Supersets and circuits",
         summary:
