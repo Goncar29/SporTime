@@ -25,7 +25,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 
 ## Tasks
 
-- [ ] T1 (S1, S2, D1, D2, D3) MuscleMap SVG component (front + back) from the copied paths, with the MIT notice and intensity coloring; unit tests. Route: worker, test-first. Commit:
+- [x] T1 (S1, S2, D1, D2, D3) MuscleMap SVG component (front + back) from the copied paths, with the MIT notice and intensity coloring; unit tests. Route: worker, test-first. Commit: see L3
 - [ ] T2 (S2, D2-D5) Domain: muscle groups, ES/EN dictionary, name normalization, session → per-muscle set weight (primary 1, secondary 0.5), muscle → exercises. Route: worker, test-first. Commit:
 - [ ] T3 (S2, S3, D3, D5) Session detail integration: the map below the exercises table, legend, tap panel, text list, unassigned exercises, i18n, README, e2e. Route: worker, test-first. Commit:
 - [ ] T4 (S2, D6) User corrections: Firestore per-user mapping, rules and rules tests, editor in the tap panel, offline behaviour like other saves. Route: worker, test-first; risk 2, so its own commit, PR and verify. Commit:
@@ -42,3 +42,9 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
     - Open-Muscle-Map: new, and the origin of its shapes is unclear.
     - Wikimedia's "Muscles_front_and_back.svg" was rejected because it is CC BY-SA.
   - The source has no separate lats (they are in upper-back) and a single deltoid region per view.
+- L3 (2026-12-22): T1 done in src/history/ui/muscleMap/.
+  - bodyPaths.ts holds the male front and back paths of react-native-body-highlighter at commit 446e6c004d131795fb4f7d0c5532446a59f63eca, generated from assets/bodyFront.ts and assets/bodyBack.ts. It keeps each region's slug and its left, right and common paths, in the source's drawing order. Its header has the source URL and the LICENSE text verbatim. The view boxes come from components/SvgMaleWrapper.tsx: "0 0 724 1448" for the front and "724 0 724 1448" for the back. The file is 47,051 bytes, 20,705 gzipped. The source's silhouette border path is not copied.
+  - types.ts declares MuscleGroupId, SLUG_GROUP and intensityStep. SLUG_GROUP maps each source slug to a group, or to null for head, hair, neck, hands, knees, ankles and feet. intensityStep turns a level into a step: 0 when the level is absent or not above 0, else its quartile from 1 to 4.
+  - MuscleMap draws the front and back as figures captioned by frontLabel and backLabel. Each mapped region is a `<g>` with data-group and data-intensity, colored by a CSS-module class: neutral #3d434e, then reds #6e2b27, #a3322a, #db3f2e and #ff5c45. With onSelect, a group is a button: tabIndex 0, aria-label from labels, aria-pressed, and click, Enter or Space call onSelect. Without onSelect, the svg is aria-hidden. The selected group is drawn again on top as a stroke-only overlay.
+  - Evidence: RED was 8 of 9 tests failing against a stub that returned null ("Unable to find an accessible element with the role "figure" and name "Front""). The MIT-notice test passed already, because the data file was generated before the test was written. GREEN: `vp test run src/history/ui/muscleMap` passed 9 of 9. `vp check --fix` and `vp check` passed with no warnings, lint errors or type errors.
+  - Not checked in a browser: what the gaps between regions look like without the source's silhouette border, and whether the focus stroke shows on every device.

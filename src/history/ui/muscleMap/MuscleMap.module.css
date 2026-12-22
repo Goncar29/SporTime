@@ -1,0 +1,86 @@
+.map {
+  /* The body a grey a little lighter than the lines, on the dark surface, as in the reference
+     (S1); then four reds, each stronger than the last (D3). */
+  --body: #3d434e;
+  --muscle-1: #6e2b27;
+  --muscle-2: #a3322a;
+  --muscle-3: #db3f2e;
+  --muscle-4: #ff5c45;
+
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Two equal columns that share the width: about 144 px each in the 296 px of a 320 px phone. */
+.view {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 200px;
+  margin: 0;
+}
+
+.body {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.caption {
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.neutral,
+.step0 {
+  fill: var(--body);
+}
+
+.step1 {
+  fill: var(--muscle-1);
+}
+
+.step2 {
+  fill: var(--muscle-2);
+}
+
+.step3 {
+  fill: var(--muscle-3);
+}
+
+.step4 {
+  fill: var(--muscle-4);
+}
+
+.interactive {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.interactive:focus {
+  outline: none;
+}
+
+.interactive:focus-visible > path {
+  stroke: var(--accent);
+  stroke-width: 10;
+  stroke-linejoin: round;
+}
+
+/* The chosen group, drawn again over the body as a line only. */
+.outline {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 8;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
