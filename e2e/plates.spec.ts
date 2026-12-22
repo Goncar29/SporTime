@@ -190,7 +190,7 @@ test.describe("en español", () => {
     await openPlates(page, "es");
     await page.getByRole("textbox", { name: "Peso total" }).fill("61");
     await expect(page.getByText("Más cerca por arriba: 62,5 kg", { exact: true })).toBeVisible();
-    for (const name of ["Volver", "kg", "lb"]) {
+    for (const name of ["Volver", "kg", "lb", "Ayuda: Calculadora de discos"]) {
       await expectWhole(page.getByRole("button", { name, exact: true }), 320);
     }
     for (const plate of ["25", "1,25"]) {

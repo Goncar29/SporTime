@@ -566,6 +566,32 @@ test.describe("the muscles worked (muscle-map T3)", () => {
     await expect(muscles.getByText("More sets", { exact: true })).toBeVisible();
     await fits();
 
+    // Help (feature-help D2, D3): a "?" by the heading opens the muscle map help, and a tip says
+    // to tap a muscle until its × is pressed, for good.
+    const help = muscles.getByRole("button", { name: "Help: Muscle map", exact: true });
+    await help.click();
+    const helpDialog = page.getByRole("dialog", { name: "Muscle map" });
+    await expect(helpDialog).toContainText("Tap a muscle to see which exercises worked it");
+    await helpDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(helpDialog).toHaveCount(0);
+    await expect(help).toBeFocused();
+    const tip = muscles.getByRole("note");
+    await expect(tip).toContainText("Tap a muscle to see which exercises worked it.");
+    for (const control of [help, tip]) {
+      const box = (await control.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+    }
+    await tip.getByRole("button", { name: "Dismiss tip" }).click();
+    await expect(page.getByRole("note")).toHaveCount(0);
+    await expect(help).toBeFocused();
+    // A new visit: the page loads again, its stores kept.
+    await openApp(page);
+    await opener(page, ISOLATE("Legs"), await dateTime(page, "en", TARGET.finishedAt)).click();
+    await expect(muscles).toBeVisible();
+    await expect(page.getByRole("note")).toHaveCount(0);
+    await fits();
+
     // A tap on the muscle itself opens its panel; Close closes it.
     await chest.locator("path").first().tap();
     await expect(chest).toHaveAttribute("aria-pressed", "true");

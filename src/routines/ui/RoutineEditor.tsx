@@ -1,4 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
+import { Tip } from "../../help/ui/Tip";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import {
@@ -28,6 +30,7 @@ import {
   removeExercise,
   removeGroup,
   removeStage,
+  stageGroups,
   updateGroup,
   type ExerciseGroup,
   type GroupError,
@@ -227,6 +230,11 @@ export function RoutineEditor({
       stage.exercises.some((exercise) => Object.values(fieldErrors(exercise)).some(Boolean)),
     ) || groupErrors.some((error) => error !== null);
   const canSave = validName !== null && !anyInvalid;
+  // The supersets tip (feature-help D3) goes in the first stage with exercises to group and no
+  // group yet, so at most one is on screen; once dismissed it shows in none.
+  const tipStage = stages.findIndex(
+    (stage, index) => stage.exercises.length >= 2 && stageGroups(groups, index).length === 0,
+  );
 
   const setStages = (change: (current: StageForm[]) => StageForm[]) => {
     setForm((current) => ({ ...current, stages: change(current.stages) }));
@@ -367,7 +375,11 @@ export function RoutineEditor({
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{routine ? t.editRoutineTitle : t.newRoutine}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={styles.title}>{routine ? t.editRoutineTitle : t.newRoutine}</h1>
+          {/* One "?" for the routine and its supersets, each in its own section (feature-help S5, D8). */}
+          <HelpButton topics={["routines", "supersets"]} />
+        </div>
       </header>
 
       <form
@@ -458,11 +470,14 @@ export function RoutineEditor({
 
               {(() => {
                 const count = stage.exercises.length;
-                const row = (exerciseIndex: number, tag?: string) => {
-                  const exercise = stage.exercises[exerciseIndex]!;
+                const canGroupAt = (exerciseIndex: number) => {
                   const own = groupAt(form, stageIndex, exerciseIndex);
                   const sameAsNext =
                     own !== -1 && own === groupAt(form, stageIndex, exerciseIndex + 1);
+                  return exerciseIndex < count - 1 && !sameAsNext;
+                };
+                const row = (exerciseIndex: number, tag?: string) => {
+                  const exercise = stage.exercises[exerciseIndex]!;
                   return (
                     <ExerciseRow
                       key={exercise.key}
@@ -474,7 +489,7 @@ export function RoutineEditor({
                       control={(id) => control(`${id}:${exercise.key}`)}
                       canMoveUp={exerciseIndex > 0}
                       canMoveDown={exerciseIndex < count - 1}
-                      canGroupWithNext={exerciseIndex < count - 1 && !sameAsNext}
+                      canGroupWithNext={canGroupAt(exerciseIndex)}
                       onMove={(direction) => {
                         move(stageIndex, exerciseIndex, direction);
                       }}
@@ -496,6 +511,19 @@ export function RoutineEditor({
                   const groupIndex = groupAt(form, stageIndex, index);
                   if (groupIndex === -1) {
                     items.push(row(index));
+                    // The supersets tip (D3), right below the first "Group with next" it is about.
+                    if (stageIndex === tipStage && index === 0) {
+                      items.push(
+                        <Tip
+                          key="tip"
+                          id="supersets-editor"
+                          text={t.help.tips.supersets}
+                          onDismiss={() => {
+                            controls.current.get(`join:${stage.exercises[0]!.key}`)?.focus();
+                          }}
+                        />,
+                      );
+                    }
                     continue;
                   }
                   const group = groups[groupIndex]!;

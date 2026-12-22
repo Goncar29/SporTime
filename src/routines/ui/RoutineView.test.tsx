@@ -558,3 +558,48 @@ describe("groups (routine groups T4, S1-S4, D2)", () => {
     ]);
   });
 });
+
+describe("help with supersets (feature-help T2, S2, S3, D2)", () => {
+  const view = (value: Routine) =>
+    render(
+      <I18nProvider store={{ get: () => null, set: vi.fn() }} browserLanguages={["en-US"]}>
+        <RoutineView
+          routine={value}
+          errors={[]}
+          onBack={vi.fn()}
+          onEdit={vi.fn()}
+          onRemove={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+  const exercises = [{ name: "Press" }, { name: "Row" }, { name: "Dips" }];
+
+  it("puts a ? by the stage with a group, which opens the supersets help", () => {
+    view({
+      id: "r1",
+      name: "Push",
+      createdAt: 1_000,
+      stages: [{ exercises }, { name: "Finisher", exercises }],
+      groups: [{ stage: 1, first: 0, last: 1, rounds: 3, restSeconds: 90 }],
+    });
+    const help = screen.getByRole("button", { name: "Help: Supersets and circuits" });
+    expect(help).toHaveTextContent("?");
+    // By the grouped stage's title, outside its table, whose headers stay as they were.
+    expect(help.parentElement).toBe(
+      screen.getByRole("heading", { level: 2, name: "Finisher" }).parentElement,
+    );
+    expect(
+      within(screen.getByRole("table", { name: "Finisher" })).getByRole("rowheader"),
+    ).toHaveTextContent(/^Superset A: 3 rounds, 90'' rest after each round$/);
+    fireEvent.click(help);
+    expect(screen.getByRole("dialog", { name: "Supersets and circuits" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(help).toHaveFocus();
+  });
+
+  it("offers no ? on a routine without groups", () => {
+    view({ id: "r1", name: "Push", createdAt: 1_000, stages: [{ exercises }] });
+    expect(screen.queryByRole("button", { name: /^Help:/ })).not.toBeInTheDocument();
+  });
+});

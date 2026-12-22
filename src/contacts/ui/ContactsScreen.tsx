@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import {
@@ -125,7 +126,10 @@ export function ContactsScreen({
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{t.contacts}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={styles.title}>{t.contacts}</h1>
+          <HelpButton topic="contacts" />
+        </div>
         <button type="button" className={styles.back} onClick={onBack}>
           {t.back}
         </button>

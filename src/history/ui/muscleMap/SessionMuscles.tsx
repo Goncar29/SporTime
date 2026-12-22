@@ -1,4 +1,6 @@
 import { Fragment, useId, useMemo, useRef, useState } from "react";
+import { HelpButton } from "../../../help/ui/HelpButton";
+import { Tip } from "../../../help/ui/Tip";
 import { useI18n } from "../../../i18n/ui/I18nProvider";
 import routineStyles from "../../../routines/ui/RoutineView.module.css";
 import { guessMuscles } from "../../domain/muscles/dictionary";
@@ -19,6 +21,7 @@ export function SessionMuscles({ session }: { session: Pick<RoutineSessionDraft,
   const headingId = useId();
   const panelId = useId();
   const mapRef = useRef<HTMLDivElement>(null);
+  const helpRef = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<MuscleGroupId | undefined>();
   const exercises = useMemo(() => exercisesOfSession(session), [session]);
   const load = useMemo(() => sessionMuscleLoad(exercises, guessMuscles), [exercises]);
@@ -41,9 +44,20 @@ export function SessionMuscles({ session }: { session: Pick<RoutineSessionDraft,
 
   return (
     <section className={`${routineStyles.stage} ${styles.section}`} aria-labelledby={headingId}>
-      <h2 id={headingId} className={routineStyles.stageTitle}>
-        {t.musclesWorked}
-      </h2>
+      {/* Its help beside the heading, and the tip until dismissed (feature-help D2, D3). */}
+      <div className={styles.heading}>
+        <h2 id={headingId} className={routineStyles.stageTitle}>
+          {t.musclesWorked}
+        </h2>
+        <HelpButton ref={helpRef} topic="muscleMap" />
+      </div>
+      <Tip
+        id="muscle-map-tap"
+        text={t.help.tips.muscleMap}
+        onDismiss={() => {
+          helpRef.current?.focus();
+        }}
+      />
       <div ref={mapRef}>
         <MuscleMap
           levels={toLevels(load)}

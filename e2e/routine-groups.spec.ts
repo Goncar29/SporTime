@@ -172,6 +172,30 @@ test.describe("en español", () => {
       await fillExercise(page, index + 1, values);
     }
 
+    // Help (feature-help D3, S5, D8): a stage with exercises and no group shows the supersets tip,
+    // and the editor's one "?", in its header, opens the routines and the supersets help.
+    const tip = page.getByRole("note").filter({ hasText: "Agrupar con el siguiente" });
+    await expect(tip).toContainText("Usa «Agrupar con el siguiente» para armar una superserie.");
+    await expect(page.getByRole("button", { name: /^Ayuda: / })).toHaveCount(1);
+    const help = page.getByRole("button", { name: "Ayuda: Rutinas y Superseries y circuitos" });
+    await help.click();
+    const helpDialog = page.getByRole("dialog", { name: "Ayuda" });
+    await expect(helpDialog.getByRole("heading", { level: 3 })).toHaveText([
+      "Rutinas",
+      "Superseries y circuitos",
+    ]);
+    await expect(helpDialog.getByRole("region", { name: "Superseries y circuitos" })).toContainText(
+      "Para deshacerlo, toca «Desagrupar».",
+    );
+    await page.keyboard.press("Escape");
+    await expect(helpDialog).toHaveCount(0);
+    await expect(help).toBeFocused();
+    await tip.getByRole("button", { name: "Cerrar sugerencia" }).click();
+    await expect(page.getByRole("note")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Agrupar con el siguiente (${iso("Press banca")})` }),
+    ).toBeFocused();
+
     // Reordering (S8), from the keyboard: Remo up to second place, the focus stays on its button.
     const upRemo = page.getByRole("button", { name: `Subir ${iso("Remo")}`, exact: true });
     await upRemo.focus();
@@ -273,6 +297,10 @@ test.describe("en español", () => {
       ["B3 Plancha", "1", "—", "—"],
       ["Curl", "12", "45''", "15 kg"],
     ]);
+    // A grouped routine's view explains supersets with its "?" too (D2).
+    await expect(
+      page.getByRole("button", { name: "Ayuda: Superseries y circuitos" }),
+    ).toBeVisible();
 
     // Edit: an exercise moved out of the circuit, which becomes a superset, then ungrouped.
     await page.getByRole("button", { name: `Editar ${iso("Fuerza")}`, exact: true }).click();
@@ -374,6 +402,7 @@ test.describe("en español", () => {
       page.getByText("Superserie A: 2 vueltas, pausa de 60'' tras cada vuelta", { exact: true }),
     ).toBeVisible();
     await fits(page);
+    await inside([page.getByRole("button", { name: "Ayuda: Superseries y circuitos" })]);
 
     await page.getByRole("button", { name: `Entrenar ${iso("Groups")}` }).click();
     await expect(page.getByRole("heading", { level: 2, name: "A1 Bench press" })).toBeVisible();
@@ -409,7 +438,10 @@ test.describe("en español", () => {
       page.getByRole("button", { name: "Desagrupar (Circuito B)" }),
       page.getByRole("button", { name: `Agrupar con el siguiente (${iso("Plank")})` }),
       page.getByRole("button", { name: `Bajar ${iso("Plank")}` }),
+      page.getByRole("button", { name: "Ayuda: Rutinas y Superseries y circuitos" }),
     ]);
+    // One "?" in the editor, in its header, and none by the stages' "Agrupar con el siguiente".
+    await expect(page.getByRole("button", { name: /^Ayuda: / })).toHaveCount(1);
   });
 });
 

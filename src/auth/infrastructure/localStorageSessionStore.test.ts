@@ -15,6 +15,12 @@ describe("localStorageSessionStore", () => {
     expect(store.get()).toBeNull();
   });
 
+  it("never keeps the account's creation time, only who is signed in (feature-help D7)", () => {
+    store.set({ ...carlos, createdAt: Date.UTC(2026, 0, 1) });
+    expect(JSON.parse(localStorage.getItem("sportime.session") ?? "null")).toEqual(carlos);
+    expect(store.get()).toEqual(carlos);
+  });
+
   it("ignores corrupted data", () => {
     localStorage.setItem("sportime.session", "{not json");
     expect(store.get()).toBeNull();

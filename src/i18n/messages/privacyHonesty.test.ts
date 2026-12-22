@@ -1,0 +1,50 @@
+// @vitest-environment node
+import { describe, expect, it } from "vite-plus/test";
+import { MESSAGES } from "./index";
+
+/** Every text of a language, however deep, leaving out the ones built by functions. */
+function textsOf(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(textsOf);
+  if (value !== null && typeof value === "object") return Object.values(value).flatMap(textsOf);
+  return [];
+}
+
+/**
+ * Sign-in reads one date besides the name, email and photo: Firebase's account creation time,
+ * which is when the person first signed in to Sportime, not when their Google account was created
+ * (feature-help D7, T6). No text may leave it out or call it the Google account's date.
+ */
+const DISHONEST = [
+  /only use your name, email and profile photo\./i,
+  /Solo usamos tu nombre, correo y foto de perfil\./i,
+  /date you created/i,
+  /fecha en que (la )?creaste/i,
+];
+
+describe.each(["en", "es"] as const)("%s privacy texts", (language) => {
+  const messages = MESSAGES[language];
+
+  it("never leave out the date read at sign-in, nor call it the Google account's", () => {
+    const texts = textsOf(messages);
+    expect(texts.length).toBeGreaterThan(100);
+    for (const pattern of DISHONEST) {
+      expect(texts.filter((text) => pattern.test(text))).toEqual([]);
+    }
+  });
+});
+
+it("the sign-in notes and the privacy notice name the date you started using Sportime", () => {
+  expect(MESSAGES.en.signInDataNote).toBe(
+    "We only use your name, email, profile photo and the date you started using Sportime.",
+  );
+  expect(MESSAGES.es.signInDataNote).toBe(
+    "Solo usamos tu nombre, correo, foto de perfil y la fecha en que empezaste a usar Sportime.",
+  );
+  expect(MESSAGES.en.privacySections[0]?.body).toContain(
+    "and the date you started using Sportime, only to know which news to show you; that date is not stored.",
+  );
+  expect(MESSAGES.es.privacySections[0]?.body).toContain(
+    "y la fecha en que empezaste a usar Sportime, solo para saber qué novedades mostrarte; esa fecha no se guarda.",
+  );
+});

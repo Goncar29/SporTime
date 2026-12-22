@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { isolate } from "../../i18n/messages/isolate";
+import { HelpButton } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import {
@@ -321,11 +322,24 @@ function StageTable({ stage, position, groups }: StageTableProps) {
     bodies.push(<tbody key={`plain:${next}`}>{rowsOf(next, stage.exercises.length - 1)}</tbody>);
   }
 
+  const heading = (
+    <h2 id={headingId} className={styles.stageTitle}>
+      {stage.name === undefined ? t.stageNumber(position) : <bdi>{stage.name}</bdi>}
+    </h2>
+  );
+
   return (
     <section className={styles.stage}>
-      <h2 id={headingId} className={styles.stageTitle}>
-        {stage.name === undefined ? t.stageNumber(position) : <bdi>{stage.name}</bdi>}
-      </h2>
+      {groups.length === 0 ? (
+        heading
+      ) : (
+        // A stage with a group explains supersets beside its title, outside the table, so the
+        // group's header row reads as before (feature-help D2).
+        <div className={styles.stageHeading}>
+          {heading}
+          <HelpButton topic="supersets" />
+        </div>
+      )}
       {stage.notes !== undefined && (
         <p className={styles.stageNotes}>
           <bdi>{stage.notes}</bdi>

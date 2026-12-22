@@ -109,6 +109,34 @@ describe("ProfileScreen", () => {
     expect(onOpenBody).not.toHaveBeenCalled();
   });
 
+  it("offers How to use and What's new right after Settings and opens them (feature-help D4, D5)", () => {
+    const onOpenGuide = vi.fn();
+    const onOpenNews = vi.fn();
+    const handlers = renderIn("en", { onOpenExport: vi.fn(), onOpenGuide, onOpenNews });
+    const names = items();
+    expect(names.indexOf("How to use")).toBe(names.indexOf("Settings") + 1);
+    expect(names.indexOf("What's new")).toBe(names.indexOf("How to use") + 1);
+    expect(names.indexOf("Privacy")).toBe(names.indexOf("What's new") + 1);
+    fireEvent.click(screen.getByRole("button", { name: "How to use" }));
+    expect(onOpenGuide).toHaveBeenCalledTimes(1);
+    expect(onOpenNews).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "What's new" }));
+    expect(onOpenNews).toHaveBeenCalledTimes(1);
+    expect(handlers.onOpenSettings).not.toHaveBeenCalled();
+  });
+
+  it("names How to use and What's new in Spanish", () => {
+    renderIn("es", { onOpenGuide: vi.fn(), onOpenNews: vi.fn() });
+    expect(screen.getByRole("button", { name: "Cómo usar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Novedades" })).toBeInTheDocument();
+  });
+
+  it("offers neither without a way to open them", () => {
+    renderIn("en");
+    expect(screen.queryByRole("button", { name: "How to use" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "What's new" })).not.toBeInTheDocument();
+  });
+
   it("still opens Share SporTime, Settings and Privacy", () => {
     const onOpenExport = vi.fn();
     const handlers = renderIn("en", { onOpenExport, onOpenPlates: vi.fn() });

@@ -1,0 +1,56 @@
+/* The shell, title, summary and Close come from shared/ui/Modal.module.css. */
+
+/* Long help scrolls inside the dialog, so Close stays reachable on a short 320 px phone. */
+.dialog {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+/* One topic of several (D8): its title, summary, steps and example, apart from the next one. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.section + .section {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.5em;
+  color: var(--text);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.example {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--ground);
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.exampleLabel {
+  color: var(--accent);
+  font-weight: 800;
+}

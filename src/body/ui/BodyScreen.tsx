@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
+import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import fieldStyles from "../../shared/ui/Field.module.css";
@@ -244,7 +245,10 @@ export function BodyScreen({ log, unitsStore, now, onBack }: BodyScreenProps) {
   return (
     <main className={accountStyles.page}>
       <header className={accountStyles.header}>
-        <h1 className={accountStyles.title}>{t.myBody}</h1>
+        <div className={helpButtonClass.titleGroup}>
+          <h1 className={accountStyles.title}>{t.myBody}</h1>
+          <HelpButton topic="body" />
+        </div>
         <button className={accountStyles.back} onClick={onBack}>
           {t.back}
         </button>

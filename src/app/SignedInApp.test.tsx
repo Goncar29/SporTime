@@ -151,6 +151,12 @@ function setup({
         report(person(id));
       });
     },
+    /** The provider reports `user`, as Firebase does once it confirms the session. */
+    report: (user: User) => {
+      act(() => {
+        report(user);
+      });
+    },
   };
 }
 
@@ -683,5 +689,27 @@ describe("new routines and blocked senders (T27)", () => {
     await click(/^Contacts\b/);
     await click("Blocked");
     expect(screen.getByRole("button", { name: "Unblock ⁨Dan⁩" })).toBeInTheDocument();
+  });
+});
+
+describe("What's new for the signed-in account (feature-help T5, D7)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  const sheet = () => screen.queryByRole("dialog", { name: "What's new" });
+
+  it("shows nothing until the account's creation time is known, then shows an existing one the sheet", () => {
+    const { report } = setup();
+    // The user as first reported, with no creation time, as a cached session is.
+    expect(sheet()).not.toBeInTheDocument();
+    report({ ...person("alice"), createdAt: new Date(2025, 4, 1).getTime() });
+    expect(sheet()).toBeInTheDocument();
+  });
+
+  it("shows nothing to an account created on the entries' day", () => {
+    const { report } = setup();
+    report({ ...person("alice"), createdAt: new Date(2026, 11, 22, 12).getTime() });
+    expect(sheet()).not.toBeInTheDocument();
   });
 });

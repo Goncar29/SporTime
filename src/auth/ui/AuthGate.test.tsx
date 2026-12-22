@@ -60,7 +60,11 @@ describe("AuthGate", () => {
     emit(null);
     expect(screen.queryByText("Private app")).not.toBeInTheDocument();
     expect(googleButton()).toBeInTheDocument();
-    expect(screen.getByText(/name, email and profile photo/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "We only use your name, email, profile photo and the date you started using Sportime.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("starts the Google sign-in from the button", async () => {
@@ -204,7 +208,9 @@ describe("AccountMenu", () => {
     const { emit } = setup();
     emit(null);
     fireEvent.click(screen.getByRole("button", { name: "Privacy" }));
-    expect(screen.getByRole("main")).toHaveTextContent(/name, email and profile photo/);
+    expect(screen.getByRole("main")).toHaveTextContent(
+      /name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored\./,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
   });

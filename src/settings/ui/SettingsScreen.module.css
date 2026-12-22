@@ -1,3 +1,10 @@
+/* The section's title with its "?" right after it. */
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .option {
   display: flex;
   align-items: center;
