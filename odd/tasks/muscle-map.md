@@ -53,6 +53,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T4a1 (S2, S4, D6, D8, D10) Storage: domain, port, Firestore/outbox/fake adapters, rules with rules tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, so its own commit and verify. Commit: see L10
 - [x] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit: see L12
 - [x] T4a2b (S4, D12) Fix the Judgment Day findings. Route: worker, test-first; risk 1, so verify and native review after. Commit: see L14
+- [ ] T4a2c (D12, L15) Last touches from the reviews and the verify. Route: worker, test-first. Commit:
 - [ ] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence:
 - [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
 
@@ -155,3 +156,10 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
     - (d) The body log's refused days can be written after a discard: firestoreBodyLog.ts:204.
     - (f) HelpDialog.tsx:50 is also outside `inert`; it is only text.
   - Not proven or open: a refusal that arrives while no page is open is still never heard (L12); the refusal notices against real rules; the wiring in main.tsx for (d), beyond the deletion and sign-out e2e tests; a real phone or screen reader. The list of the session still says "automático" for a guess while the corrections load or cannot be read; only its sheet says so.
+- L15 (2026-12-22): Reviews and verify of T4a2b (first committed as 978675d, then split with the same tree so that each part fits the native reviewer).
+  - Native reviews approved and acknowledged: review-162ae33f31a017e0 (storage) and review-eb28f9d25de16a3e (sheet). The first UI commit was assessed as not due. Suggestions taken: focus after a block that swapped the sheet's content, and a test that going back to the guess clears an earlier refusal.
+  - gentle-ai-verify: no blockers; 240 orderings through the real adapter; account deletion checked on the emulator with 520 documents and a retry; Latin keys unchanged; 16 of 19 mutations caught (the survivors are a wiring only the emulator e2e can see, a missing key test and a near-equivalent one).
+  - Accepted limits, with their reasons:
+    - W1: a change the cache took before a reload and that the server refuses after it is not reported (this corrects L14: it can happen with a page open). It needs the server to refuse a valid write, which with the rules deployed was never seen; every offline write in the app works this way.
+    - W2, W3: two tabs, one of them stalled at start-up, can reach an old answer for the same muscles, or show a refusal another tab already solved. No single-tab case was found.
+    - The last write to arrive wins between devices, as everywhere else in the app.
