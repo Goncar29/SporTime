@@ -86,6 +86,9 @@ export function createTimerController({
     if (!announcement) return;
     // Over music, a beep makes the voice that follows easy to catch; a tone already does that.
     if (sound.beforeVoice && announcement.kind !== "count" && !playsTone) cues.play("attention");
+    // Android only lowers the music under a clip, never under speech, so a near-silent clip
+    // keeps it down while a number is said, beep or not (D9).
+    if (announcement.kind === "count" && !playsTone) cues.play("hold");
     voice.say(announcement);
   };
 

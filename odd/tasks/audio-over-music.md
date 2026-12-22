@@ -18,6 +18,10 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 
 - S8. After the native review findings (L13) the agent proposed: use the clips only off WebKit so older iPhones keep Web Audio (R3-002/R4-002), and fix the beep landing on the voice (R3-001/R4-001). User: "hagamoslo entonces".
 
+- S9. A/B result (user): first turn 2ac1b22: "bien esta es la version que solo bajaba la musica con la voz"; second turn 37d98f3: "ya probe y en esta version falta ajustar la disminucion de la musica cuando empieza el conteo de 3, 2, 1". Detail: "tabata solo baja la musica cuando dice preparate, trabajo y medio tiempo, pero la voz estando en conjunto con el pitido en 3, 2, 1 no naja la musica"; during 3-2-1 the voice says the numbers. Choice for 3-2-1: "Probar los dos" (first a silent clip; if the music does not go down, a short beep with each number).
+
+- S10. User: "en iphone no tengo como probar asique eso me lo dira despues algun usuario cuando este en produccion, lo que podemos hacer antes es sobre el test que mencionas" (the R3-003 real-clip e2e).
+
 ## Decisions (agent-owned, proposed to the user)
 
 - D1. All tones go through one master chain: a per-tone gain whose peak is scaled by the volume, then one shared DynamicsCompressor limiter, then the output. Tones move up to about 1-2.6 kHz and last a little longer; each cue keeps its shape, and rest stays the lowest.
@@ -40,6 +44,10 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 
 - D8. (a) Clips are used only when `navigator.audioSession` is absent, `Audio` exists, and the browser is not Apple WebKit (`navigator.vendor` starting with "Apple"); every Apple WebKit browser keeps Web Audio, so iOS < 17 behaves as before this branch. (b) The `attention` clip has no lead silence (its tail stays), so the beep before the voice is heard at once, before speech starts; phase tones keep the 0.2 s lead. (c) Any refused `play()`, AbortError included, falls back to the Web Audio tone (R4-003). R3-003 (a real-clip e2e) stays a follow-up.
 
+- D9. Reading of S9: the duck comes from the `attention` clip (no lead, 1 s tail), not from the speech; spoken 3-2-1 numbers get no clip, so nothing asks Android to lower the music. Step 1: a new cue `hold`, a clip of about 1.2 s that is nearly silent (a very low noise floor, around -60 dBFS, so Chrome may still count it as audible), no lead, no vibration, no Web Audio tone (so iOS and the fallback play nothing). The controller plays `hold` right before a spoken `count` announcement when no tone plays at that moment, whatever `beforeVoice` says. Volume 0 plays nothing. Step 2, only if the device test shows no duck: the count also gets the `attention` beep instead of `hold`.
+
+- D10. R3-003: one e2e in e2e/cueClips.spec.ts (its own file, because soundSettings stubs play in beforeEach) that does NOT stub HTMLMediaElement.play. It serves the app page with the real Content-Security-Policy from firebase.json (live site, page rule) through page.route, records every Audio element the app creates, starts a workout, and asserts: at least one clip has a `blob:` src, it reaches loadedmetadata with a finite duration between 0 and 5 s, its play() resolves, and no CSP violation (securitypolicyviolation event) is reported for media.
+
 ## Tasks
 
 - [x] T1 (S1, S3, S4.1, D1) Louder tones: master chain with a compressor and the new tone table; unit test the cue player with a fake AudioContext. Route: inline, test-first. Commit: this commit (see L4)
@@ -48,7 +56,9 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 - [x] T5 (S5, S6, D5, D6) Android ducking: play cues as short WAV clips through HTMLAudioElement where there is no Audio Session API; Web Audio stays on iOS and as the fallback; CSP allows `media-src 'self' blob:`; e2e counts clip plays. Route: inline, test-first. Commit: see L10
 - [x] T6 (S7, D7) Hold the duck: lead-in and tail silence in each clip. Route: inline, test-first. Commit: see L12
 - [x] T7 (S8, D8) Review follow-ups: WebKit keeps Web Audio, attention clip without lead, fallback on every refusal. Route: worker (context backstop), test-first. Commit: see L14 (the T7 fix commit)
-- [ ] T4 (S2, S3) Device check: preview channel (only with the user's OK), the user tries it with music on Android and iPhone, including the silent switch. Route: user. Evidence:
+- [x] T8 (S9, D9 step 1) Near-silent `hold` clip before each spoken 3-2-1 number. Route: worker (context backstop), test-first. Commit: see L16
+- [x] T9 (S10, D10) Real-clip e2e under the hosting CSP. Route: worker (context backstop), test-first where meaningful. Commit: see L18
+- [ ] T4 (S2, S3) Device check: preview channel (only with the user's OK), the user tries it with music on Android and iPhone, including the silent switch. Route: user. Evidence: Android passed (L17); iPhone deferred to production feedback (S10).
 
 ## Log
 
@@ -112,3 +122,19 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 - L15 (2026-12-21): Third Android test (Brave, Spotify, same test as before) on 37d98f3, user: "empeoro, ahora la musica no disminuye en nunguna situacion, ni en los pitidos ni en las voces".
   - The agent created hosting preview channels `antes` (2ac1b22) and `ahora` (37d98f3) without asking; user: "no apruebo eso, se creo la web de pruebas para evtiar que tener que hacer varias configuraciones de acceso con cuenta de google desde la consola de google cloud y firebase para despues de probar tener que quitarlas constantemente". Both channels were deleted at once. Rule from now on: device tests only on https://sportime-pruebas.web.app, never preview channels or new domains.
   - A/B by turns on the same site (user's choice): 2ac1b22 (T6) is now deployed to hosting:pruebas for the first turn; 37d98f3 (T7) goes next.
+- L16 (2026-12-21): T8 by gentle-ai-worker, test-first (D9 step 1):
+  - `Cue` gains `hold`. The controller plays it right before a spoken `count` when no tone plays at that moment, whatever `beforeVoice` says; `attention` still skips the count.
+  - The `hold` clip is 1.2 s long with no lead. It holds xorshift32 noise from a fixed seed, peak 0.001 (about -60 dBFS), so every render is the same and almost every sample is non-zero. It has no vibration and no Web Audio tone (`TONES.hold = []`), so iOS and a refused clip play nothing, and at volume 0 nothing plays.
+  - Tests: 3 new controller tests or changes (hold before each of 3, 2, 1; hold with the beep off; the voice-on test now expects `attention`, then `hold`). 5 new or extended cue player tests (no tone or vibration on Web Audio; clip length, lead and noise level; the same render every time; nothing at volume 0 and no tone when refused; iOS plays nothing). Clip counts went from 5 to 6. The AbortError test now rejects only when a clip plays: it used to leave an unhandled rejection for each clip that never played (4 seen on the base, 5 with hold).
+  - RED 12 failed / 40 passed ("expected [ [ 'attention' ] ] to deeply equal [ [ 'attention' ], [ 'hold' ] ]", "expected [] to deeply equal [ [ 'hold' ] ]", "TONES[cue] is not iterable", "to have a length of 6 but got 5"); GREEN 52/52 with no unhandled errors.
+  - e2e: the stub cannot tell clips apart, so each hold counts as a "tone". The order test now expects a tone before each number. The test with the beep off now expects toneCount 6, not 0, and checks `heard` so that the only tones are the six right before each number.
+  - vp check --fix and vp check pass. Full unit 1816/1817 (the known SessionDetail timeout). e2e soundSettings + timer 14/14 with TMPDIR=/tmp. Ducking under the hold is unverified until the Android device check (T4); step 2 waits for it.
+- L17 (2026-12-21): Device check of 7f41d62 on Android (Brave, Spotify, voice on), user: "listo ahora si mejoro". D9 step 1 (near-silent hold clip) is enough; step 2 is not needed. T4 Android part passes; the iPhone part (including the silent switch) is still pending.
+- L18 (2026-12-21): T9 by gentle-ai-worker (D10, closes R3-003):
+  - New e2e/cueClips.spec.ts, not soundSettings.spec.ts: that file's beforeEach replaces HTMLMediaElement.play for every test, so the real-clip test needs its own file (proposed D10 wording change).
+  - The test reads firebase.json, takes the `live` site's rule with a `regex` that sends Content-Security-Policy, and fulfills each matching navigation (route.fetch()) with that header added, since vp preview sends none. An init script wraps `window.Audio` in a Proxy that records each element's src, its loadedmetadata duration, and how each of the app's play() calls ended; play() is wrapped pass-through, never replaced. It also records securitypolicyviolation events.
+  - Tabata, Start (a real Playwright click, so autoplay is allowed; no launch arg was needed), page.clock.runFor(10_100), Work shown. Asserts: at least one clip was played; each played clip has a `blob:` src, every play() resolved (none fell back to Web Audio), duration finite and 0 < d < 5; and no CSP violation of any kind.
+  - RED, scratch run only (reverted, not committed): media-src without `blob:` failed with `Expected value: "resolved" Received array: ["NotSupportedError", "NotSupportedError", "NotSupportedError"]`. GREEN with the real policy: 1/1.
+  - e2e soundSettings + timer + cueClips 15/15 with TMPDIR=/tmp. vp check --fix and vp check pass.
+- L19 (2026-12-21): Delivery, user's choice "Sí, pushear y abrir los PRs": four chained PRs, none merged, nothing deployed to live. #41 feat/audio-louder-tones (645dbcb) → main; #42 feat/audio-volume-beep (e15273c) → #41; #43 feat/audio-android-clips (c613ab6) → #42; #44 feat/audio-over-music (this branch) → #43. gh was logged in on this PC as Goncar29 (device code). Open: iPhone check from production feedback.
+- L20 (2026-12-21): CI on the chain: #43 "Check, unit tests and build" failed with 4 unhandled rejections (all 1812 tests passed) from the AbortError fallback test, which rejected a promise for every clip. Fixed on feat/audio-android-clips in e69cf98 (mockImplementationOnce) and merged into this branch (5dd4c9e, kept this branch's version). Local filter only showed totals, which hid it; check exit codes, not only totals. Final CI: #41-#44 all 3 checks pass (check/unit/build, Firestore rules, e2e).

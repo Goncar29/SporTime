@@ -26,6 +26,8 @@ const TONES: Record<Cue, readonly Tone[]> = {
   ],
   // Short and above every other tone, so it reads as "listen", not as a phase change.
   attention: [{ frequency: 2349, delay: 0, duration: 0.1 }],
+  // No tone: only its near-silent clip plays (see renderCueWav), so iOS and the fallback play nothing.
+  hold: [],
 };
 
 /** Peak level of one tone; the compressor keeps overlapping tones from clipping. */
@@ -38,6 +40,7 @@ const VIBRATION: Record<Cue, number | number[] | null> = {
   rest: 250,
   finish: [200, 80, 200, 80, 400],
   attention: null,
+  hold: null,
 };
 
 const vibrateFor = (cue: Cue) => {
@@ -59,17 +62,40 @@ const CLIP_LEAD: Record<Cue, number> = {
   rest: 0.2,
   finish: 0.2,
   attention: 0,
+  hold: 0,
 };
 const CLIP_TAIL = 1;
+
+/**
+ * The hold clip lasts about as long as a spoken number. Its noise floor, around -60 dBFS, is far
+ * below anything heard over music, yet not digital silence, which Chrome may not count as playing.
+ */
+const HOLD_SECONDS = 1.2;
+const HOLD_NOISE_PEAK = 0.001;
+
+/** Fills `samples` with low noise from a fixed seed, so every hold clip is the same. */
+function fillNoiseFloor(samples: Float32Array) {
+  let seed = 0x2545f491;
+  for (let i = 0; i < samples.length; i++) {
+    // xorshift32
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    samples[i] = ((seed >>> 0) / 0xffffffff) * 2 * HOLD_NOISE_PEAK - HOLD_NOISE_PEAK;
+  }
+}
 
 /** A cue's tones as a 16-bit mono WAV: the same square tones and decay as the Web Audio path. */
 function renderCueWav(cue: Cue): Blob {
   const tones = TONES[cue];
   const lead = CLIP_LEAD[cue];
   const seconds =
-    lead + Math.max(...tones.map(({ delay, duration }) => delay + duration)) + CLIP_TAIL;
+    cue === "hold"
+      ? HOLD_SECONDS
+      : lead + Math.max(...tones.map(({ delay, duration }) => delay + duration)) + CLIP_TAIL;
   const count = Math.ceil(seconds * CLIP_SAMPLE_RATE);
   const samples = new Float32Array(count);
+  if (cue === "hold") fillNoiseFloor(samples);
   for (const { frequency, delay, duration } of tones) {
     const first = Math.floor((lead + delay) * CLIP_SAMPLE_RATE);
     const length = Math.floor(duration * CLIP_SAMPLE_RATE);

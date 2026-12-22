@@ -72,7 +72,8 @@ test("the chosen announcements are spoken, and the choice survives a reload", as
   await page.getByRole("button", { name: "Settings" }).click();
   await option(page, "Voice announcements").check();
   await option(page, "Interval sound").uncheck();
-  // Without its beep too, the voice is the only sound left.
+  // Without its beep too, the voice is the only sound left, but for the near-silent hold clip
+  // before each spoken number (D9).
   await option(page, "Beep before the voice").uncheck();
   await page.reload();
   await openTab(page, "Profile");
@@ -103,10 +104,30 @@ test("the chosen announcements are spoken, and the choice survives a reload", as
     "1",
     "Rest",
   ]);
-  expect(await page.evaluate(() => window.toneCount)).toBe(0);
+  // The stub cannot tell clips apart, so each hold counts as a "tone": one right before each
+  // number, and nothing else.
+  expect(await page.evaluate(() => window.heard)).toEqual([
+    "Get ready",
+    "tone",
+    "3",
+    "tone",
+    "2",
+    "tone",
+    "1",
+    "Work",
+    "10 seconds left",
+    "tone",
+    "3",
+    "tone",
+    "2",
+    "tone",
+    "1",
+    "Rest",
+  ]);
+  expect(await page.evaluate(() => window.toneCount)).toBe(6);
 });
 
-test("a beep comes before each announcement no tone marks, but not before 3-2-1", async ({
+test("a beep comes before each announcement no tone marks, and the hold before each 3-2-1", async ({
   page,
 }) => {
   await page.clock.install();
@@ -122,11 +143,16 @@ test("a beep comes before each announcement no tone marks, but not before 3-2-1"
   await page.getByRole("button", { name: /^Start/ }).click();
   await page.clock.runFor(10_100);
   await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
+  // The near-silent hold before each number counts as a "tone" too: the stub cannot tell clips
+  // apart, so this order only shows it plays right before each number (D9).
   expect(await page.evaluate(() => window.heard)).toEqual([
     "tone",
     "Get ready",
+    "tone",
     "3",
+    "tone",
     "2",
+    "tone",
     "1",
     "tone",
     "Work",
