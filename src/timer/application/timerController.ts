@@ -80,14 +80,22 @@ export function createTimerController({
   };
 
   const perform = ({ cue, tone, announcement }: CueEvent) => {
+    const playsTone = cue !== null && tone;
     if (cue && tone) cues.play(cue);
     else if (cue) cues.vibrate(cue);
-    if (announcement) voice.say(announcement);
+    if (!announcement) return;
+    // Over music, a beep makes the voice that follows easy to catch; a tone already does that.
+    if (sound.beforeVoice && announcement.kind !== "count" && !playsTone) cues.play("attention");
+    // Android only lowers the music under a clip, never under speech, so a near-silent clip
+    // keeps it down while a number is said, beep or not (D9).
+    if (announcement.kind === "count" && !playsTone) cues.play("hold");
+    voice.say(announcement);
   };
 
   const unlockSound = () => {
-    cues.unlock();
-    if (sound.voice) voice.unlock();
+    const volume = sound.volume / 100;
+    cues.unlock(volume);
+    if (sound.voice) voice.unlock(volume);
   };
 
   /** Applies a transition, then derives every side effect from the new state. */

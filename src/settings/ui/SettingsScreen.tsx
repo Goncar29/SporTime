@@ -1,9 +1,15 @@
+import { useId } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
 import { useI18n } from "../../i18n/ui/I18nProvider";
-import { SOUND_SETTINGS_KEYS, type SoundSettings } from "../../timer/domain/soundSettings";
+import {
+  SOUND_SETTINGS_KEYS,
+  type SoundSettings,
+  type SoundSwitch,
+} from "../../timer/domain/soundSettings";
 import styles from "./SettingsScreen.module.css";
 
-const NEEDS_VOICE: ReadonlySet<keyof SoundSettings> = new Set([
+const NEEDS_VOICE: ReadonlySet<SoundSwitch> = new Set([
+  "beforeVoice",
   "tenSecondsLeft",
   "halfway",
   "intervalName",
@@ -23,6 +29,7 @@ export function SettingsScreen({
   onBack,
 }: SettingsScreenProps) {
   const { t } = useI18n();
+  const volumeId = useId();
   return (
     <main className={accountStyles.page}>
       <header className={accountStyles.header}>
@@ -48,6 +55,26 @@ export function SettingsScreen({
             />
           </label>
         ))}
+        <div className={styles.volume}>
+          <span className={styles.volumeLabel}>
+            <label htmlFor={volumeId}>{t.soundVolume}</label>
+            {/* Shown, not announced: the slider itself says its value. */}
+            <span aria-hidden="true">{sound.volume}%</span>
+          </span>
+          <input
+            id={volumeId}
+            className={styles.slider}
+            type="range"
+            min={0}
+            max={100}
+            step={10}
+            value={sound.volume}
+            aria-valuetext={`${sound.volume}%`}
+            onChange={(event) => {
+              onChangeSound({ ...sound, volume: Number(event.target.value) });
+            }}
+          />
+        </div>
         <p className={styles.note}>{t.voiceNote}</p>
         {sound.voice && !voiceAvailable && (
           <p className={accountStyles.error} role="status">

@@ -1849,6 +1849,41 @@ describe("sound settings", () => {
     expect(option("3-2-1 countdown")).toBeChecked();
     expect(option("Interval sound")).toBeEnabled();
     expect(option("Interval sound")).toBeChecked();
+    expect(option("Beep before the voice")).toBeChecked();
+    expect(option("Beep before the voice")).toBeDisabled();
+    expect(screen.getByRole("slider", { name: "Volume" })).toHaveValue("100");
+    expect(screen.getByText("100%")).toBeVisible();
+  });
+
+  it("offers the beep before the voice once the voice is on, saved at once", () => {
+    const { timer } = setup();
+    openSettings();
+    fireEvent.click(option("Voice announcements"));
+    expect(option("Beep before the voice")).toBeEnabled();
+    fireEvent.click(option("Beep before the voice"));
+    expect(timer.soundStore.set).toHaveBeenLastCalledWith(
+      expect.objectContaining({ voice: true, beforeVoice: false }),
+    );
+    expect(option("Beep before the voice")).not.toBeChecked();
+  });
+
+  it("saves the volume as soon as the slider moves, and starts a workout with it", () => {
+    const { timer } = setup();
+    timer.voice.canSpeak = () => true;
+    openSettings();
+    const volume = screen.getByRole("slider", { name: "Volume" });
+    expect(volume).toHaveAttribute("min", "0");
+    expect(volume).toHaveAttribute("max", "100");
+    expect(volume).toHaveAttribute("step", "10");
+    fireEvent.change(volume, { target: { value: "70" } });
+    expect(timer.soundStore.set).toHaveBeenLastCalledWith(expect.objectContaining({ volume: 70 }));
+    expect(volume).toHaveValue("70");
+    expect(screen.getByText("70%")).toBeVisible();
+    fireEvent.click(option("Voice announcements"));
+    fireEvent.click(screen.getByRole("button", { name: "Timer" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start/ }));
+    expect(timer.cues.unlock).toHaveBeenLastCalledWith(0.7);
+    expect(timer.voice.unlock).toHaveBeenLastCalledWith(0.7);
   });
 
   it("saves a change at once and enables the voice's own options", () => {
