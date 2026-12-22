@@ -255,9 +255,21 @@ describe("createWebAudioCuePlayer", () => {
       return Infinity;
     }
 
+    /** The clip the player uses for a cue, found by playing it. */
+    function clipFor(cues: ReturnType<typeof createWebAudioCuePlayer>, cue: "attention") {
+      cues.play(cue);
+      const [clip] = clipPlayed();
+      clip!.plays = [];
+      return clip!;
+    }
+
     it("keeps each clip long enough for Android to lower the music under the tone (S7, D7)", async () => {
-      createWebAudioCuePlayer().unlock(1);
-      for (const clip of FakeClip.all) {
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      const attention = clipFor(cues, "attention");
+      const phases = FakeClip.all.filter((clip) => clip !== attention);
+      expect(phases).toHaveLength(4);
+      for (const clip of phases) {
         const blob = blobs.get(clip.src)!;
         // A short silence first, so the music is already lower when the tone starts.
         const lead = await firstSoundAt(blob);
@@ -266,6 +278,15 @@ describe("createWebAudioCuePlayer", () => {
         // Then silence after it, so the music stays down instead of bouncing back at once.
         expect(await wavSeconds(blob)).toBeGreaterThanOrEqual(1.2);
       }
+    });
+
+    it("starts the beep before the voice at once, so it is heard before speech (S8, D8)", async () => {
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      const blob = blobs.get(clipFor(cues, "attention").src)!;
+      expect(await firstSoundAt(blob)).toBe(0);
+      // The tail still holds the music down while the voice starts.
+      expect(await wavSeconds(blob)).toBeGreaterThanOrEqual(1);
     });
 
     it("plays a cue's clip from the start each time, instead of Web Audio tones", () => {
@@ -314,7 +335,7 @@ describe("createWebAudioCuePlayer", () => {
       expect(pathFrom(oscillators[0]!).slice(-2)).toEqual(["compressor", "destination"]);
     });
 
-    it("plays no extra tone when a clip's play is only interrupted by the next one", async () => {
+    it("falls back to Web Audio tones when a clip's play is aborted, too (S8, D8)", async () => {
       const cues = createWebAudioCuePlayer();
       cues.unlock(1);
       const abort = Object.assign(new Error("interrupted"), { name: "AbortError" });
@@ -322,7 +343,16 @@ describe("createWebAudioCuePlayer", () => {
       cues.play("tick");
       await Promise.resolve();
       await Promise.resolve();
-      expect(FakeAudioContext.last!.oscillators).toHaveLength(0);
+      expect(FakeAudioContext.last!.oscillators).toHaveLength(1);
+    });
+
+    it("keeps Web Audio tones on Apple WebKit without the Audio Session API (iOS < 17, S8, D8)", () => {
+      vi.stubGlobal("navigator", { vibrate, vendor: "Apple Computer, Inc." });
+      const cues = createWebAudioCuePlayer();
+      cues.unlock(1);
+      cues.play("tick");
+      expect(FakeClip.all).toHaveLength(0);
+      expect(FakeAudioContext.last!.oscillators).toHaveLength(1);
     });
 
     it("keeps Web Audio tones where the Audio Session API exists (iOS, D4)", () => {

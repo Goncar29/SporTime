@@ -16,6 +16,8 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 - S6. Next step (user): "Implementar el cambio y probar".
 - S7. Second Android test (user): "ahora se esuchan las voces pero falta ajustar, el sonido de la musica disminuye solo en las voces, deberia de bajar en los pitidos tambien, si no las personas casi ni se enteran".
 
+- S8. After the native review findings (L13) the agent proposed: use the clips only off WebKit so older iPhones keep Web Audio (R3-002/R4-002), and fix the beep landing on the voice (R3-001/R4-001). User: "hagamoslo entonces".
+
 ## Decisions (agent-owned, proposed to the user)
 
 - D1. All tones go through one master chain: a per-tone gain whose peak is scaled by the volume, then one shared DynamicsCompressor limiter, then the output. Tones move up to about 1-2.6 kHz and last a little longer; each cue keeps its shape, and rest stays the lowest.
@@ -36,6 +38,8 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 
 - D7. Inferred cause of S7: Android lowers the music after a short delay and restores it when the clip ends, so a 0.1-0.6 s tone ends before the duck is heard; speech lasts longer. Each clip now starts with 0.2 s of silence and ends with 1 s of silence (longest clip about 2.2 s, under the 5 s limit). Cost: every tone sounds 0.2 s later than before. Unverified until the device check.
 
+- D8. (a) Clips are used only when `navigator.audioSession` is absent, `Audio` exists, and the browser is not Apple WebKit (`navigator.vendor` starting with "Apple"); every Apple WebKit browser keeps Web Audio, so iOS < 17 behaves as before this branch. (b) The `attention` clip has no lead silence (its tail stays), so the beep before the voice is heard at once, before speech starts; phase tones keep the 0.2 s lead. (c) Any refused `play()`, AbortError included, falls back to the Web Audio tone (R4-003). R3-003 (a real-clip e2e) stays a follow-up.
+
 ## Tasks
 
 - [x] T1 (S1, S3, S4.1, D1) Louder tones: master chain with a compressor and the new tone table; unit test the cue player with a fake AudioContext. Route: inline, test-first. Commit: this commit (see L4)
@@ -43,6 +47,7 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 - [x] T3 (S4.4, D4) iOS audio session: feature-detected `transient` on unlock, local type, unit test. Route: inline, test-first. Commit: see L6
 - [x] T5 (S5, S6, D5, D6) Android ducking: play cues as short WAV clips through HTMLAudioElement where there is no Audio Session API; Web Audio stays on iOS and as the fallback; CSP allows `media-src 'self' blob:`; e2e counts clip plays. Route: inline, test-first. Commit: see L10
 - [x] T6 (S7, D7) Hold the duck: lead-in and tail silence in each clip. Route: inline, test-first. Commit: see L12
+- [x] T7 (S8, D8) Review follow-ups: WebKit keeps Web Audio, attention clip without lead, fallback on every refusal. Route: worker (context backstop), test-first. Commit: see L14 (the T7 fix commit)
 - [ ] T4 (S2, S3) Device check: preview channel (only with the user's OK), the user tries it with music on Android and iPhone, including the silent switch. Route: user. Evidence:
 
 ## Log
@@ -99,3 +104,8 @@ Branch: feat/audio-over-music, from main at b8fe4cd. Exploration map (2026-12-21
 - L11 (2026-12-21): 63bdb42 deployed to hosting:pruebas. Checked with real Chrome (Playwright, channel chrome) against https://sportime-pruebas.web.app: the served CSP has `media-src 'self' blob:`, and a generated WAV blob in an `<audio>` element loads its metadata (0.1 s) with no CSP error. Ducking itself still needs the Android device (T4).
 - L12 (2026-12-21): T6 inline, test-first: CLIP_LEAD 0.2 s and CLIP_TAIL 1 s in renderCueWav. RED 1 failed / 17 passed ("expected 0 to be greater than or equal to 0.15"); GREEN 18/18. Full unit 1809/1810 (the known SessionDetail timeout); e2e soundSettings + timer 14/14; vp check passes. Deployed to hosting:pruebas.
 - L13 (2026-12-21): Native review review-f3ec57092f601c59 (base b8fe4cd, lenses risk, resilience, reliability; 1023 lines) approved and acknowledged; it replaces review-4c4b741f2b6ef2a2 and review-97dd0cde0e78c5c1. Non-blocking findings for later work: R3-001/R4-001 the 0.2 s lead can put the attention beep on or after the first syllable; R3-002/R4-002 WebKit without the Audio Session API (iOS < 17) now takes the clip path, where volume is read-only; R3-003 e2e stubs play(), so no automated test loads a real clip; R4-003 a browser-caused AbortError drops the cue silently.
+- L14 (2026-12-21): T7 by gentle-ai-worker, test-first:
+  - (a) `canUseClips`: clips only when `navigator.audioSession` is absent, `Audio` exists and `navigator.vendor` does not start with "Apple". (b) `CLIP_LEAD` is per cue: 0.2 s, and 0 for `attention`, which keeps the 1 s tail. (c) The play() catch is now `catch(playTones)`, so AbortError also falls back.
+  - Tests: new Apple WebKit test (vendor "Apple Computer, Inc.", no audioSession: no clip, 1 oscillator); new attention test (first sound at 0 s, length >= 1 s); the AbortError test now expects the fallback tone. The lead test now skips attention (4 phase clips); it is a narrowing, so it passed before the fix too.
+  - RED 3 failed / 17 passed ("expected 0.2 to be +0", "expected [] to have a length of 1 but got +0", "expected [...] to have a length of +0 but got 5"); GREEN 20/20.
+  - vp check --fix and vp check pass. Full unit 1811/1812 (the known SessionDetail timeout). e2e soundSettings + timer 14/14 with TMPDIR=/tmp.

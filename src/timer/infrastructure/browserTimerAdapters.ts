@@ -50,19 +50,28 @@ const CLIP_SAMPLE_RATE = 22050;
  * Android takes a moment to lower other apps' music and raises it again as soon as the clip
  * ends, so a bare tone ends before the music is down. Silence before the tone lets the music
  * drop first; silence after it keeps the music down long enough to notice. The whole clip stays
- * under Chrome's 5 s limit, past which it would pause the music instead.
+ * under Chrome's 5 s limit, past which it would pause the music instead. `attention` has no lead:
+ * it must be heard before the voice, which starts right away; its tail still holds the duck.
  */
-const CLIP_LEAD = 0.2;
+const CLIP_LEAD: Record<Cue, number> = {
+  tick: 0.2,
+  work: 0.2,
+  rest: 0.2,
+  finish: 0.2,
+  attention: 0,
+};
 const CLIP_TAIL = 1;
 
 /** A cue's tones as a 16-bit mono WAV: the same square tones and decay as the Web Audio path. */
-function renderCueWav(tones: readonly Tone[]): Blob {
+function renderCueWav(cue: Cue): Blob {
+  const tones = TONES[cue];
+  const lead = CLIP_LEAD[cue];
   const seconds =
-    CLIP_LEAD + Math.max(...tones.map(({ delay, duration }) => delay + duration)) + CLIP_TAIL;
+    lead + Math.max(...tones.map(({ delay, duration }) => delay + duration)) + CLIP_TAIL;
   const count = Math.ceil(seconds * CLIP_SAMPLE_RATE);
   const samples = new Float32Array(count);
   for (const { frequency, delay, duration } of tones) {
-    const first = Math.floor((CLIP_LEAD + delay) * CLIP_SAMPLE_RATE);
+    const first = Math.floor((lead + delay) * CLIP_SAMPLE_RATE);
     const length = Math.floor(duration * CLIP_SAMPLE_RATE);
     for (let i = 0; i < length && first + i < count; i++) {
       const t = i / CLIP_SAMPLE_RATE;
@@ -94,24 +103,32 @@ function renderCueWav(tones: readonly Tone[]): Blob {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-const hasAudioSession = () => "audioSession" in navigator;
+/**
+ * Short clips duck the music on Android, but WebKit gives <audio> a read-only volume and, without
+ * the Audio Session API (iOS < 17), its own session rules, so every Apple WebKit browser keeps
+ * Web Audio, as do browsers with an audio session (D4).
+ */
+const canUseClips = () =>
+  !("audioSession" in navigator) &&
+  typeof Audio !== "undefined" &&
+  !(navigator.vendor ?? "").startsWith("Apple");
 
 export function createWebAudioCuePlayer(): CuePlayer {
   let context: AudioContext | null = null;
   let output: AudioNode | null = null;
   /**
    * Android only lowers other apps' music for a short media clip, never for Web Audio, so
-   * where there is no Audio Session API each cue plays as its own short <audio> clip.
+   * where clips can be used (see canUseClips) each cue plays as its own short <audio> clip.
    */
   let clips: Record<Cue, HTMLAudioElement> | null = null;
   /** The volume from the latest unlock, from 0 to 1. */
   let level = 1;
 
   const prepareClips = () => {
-    if (clips || hasAudioSession() || typeof Audio === "undefined") return;
+    if (clips || !canUseClips()) return;
     const prepared = {} as Record<Cue, HTMLAudioElement>;
     for (const cue of Object.keys(TONES) as Cue[]) {
-      const clip = new Audio(URL.createObjectURL(renderCueWav(TONES[cue])));
+      const clip = new Audio(URL.createObjectURL(renderCueWav(cue)));
       // Chrome only ducks for a clip whose (short) duration it already knows.
       clip.preload = "auto";
       prepared[cue] = clip;
@@ -182,11 +199,9 @@ export function createWebAudioCuePlayer(): CuePlayer {
       if (!clip) return playTones();
       clip.volume = level;
       clip.currentTime = 0;
-      // A refused clip (no user gesture yet, or decoding failed) still gets its tone; an
-      // AbortError only means the next cue restarted it, which already plays.
-      clip.play().catch((error: unknown) => {
-        if ((error as { name?: string } | null)?.name !== "AbortError") playTones();
-      });
+      // Any refused clip (no user gesture yet, decoding failed, or aborted, even by the browser)
+      // still gets its tone: a doubled beep is better than a missed cue.
+      clip.play().catch(playTones);
     },
     vibrate(cue) {
       vibrateFor(cue);
