@@ -453,7 +453,11 @@ describe("history writes", () => {
         () => undefined,
       );
       expect(listed).toEqual([{ id: "r1", ...original, exercises: [{ sets: [{}] }] }]);
-      await expect(log.update(edited)).resolves.toBeUndefined();
+      const ended = vi.fn();
+      log.update(edited).then(ended, ended);
+      await settle();
+      // Not confirmed: nothing was sent yet (silent-data-loss T2b).
+      expect(ended).not.toHaveBeenCalled();
       expect(routineStore.load()).toEqual([{ id: "r1", draft: editedDraft }]);
       // Still held, and listed as the edited version.
       expect(listed).toEqual([edited]);

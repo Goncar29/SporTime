@@ -12,7 +12,9 @@ import {
   queuedWrites,
   reloaded,
   requestAs,
+  restoreNetwork,
   signInAs,
+  stallNetwork,
   startButton,
   stored,
   storedIds,
@@ -378,4 +380,65 @@ test("an edit the server never answered is reported lost when another tab signs 
   await context.setOffline(false);
   await other.waitForTimeout(2_000);
   expect((await storedHistory(me.uid)).legs).toEqual(LEGS);
+});
+
+test("an edit of a session left held by an earlier visit is reported lost when another tab signs out anyway (silent-data-loss T2b)", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  const uid = await signInAs(await openedPage(page), uniqueName("held-editor"));
+  // Closed before Firestore could take it, so only the app's own storage holds it.
+  await stallNetwork(context);
+  const key = `sportime.outbox.routineSessions#legs.${uid}`;
+  await page.evaluate(
+    ([name, draft]) => {
+      localStorage.setItem(name, JSON.stringify({ id: "legs", draft }));
+    },
+    [
+      key,
+      {
+        routine: "Legs",
+        exercises: [{ name: "Bench press", sets: [{ reps: 8, weight: 50, weightUnit: "kg" }] }],
+        finishedAt: FINISHED_AT,
+        activeMs: 2_400_000,
+      },
+    ] as const,
+  );
+  const other = await context.newPage();
+  await other.goto("/");
+  await openTab(other, "History");
+  await (await legsRow(other)).click();
+  await editFirstWeight(other, "82,5");
+  await expect(firstWeights(other)).toHaveText(["82.5 kg"]);
+  await expect(other.getByRole("alert")).toHaveCount(0);
+  expect(await other.evaluate((name) => localStorage.getItem(name), key)).toContain("82.5");
+
+  // The start-up ends without a connection: Firestore takes the edit, and no server answers it.
+  await context.setOffline(true);
+  await restoreNetwork(context);
+  await expect
+    .poll(() => other.evaluate((name) => localStorage.getItem(name), key), { timeout: 90_000 })
+    .toBeNull();
+  expect(await queuedWrites(other)).toBeGreaterThan(0);
+
+  await openTab(page, "Profile");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const warning = page.getByRole("alertdialog");
+  await expect(warning).toBeVisible({ timeout: 30_000 });
+  await markPage(page);
+  await markPage(other);
+  const lost = expect(
+    other.getByRole("alert").filter({ hasText: "Couldn't save: you signed out in another tab." }),
+  ).toBeVisible({ timeout: 30_000 });
+  await warning.getByRole("button", { name: "Sign out anyway" }).click();
+  await lost;
+  await reloaded(page);
+  await reloaded(other);
+  await expect(googleButton(other)).toBeVisible();
+  expect(await cacheContains(other, uid)).toBe(false);
+
+  await context.setOffline(false);
+  await other.waitForTimeout(2_000);
+  expect(await storedHistory(uid)).toEqual({});
 });

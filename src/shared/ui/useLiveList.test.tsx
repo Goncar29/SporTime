@@ -1,11 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import type { SubscribeToList } from "../application/liveList";
+import type { ListNews, SubscribeToList } from "../application/liveList";
 import { useLiveList } from "./useLiveList";
 
 /** A store whose answers the test sends, and that counts its reads. */
 function heldStore() {
-  let answer: (items: string[], news?: "unread") => void = () => undefined;
+  let answer: (items: string[], news?: ListNews) => void = () => undefined;
   let fail: (error: Error) => void = () => undefined;
   let reads = 0;
   const subscribe: SubscribeToList<string> = (onData, onError) => {
@@ -16,7 +16,7 @@ function heldStore() {
   };
   return {
     subscribe,
-    answer: (items: string[], news?: "unread") => {
+    answer: (items: string[], news?: ListNews) => {
       act(() => {
         answer(items, news);
       });
@@ -142,6 +142,43 @@ describe("useLiveList", () => {
       store.answer(["new"], "unread");
       store.answer([], "unread");
       expect(result.current).toMatchObject({ items: null, failed: true });
+    });
+  });
+
+  describe("whether its read has answered (silent-data-loss T2b)", () => {
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+
+    it("has not before the first answer, though the list told then shows as ever", () => {
+      const store = heldStore();
+      const { result } = renderHook(() => useLiveList(store.subscribe, "Loading things"));
+      expect(result.current).toMatchObject({ items: null, answered: false });
+      store.answer(["held"], "beforeAnswer");
+      expect(result.current).toMatchObject({
+        items: ["held"],
+        failed: false,
+        failure: null,
+        answered: false,
+      });
+      store.answer(["held", "a"]);
+      expect(result.current).toMatchObject({ items: ["held", "a"], answered: true });
+    });
+
+    it("has not from a failure until a new read answers", () => {
+      const store = heldStore();
+      const { result } = renderHook(() => useLiveList(store.subscribe, "Loading things"));
+      store.answer(["a"]);
+      store.fail(new Error("boom"));
+      expect(result.current).toMatchObject({ items: ["a"], failed: true, answered: false });
+      store.answer(["new", "a"], "unread");
+      expect(result.current).toMatchObject({ items: ["new", "a"], answered: false });
+      act(() => {
+        result.current.retry();
+      });
+      expect(result.current).toMatchObject({ items: null, answered: false });
+      store.answer(["a"]);
+      expect(result.current).toMatchObject({ items: ["a"], answered: true });
     });
   });
 });

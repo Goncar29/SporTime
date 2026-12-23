@@ -24,7 +24,8 @@ import { App } from "./App";
  * A list whose read failed is never shown as whole because of a save (silent-data-loss S2.1, D2):
  * the whole App with the real Firestore adapters and their outboxes on localStorage, over a
  * Firestore in memory whose listeners, like the real ones, stop for good after an error. Also what
- * a removal held here, or a day refused late, shows on the screen (S2.2, S2.3).
+ * a removal held here, or a day refused late, shows on the screen (S2.2, S2.3), what an edit of
+ * something held from an earlier visit says when refused, and which records a training shows (T2b).
  */
 vi.mock(
   "firebase/firestore",
@@ -676,5 +677,152 @@ describe("the app closed while its start-up stalls", () => {
     expect(alerts()).toEqual([]);
     await reopen(openBody);
     expect(alerts()).toEqual([]);
+  });
+});
+
+describe("an edit of what an earlier visit left held here, refused by the server (T2b)", () => {
+  const config = {
+    mode: "tabata",
+    prepareSeconds: 10,
+    workSeconds: 20,
+    restSeconds: 10,
+    rounds: 8,
+    sets: 1,
+    setRestSeconds: 0,
+  };
+  const leaveHeld = (name: string, draft: object) => {
+    createLocalStorageOutboxStore(`sportime.outbox.${name}.u1`).put?.({ id: "held", draft });
+  };
+  /** Opens the app before the account is ready; the edit is refused once it is. */
+  const refusedEdit = async (edit: () => void) => {
+    const { ready, open } = gate();
+    openApp({ ready });
+    await settle();
+    edit();
+    await settle();
+    // Pending looks as before: no message, and the edit listed.
+    expect(alerts()).toEqual([]);
+    device.refuse(() => true);
+    await now(open);
+    expect(device.taken()).toEqual([]);
+  };
+
+  it("is told for a workout, and what was edited comes back", async () => {
+    leaveHeld("workouts", { name: "Legs", config, createdAt: NOW - HOUR });
+    await refusedEdit(() => {
+      tab(/^Saved/);
+      press("Edit Legs");
+      type("Workout name", "Arms");
+      press("Save changes");
+    });
+    expect(alerts()).toEqual([REFUSED]);
+    expect(screen.getByRole("textbox", { name: "Workout name" })).toHaveValue("Arms");
+  });
+
+  it("is told for a routine", async () => {
+    leaveHeld("routines", { name: "Legs", stages: [{ exercises: [] }], createdAt: NOW - HOUR });
+    await refusedEdit(() => {
+      tab(/^Profile/);
+      press(/^Routines/);
+      press(/^Edit .*Legs/);
+      type("Routine name", "Arms");
+      press("Save changes");
+    });
+    expect(alerts()).toEqual([REFUSED]);
+  });
+
+  it("is told for a session, and what was edited comes back", async () => {
+    leaveHeld("routineSessions", {
+      routine: "Legs",
+      exercises: [{ name: "Bench press", sets: [{ reps: 8, weight: 50, weightUnit: "kg" }] }],
+      finishedAt: NOW - HOUR,
+      activeMs: 1_800_000,
+    });
+    await refusedEdit(() => {
+      tab(/^History/);
+      press(/^Open .*Legs/);
+      press("Edit");
+      type("Weight", "60");
+      press("Save changes");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Save changes" }),
+      );
+    });
+    expect(alerts()).toEqual([REFUSED]);
+    expect(screen.getByRole("textbox", { name: "Weight" })).toHaveValue("60");
+  });
+});
+
+describe("the records of a training (T2b)", () => {
+  beforeEach(() => {
+    // The best is on the server; what an earlier visit left here is less.
+    device.serverSets(at("history", "best"), session("Push", 48, 100));
+    createLocalStorageOutboxStore("sportime.outbox.routineSessions.u1").put?.({
+      id: "held",
+      draft: {
+        routine: "Push",
+        exercises: [{ name: "Bench press", sets: [{ reps: 8, weight: 50, weightUnit: "kg" }] }],
+        finishedAt: NOW - HOUR,
+        activeMs: 1_800_000,
+      },
+    });
+    createLocalStorageOutboxStore("sportime.outbox.routines.u1").put?.({
+      id: "push",
+      draft: {
+        name: "Push",
+        stages: [{ exercises: [{ name: "Bench press" }] }],
+        createdAt: NOW - HOUR,
+      },
+    });
+  });
+  const train = () => {
+    tab(/^Profile/);
+    press(/^Routines/);
+    fireEvent.click(
+      within(screen.getByRole("list", { name: "Routines" })).getByText(isolate("Push")),
+    );
+    press(/^Train /);
+  };
+  const doSet = (weight: string) => {
+    type("Reps", "8");
+    type("Weight", weight);
+    press("Set done");
+  };
+  const record = () => screen.queryByText(/^Record:/)?.textContent ?? null;
+  const celebrated = () => screen.queryByText(/^New record!/)?.textContent ?? null;
+
+  it("are neither shown nor celebrated from what is held here, until the history answers", async () => {
+    device.reload({ stalled: true });
+    openApp({ ready: gate().ready });
+    train();
+    await settle();
+    // What was done last time is still suggested.
+    expect(screen.getByText("Last time: 8 × 50 kg")).toBeInTheDocument();
+    expect(record()).toBeNull();
+    doSet("60");
+    expect(celebrated()).toBeNull();
+    expect(record()).toBeNull();
+    await now(() => {
+      device.start();
+    });
+    expect(record()).toMatch(/^Record: 100 kg/);
+    doSet("70");
+    expect(celebrated()).toBeNull();
+    doSet("110");
+    expect(celebrated()).toMatch(/^New record! Heaviest: 110 kg/);
+  });
+
+  it("are neither shown nor celebrated once the read failed", async () => {
+    device.reload({ stalled: true });
+    openApp({ ready: gate().ready });
+    train();
+    await now(() => {
+      device.failReads({ only: at("history"), andLater: true });
+      device.start();
+    });
+    expect(record()).toBeNull();
+    doSet("60");
+    expect(celebrated()).toBeNull();
+    expect(record()).toBeNull();
   });
 });

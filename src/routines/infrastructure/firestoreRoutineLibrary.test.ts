@@ -429,7 +429,11 @@ describe("update", () => {
 
   it("only revises a save still waiting in the outbox, writing nothing twice", async () => {
     const { library, store } = setup({ pending: true, ready: false });
-    await library.update(edited);
+    const ended = vi.fn();
+    library.update(edited).then(ended, ended);
+    await settle();
+    // Not confirmed: nothing was sent yet (silent-data-loss T2b).
+    expect(ended).not.toHaveBeenCalled();
     expect(firestore.updateDoc).not.toHaveBeenCalled();
     const { id: _id, ...editedDraft } = edited;
     expect(store.load()).toEqual([{ id: "r1", draft: editedDraft }]);

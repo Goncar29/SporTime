@@ -19,17 +19,29 @@ export interface RetryableLiveList<T> extends LiveList<T> {
    * A list that has not failed is left as it is.
    */
   retry: () => void;
+  /**
+   * The read has answered, and has not failed since: `items` is the whole list. Otherwise it may
+   * be only what this device holds or last knew. A store that does not say so counts as answering.
+   */
+  answered: boolean;
 }
 
+type State<T> = Omit<RetryableLiveList<T>, "retry">;
+
 /** Nothing read yet. */
-const loading = <T>(): LiveList<T> => ({ items: null, failed: false, failure: null });
+const loading = <T>(): State<T> => ({
+  items: null,
+  failed: false,
+  failure: null,
+  answered: false,
+});
 
 /** `operation` names the read in the developer's log, such as "Loading the history". */
 export function useLiveList<T>(
   subscribe: SubscribeToList<T>,
   operation: string,
 ): RetryableLiveList<T> {
-  const [state, setState] = useState<LiveList<T>>(loading);
+  const [state, setState] = useState<State<T>>(loading);
   const [attempt, setAttempt] = useState(0);
   // Read by retry, which keeps one identity, instead of the state it would otherwise depend on.
   const failed = useRef(false);
@@ -47,13 +59,18 @@ export function useLiveList<T>(
           return;
         }
         failed.current = false;
-        setState({ items, failed: false, failure: null });
+        setState({ items, failed: false, failure: null, answered: news !== "beforeAnswer" });
       },
       (error: unknown) => {
         const failure = reportStoreFailure(operation, error);
         failed.current = true;
         const unread = known;
-        setState((current) => ({ items: current.items ?? unread, failed: true, failure }));
+        setState((current) => ({
+          items: current.items ?? unread,
+          failed: true,
+          failure,
+          answered: false,
+        }));
       },
     );
   }, [subscribe, operation, attempt]);

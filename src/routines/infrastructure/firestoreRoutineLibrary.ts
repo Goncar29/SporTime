@@ -159,11 +159,7 @@ export function createFirestoreRoutineLibrary(
     },
     async update({ id, ...draft }) {
       const ref = doc(routines, id);
-      const sent = await guard(async () => {
-        // Revised first, so a save still waiting in the outbox sends this version and never the old one.
-        const heldHere = outbox.revise(id, draft);
-        // Once the outbox has handed it to Firestore, or it was never here, Firestore updates it.
-        if (heldHere && !(await isInLocalCache(() => getDocFromCache(ref)))) return null;
+      const updateStored = async () => {
         const stored = toStoredRoutine(draft);
         // An update, unlike setDoc, fails for a routine deleted elsewhere instead of bringing it back.
         // It merges top-level fields, so notes or groups the edit cleared must be removed explicitly.
@@ -176,8 +172,22 @@ export function createFirestoreRoutineLibrary(
         );
         await inLocalCache(ref);
         return updated;
+      };
+      let sent = await guard(async () => {
+        // Revised first, so a save still waiting in the outbox sends this version and never the old one.
+        const heldHere = outbox.revise(id, draft);
+        // Asked before any wait. Null when it was saved on this page: that save hears the answer.
+        const following = heldHere ? outbox.follow(id) : null;
+        // Once the outbox has handed it to Firestore, or it was never here, Firestore updates it.
+        if (heldHere && !(await isInLocalCache(() => getDocFromCache(ref)))) return { following };
+        return updateStored();
       });
-      if (!sent) return;
+      if ("following" in sent) {
+        // The outbox sends this version, and a refusal is of a save: nothing was deleted elsewhere.
+        if (!sent.following || (await sent.following)) return;
+        // Another tab handed Firestore the version before this one, so Firestore updates it.
+        sent = await guard(updateStored);
+      }
       try {
         await sent.answer;
       } catch (error) {

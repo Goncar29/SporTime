@@ -69,6 +69,14 @@ let madeIds = 0;
 let taken: string[] = [];
 let snapshotsTold = 0;
 
+/** What `deleteField` stands for in an update. */
+const DELETED = { deleted: true };
+/** A document once its named fields are updated. */
+const updated = (stored: Data | undefined, changes: Data): Data =>
+  Object.fromEntries(
+    Object.entries({ ...stored, ...changes }).filter(([, value]) => value !== DELETED),
+  );
+
 const ofCollection = (path: string, collection: string) =>
   path.startsWith(`${collection}/`) && !path.slice(collection.length + 1).includes("/");
 const idOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -78,7 +86,7 @@ function view(): Map<string, Data> {
   for (const { path, data, update } of queue) {
     if (data === null) docs.delete(path);
     else if (!update) docs.set(path, data);
-    else if (docs.has(path)) docs.set(path, { ...docs.get(path), ...data });
+    else if (docs.has(path)) docs.set(path, updated(docs.get(path), data));
   }
   return docs;
 }
@@ -132,7 +140,7 @@ function sync() {
       continue;
     }
     if (data === null) server.delete(path);
-    else server.set(path, update ? { ...server.get(path), ...data } : data);
+    else server.set(path, update ? updated(server.get(path), data) : data);
     taken.push(data === null ? `-${path}` : path);
     resolve();
   }
@@ -182,6 +190,7 @@ export const firestoreModule = {
   }),
   limit: (most: number): Partial<Query> => ({ most }),
   serverTimestamp: () => "server time",
+  deleteField: () => DELETED,
   setDoc: (ref: Ref, data: Data) => write(ref, data),
   updateDoc: (ref: Ref, data: Data) => write(ref, data, true),
   deleteDoc: (ref: Ref) => write(ref, null),

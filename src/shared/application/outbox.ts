@@ -40,6 +40,11 @@ interface Options<T, Draft> {
    */
   removes?: (id: string, draft: unknown) => boolean;
   newestFirst: (a: T, b: T) => number;
+  /**
+   * Says "beforeAnswer" with what is told before the collection's first answer, for a list that
+   * must not take it for the whole one.
+   */
+  saysBeforeAnswer?: boolean;
   /** Resolves true once the collection can accept writes for this account. */
   whenReady: () => Promise<boolean>;
 }
@@ -74,6 +79,16 @@ export interface Outbox<T, Draft> extends HeldWrites {
    * collection is the version sent. False when this outbox does not hold that write.
    */
   revise: (id: string, draft: Draft) => boolean;
+  /**
+   * The server's answer to an edit of a write held from an earlier visit, which nobody on this
+   * page waits for otherwise (silent-data-loss T2b). Called right after `revise`, before any wait.
+   * Every edit of it until then shares the answer to the last one, and rejects when that is
+   * refused. Resolves true once answered, or once the write is removed here; false when the write
+   * was dropped because the collection had the item already, without this edit, which is then the
+   * caller's to make. It never settles once another tab took the write away: that one may have
+   * sent it or discarded it. Null for a write added on this page, whose `add` hears the answer.
+   */
+  follow: (id: string) => Promise<boolean> | null;
 }
 
 /** One subscription to the outbox. */
@@ -89,6 +104,15 @@ interface Waiter {
   reject: (error: unknown) => void;
 }
 
+/** The edits of one held write waiting for the server's answer. */
+interface Following {
+  settled: Promise<boolean>;
+  resolve: (answered: boolean) => void;
+  reject: (error: unknown) => void;
+  /** The answer they wait for: null until the last of them is sent. */
+  answer: Promise<void> | null;
+}
+
 /**
  * Firestore holds every local read and write until Firebase Auth finishes its
  * start-up lookup, which takes about 30 s on a stalled network, and a write
@@ -101,12 +125,16 @@ export function withOutbox<T extends { id: string }, Draft>({
   parse,
   removes = () => false,
   newestFirst,
+  saysBeforeAnswer = false,
   whenReady,
 }: Options<T, Draft>): Outbox<T, Draft> {
   const listeners = new Set<Listener>();
   /** The last read failed and none has answered since, so nobody told now knows the whole list. */
   let unanswered = false;
+  /** Saves made here that wait for the server, each until it is answered. */
   const waiters = new Map<string, Waiter>();
+  /** Edits made here of writes held from before, each until it is answered. */
+  const followed = new Map<string, Following>();
   let queue = Promise.resolve();
 
   const readAgain = () => {
@@ -144,6 +172,37 @@ export function withOutbox<T extends { id: string }, Draft>({
   const held = (id: string) => store.load().find((item) => item.id === id);
   const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
+  /** Ends following a write: a later edit of it hears its own answer. */
+  const endFollowing = (id: string, end: (following: Following) => void) => {
+    const following = followed.get(id);
+    if (!following) return;
+    followed.delete(id);
+    end(following);
+  };
+
+  /** The edits of a write now wait for this answer, which is to the version they left. */
+  const waitFor = (id: string, answer: Promise<void>) => {
+    const following = followed.get(id);
+    if (!following || following.answer === answer) return;
+    following.answer = answer;
+    const end = (how: (following: Following) => void) => {
+      // Edited again meanwhile, it waits for the answer to that edit instead.
+      if (followed.get(id)?.answer === answer) endFollowing(id, how);
+    };
+    answer.then(
+      () => {
+        end(({ resolve }) => {
+          resolve(true);
+        });
+      },
+      (error: unknown) => {
+        end(({ reject }) => {
+          reject(error);
+        });
+      },
+    );
+  };
+
   const send = async ({ id, draft }: Pending<Draft>) => {
     if (!removes(id, draft) && parse(id, draft) === null) {
       drop(id);
@@ -151,6 +210,13 @@ export function withOutbox<T extends { id: string }, Draft>({
     }
     if (await collection.has(id)) {
       waiters.get(id)?.resolve();
+      // Unless it was this very version, sent before, whose answer is still to come, or another
+      // tab took it away meanwhile.
+      if (held(id) && followed.get(id)?.answer === null) {
+        endFollowing(id, ({ resolve }) => {
+          resolve(false);
+        });
+      }
       drop(id);
       return;
     }
@@ -159,19 +225,26 @@ export function withOutbox<T extends { id: string }, Draft>({
     while (latest) {
       const waiter = waiters.get(id);
       const sent = latest.draft;
-      collection.put(id, sent).then(
+      const answer = collection.put(id, sent);
+      answer.then(
         () => waiter?.resolve(),
         (error: unknown) => {
           if (waiter) waiter.reject(error);
           // Left behind by an earlier page load, so nobody is waiting to hear about it.
-          else console.error("A pending write was refused", error);
+          else if (followed.get(id)?.answer !== answer) {
+            console.error("A pending write was refused", error);
+          }
         },
       );
+      waitFor(id, answer);
       // The cache answers in order, so a hit means the write above is stored locally.
-      if (!(await collection.has(id))) return;
+      const cached = await collection.has(id);
       latest = held(id);
-      if (!latest) return;
-      if (sameDraft(latest.draft, sent)) {
+      const unchanged = latest !== undefined && sameDraft(latest.draft, sent);
+      // An edit made meanwhile that changed nothing is not sent again: that answer is its own.
+      if (unchanged) waitFor(id, answer);
+      if (!cached || !latest) return;
+      if (unchanged) {
         drop(id);
         return;
       }
@@ -219,6 +292,7 @@ export function withOutbox<T extends { id: string }, Draft>({
         reported = true;
         const items = [...pending, ...known].sort(newestFirst);
         if (unread) onData(items, "unread");
+        else if (saysBeforeAnswer && answered === null) onData(items, "beforeAnswer");
         else onData(items);
       };
 
@@ -263,7 +337,20 @@ export function withOutbox<T extends { id: string }, Draft>({
     add(draft, givenId) {
       const id = givenId ?? collection.newId();
       const settled = new Promise<void>((resolve, reject) => {
-        waiters.set(id, { resolve, reject });
+        const answered = () => {
+          if (waiters.get(id) === waiter) waiters.delete(id);
+        };
+        const waiter: Waiter = {
+          resolve() {
+            answered();
+            resolve();
+          },
+          reject(error) {
+            answered();
+            reject(error);
+          },
+        };
+        waiters.set(id, waiter);
       });
       hold({ id, draft });
       void flush();
@@ -271,6 +358,9 @@ export function withOutbox<T extends { id: string }, Draft>({
     },
     cancel(id) {
       waiters.get(id)?.resolve();
+      endFollowing(id, ({ resolve }) => {
+        resolve(true);
+      });
       drop(id);
     },
     revise(id, draft) {
@@ -281,6 +371,25 @@ export function withOutbox<T extends { id: string }, Draft>({
       }
       hold({ id, draft });
       return true;
+    },
+    follow(id) {
+      if (waiters.has(id)) return null;
+      const following = followed.get(id);
+      if (following) {
+        // What was sent until now is not this edit.
+        following.answer = null;
+        return following.settled;
+      }
+      let resolve: Following["resolve"] = () => undefined;
+      let reject: Following["reject"] = () => undefined;
+      const settled = new Promise<boolean>((resolveIt, rejectIt) => {
+        resolve = resolveIt;
+        reject = rejectIt;
+      });
+      // Whoever asked may no longer wait for it.
+      settled.catch(() => undefined);
+      followed.set(id, { settled, resolve, reject, answer: null });
+      return settled;
     },
     async flushNow() {
       await flush();

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { withOutbox, type DurableCollection, type OutboxStore, type Pending } from "./outbox";
 
 interface Item {
@@ -585,6 +585,323 @@ describe("withOutbox", () => {
       // tells nothing.
       expect(told).toHaveLength(5);
       expect(told.every((news) => news.length === 1)).toBe(true);
+    });
+  });
+
+  /** A write left by an earlier visit has nobody on this page to hear its answer (T2b). */
+  describe("following the edit of a write nobody here waits for (silent-data-loss T2b)", () => {
+    const ID = "left";
+    const denied = new Error("denied");
+    /** One write held from before, a server that answers when told, and checks of the cache too. */
+    function setupEdits(held: Pending<Draft>[] = [{ id: ID, draft: { order: 1 } }]) {
+      const fake = fakeCollection();
+      const puts: { order: number; accept: () => void; refuse: () => void }[] = [];
+      fake.collection.put = (id, { order }) =>
+        new Promise((resolve, reject) => {
+          fake.stored.set(id, { order });
+          const accept = () => {
+            resolve();
+          };
+          const refuse = () => {
+            reject(denied);
+          };
+          puts.push({ order, accept, refuse });
+        });
+      const checks: ((cached: boolean) => void)[] = [];
+      fake.collection.has = () =>
+        new Promise((resolve) => {
+          checks.push(resolve);
+        });
+      const ready = deferred<boolean>();
+      const { outbox, store } = setup({
+        store: memoryStore(held),
+        fake,
+        whenReady: () => ready.promise,
+      });
+      /** Edits it as the adapters do, and says how that ended, once it did. */
+      const edit = (order: number, id = ID) => {
+        expect(outbox.revise(id, { order })).toBe(true);
+        const following = outbox.follow(id);
+        let outcome: unknown = following ? "waiting" : "not followed";
+        following?.then(
+          (sent) => (outcome = sent ? "answered" : "cache had it"),
+          (error: unknown) => (outcome = error),
+        );
+        return () => outcome;
+      };
+      return {
+        outbox,
+        store,
+        puts,
+        edit,
+        getReady: async () => {
+          ready.resolve(true);
+          await flushed();
+        },
+        /** Answers the check of the cache the outbox waits for. */
+        cacheHasIt: async (cached: boolean) => {
+          expect(checks).toHaveLength(1);
+          checks.splice(0).forEach((answer) => {
+            answer(cached);
+          });
+          await flushed();
+        },
+        answer: async (put: number, how: "accept" | "refuse") => {
+          puts[put]![how]();
+          await flushed();
+        },
+      };
+    }
+    let logged: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      logged.mockRestore();
+    });
+
+    it.each(["accept", "refuse"] as const)(
+      "gives every edit the server's answer to the last one: %s",
+      async (how) => {
+        const { store, puts, edit, getReady, cacheHasIt, answer } = setupEdits();
+        const [first, last] = [edit(5), edit(6)];
+        await getReady();
+        await cacheHasIt(false);
+        await cacheHasIt(true);
+        expect(puts.map(({ order }) => order)).toEqual([6]);
+        expect(store.load()).toEqual([]);
+        expect([first(), last()]).toEqual(["waiting", "waiting"]);
+        await answer(0, how);
+        const end = how === "accept" ? "answered" : denied;
+        expect([first(), last()]).toEqual([end, end]);
+        // Told to who edited it, so not logged as one nobody waits for.
+        expect(logged).not.toHaveBeenCalled();
+      },
+    );
+
+    it("still logs a refusal nobody waits for", async () => {
+      const { edit, getReady, cacheHasIt, answer } = setupEdits();
+      await getReady();
+      await cacheHasIt(false);
+      // Refused before the edit: the older version was nobody's here.
+      await answer(0, "refuse");
+      expect(logged).toHaveBeenCalledOnce();
+      const edited = edit(5);
+      await cacheHasIt(true);
+      await answer(1, "refuse");
+      expect(edited()).toBe(denied);
+      expect(logged).toHaveBeenCalledOnce();
+    });
+
+    it("leaves no refusal unhandled when whoever asked made the edit another way", async () => {
+      const { outbox, getReady, cacheHasIt, answer } = setupEdits();
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+      outbox.revise(ID, { order: 5 });
+      void outbox.follow(ID);
+      await getReady();
+      await cacheHasIt(false);
+      await answer(0, "refuse");
+      await flushed();
+      process.off("unhandledRejection", unhandled);
+      expect(unhandled).not.toHaveBeenCalled();
+    });
+
+    it("follows none added on this page, whose save hears the answer", async () => {
+      const { outbox, store, edit, getReady, cacheHasIt, answer } = setupEdits([]);
+      const saved = outbox.add({ order: 1 });
+      saved.catch(() => undefined);
+      const id = store.load()[0]?.id ?? "";
+      expect(edit(5, id)()).toBe("not followed");
+      await getReady();
+      await cacheHasIt(false);
+      await cacheHasIt(false);
+      await answer(0, "refuse");
+      await expect(saved).rejects.toBe(denied);
+      // Answered already, that save hears no more: a later edit is told by itself.
+      const later = edit(6, id);
+      expect(later()).toBe("waiting");
+      void outbox.flushNow();
+      await flushed();
+      await cacheHasIt(false);
+      await answer(1, "accept");
+      expect(later()).toBe("answered");
+    });
+
+    it.each(["accept", "refuse"] as const)(
+      "of one being sent, hears the answer to its own version and not the older one's: %s",
+      async (older) => {
+        const { puts, edit, getReady, cacheHasIt, answer } = setupEdits();
+        await getReady();
+        await cacheHasIt(false);
+        const edited = edit(5);
+        await answer(0, older);
+        expect(edited()).toBe("waiting");
+        await cacheHasIt(true);
+        expect(puts.map(({ order }) => order)).toEqual([1, 5]);
+        expect(edited()).toBe("waiting");
+        await answer(1, older === "accept" ? "refuse" : "accept");
+        expect(edited()).toBe(older === "accept" ? denied : "answered");
+      },
+    );
+
+    it("of one sent before and still held, hears no answer to the version before it", async () => {
+      const { outbox, puts, edit, getReady, cacheHasIt, answer } = setupEdits();
+      const first = edit(5);
+      await getReady();
+      await cacheHasIt(false);
+      await cacheHasIt(false);
+      const last = edit(6);
+      await answer(0, "refuse");
+      expect([first(), last()]).toEqual(["waiting", "waiting"]);
+      void outbox.flushNow();
+      await flushed();
+      await cacheHasIt(false);
+      await answer(1, "accept");
+      expect(puts.map(({ order }) => order)).toEqual([5, 6]);
+      expect([first(), last()]).toEqual(["answered", "answered"]);
+    });
+
+    it.each([
+      ["accept", true, "before"],
+      ["accept", true, "after"],
+      ["refuse", true, "before"],
+      ["refuse", true, "after"],
+      ["accept", false, "before"],
+    ] as const)(
+      "that changed nothing of one being sent hears its answer: %s, in the cache %s, answered %s the check",
+      async (how, cached, when) => {
+        const { puts, edit, getReady, cacheHasIt, answer } = setupEdits();
+        await getReady();
+        await cacheHasIt(false);
+        if (when === "before") await answer(0, how);
+        const edited = edit(1);
+        await cacheHasIt(cached);
+        if (when === "after") {
+          expect(edited()).toBe("waiting");
+          await answer(0, how);
+        }
+        expect(edited()).toBe(how === "accept" ? "answered" : denied);
+        expect(puts).toHaveLength(1);
+      },
+    );
+
+    it("says when the item was dropped unsent, as the cache had it", async () => {
+      const { store, puts, edit, getReady, cacheHasIt } = setupEdits();
+      const edited = edit(5);
+      await getReady();
+      await cacheHasIt(true);
+      expect(store.load()).toEqual([]);
+      expect(puts).toEqual([]);
+      expect(edited()).toBe("cache had it");
+    });
+
+    it("waits for the server when it is this version the cache has", async () => {
+      const { outbox, store, puts, edit, getReady, cacheHasIt, answer } = setupEdits();
+      const edited = edit(5);
+      await getReady();
+      await cacheHasIt(false);
+      await cacheHasIt(false);
+      void outbox.flushNow();
+      await flushed();
+      await cacheHasIt(true);
+      expect(store.load()).toEqual([]);
+      expect(edited()).toBe("waiting");
+      await answer(0, "accept");
+      expect(edited()).toBe("answered");
+      expect(puts).toHaveLength(1);
+    });
+
+    it("ends when the item is removed here", async () => {
+      const { outbox, puts, edit, getReady } = setupEdits();
+      const edited = edit(5);
+      outbox.cancel(ID);
+      await getReady();
+      expect(edited()).toBe("answered");
+      expect(puts).toEqual([]);
+    });
+
+    describe("never ends once another tab discarded the edit", () => {
+      it("before it was sent", async () => {
+        const { store, puts, edit, getReady } = setupEdits();
+        const edited = edit(5);
+        store.save([]);
+        await getReady();
+        expect(edited()).toBe("waiting");
+        expect(puts).toEqual([]);
+      });
+
+      it.each([true, false])("while it was checked, with one in the cache: %s", async (cached) => {
+        const { store, puts, edit, getReady, cacheHasIt } = setupEdits();
+        await getReady();
+        const edited = edit(5);
+        store.save([]);
+        await cacheHasIt(cached);
+        expect(edited()).toBe("waiting");
+        expect(puts).toEqual([]);
+      });
+
+      it("while the version before it was being sent", async () => {
+        const { store, puts, edit, getReady, cacheHasIt, answer } = setupEdits();
+        await getReady();
+        await cacheHasIt(false);
+        const edited = edit(5);
+        store.save([]);
+        await cacheHasIt(true);
+        await answer(0, "accept");
+        expect(edited()).toBe("waiting");
+        expect(puts.map(({ order }) => order)).toEqual([1]);
+      });
+    });
+
+    it("does not fail an edit made after a refusal with that refusal", async () => {
+      const { outbox, edit, getReady, cacheHasIt, answer } = setupEdits();
+      const refused = edit(5);
+      await getReady();
+      await cacheHasIt(false);
+      await cacheHasIt(false);
+      await answer(0, "refuse");
+      expect(refused()).toBe(denied);
+      const again = edit(6);
+      await flushed();
+      expect(again()).toBe("waiting");
+      void outbox.flushNow();
+      await flushed();
+      await cacheHasIt(false);
+      await answer(1, "accept");
+      expect(again()).toBe("answered");
+    });
+  });
+
+  describe("asked to say what it tells before any answer (silent-data-loss T2b)", () => {
+    it("says so until the collection answers, then no more; a failed read is unread", () => {
+      const fake = fakeCollection();
+      let fail: (error: Error) => void = () => undefined;
+      const { subscribe } = fake.collection;
+      fake.collection.subscribe = (onData, onError) => {
+        fail = onError;
+        return subscribe(onData, onError);
+      };
+      const outbox = withOutbox<Item, Draft>({
+        collection: fake.collection,
+        store: memoryStore([{ id: "a", draft: { order: 1 } }]),
+        parse,
+        newestFirst: (a, b) => b.order - a.order,
+        whenReady: () => new Promise(() => undefined),
+        saysBeforeAnswer: true,
+      });
+      const told: unknown[][] = [];
+      outbox.subscribe((...news) => {
+        told.push(news);
+      }, vi.fn());
+      const a = { id: "a", order: 1 };
+      const b = { id: "b", order: 2 };
+      void outbox.add({ order: 2 }, "b");
+      fake.announce();
+      expect(told).toEqual([[[a], "beforeAnswer"], [[b, a], "beforeAnswer"], [[b, a]]]);
+      fail(new Error("boom"));
+      void outbox.add({ order: 3 }, "c");
+      expect(told[3]).toEqual([[{ id: "c", order: 3 }, b, a], "unread"]);
     });
   });
 });
