@@ -703,10 +703,11 @@ export interface Messages {
   /**
    * The sheet when the user's corrections are not known for sure (muscle-map D12): still being
    * read; not readable, with `tryAgain` below; or known only from this device's copy, which has
-   * none for the exercise.
+   * none for the exercise. The session's list says the first two at its top.
    */
   musclesLoading: string;
   musclesLoadFailed: string;
+  musclesListLoadFailed: string;
   musclesUnchecked: string;
   /** A change that arrived from elsewhere while the sheet was being filled in (D12). */
   musclesChangedMeanwhile: string;

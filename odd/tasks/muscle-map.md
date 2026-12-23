@@ -53,7 +53,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T4a1 (S2, S4, D6, D8, D10) Storage: domain, port, Firestore/outbox/fake adapters, rules with rules tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, so its own commit and verify. Commit: see L10
 - [x] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit: see L12
 - [x] T4a2b (S4, D12) Fix the Judgment Day findings. Route: worker, test-first; risk 1, so verify and native review after. Commit: see L14
-- [ ] T4a2c (D12, L15) Last touches from the reviews and the verify. Route: worker, test-first. Commit:
+- [x] T4a2c (D12, L15) Last touches from the reviews and the verify. Route: worker, test-first. Commit: see L16
 - [ ] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence:
 - [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
 
@@ -163,3 +163,12 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
     - W1: a change the cache took before a reload and that the server refuses after it is not reported (this corrects L14: it can happen with a page open). It needs the server to refuse a valid write, which with the rules deployed was never seen; every offline write in the app works this way.
     - W2, W3: two tabs, one of them stalled at start-up, can reach an old answer for the same muscles, or show a refusal another tab already solved. No single-tab case was found.
     - The last write to arrive wins between devices, as everywhere else in the app.
+- L16 (2026-12-22): T4a2c by gentle-ai-worker, test-first. W1-W3 not touched.
+  - Focus: after a block that does not end the session, the focus goes back to what had it if it is still in the dialog, else to the control the view shown starts at.
+  - The session's list says at its top that the corrections are loading, or that they could not be read, with "Reintentar", and shows no origin label meanwhile. Loading reuses the sheet's text. The failure has its own, as the sheet's speaks of "este ejercicio": "No se pudieron leer tus correcciones, así que esto es solo lo detectado por la app." / "Your corrections could not be read, so this is only what the app detected."
+  - README: the sheet's warning is said to come offline, when this device has no correction for the exercise.
+  - RED: 5 of the new or extended unit tests failed (2 focus, 2 list, the Spanish texts). GREEN: unit 2360/2360, e2e 76/76, emulator e2e 68/68, vp check clean. The Playwright additions (the list at 320 px, loading and failed) were written after the code, so they had no RED.
+  - The tests for a refusal gone after "Usar lo detectado por la app" and for variation selectors passed at once. Each failed under its mutation: a change not forgetting the refusal, and the selectors kept.
+  - W4: with the muscle corrections out of `discardPendingWrites` in main.tsx, signOut.spec.ts "signing out sends a held muscle correction first…" fails (the refused list stays on the device), 30 of 31 passing; so no assertion was added. The deletion test does not see it, because main.tsx discards once more after the account is removed. main.tsx was restored, with no diff.
+  - Not proven: the focus after a block in a real browser; the unit tests imitate what `inert` does to it.
+- L17 (2026-12-22): With the user's OK ("Sí, publicá las reglas"), the Firestore rules of this branch (30 added lines, none changed) were released first, and then this version went to hosting:pruebas. Live hosting was not touched.

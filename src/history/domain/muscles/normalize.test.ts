@@ -103,4 +103,8 @@ describe("muscleKey", () => {
     }
     expect(muscleKey("Press バー!")).toBe("press バー".normalize("NFD"));
   });
+
+  it("ignores how a letter of any script is drawn: a variation selector after it (D12 g)", () => {
+    for (const name of ["バ", "가", "ब"]) expect(muscleKey(`${name}\uFE0E`)).toBe(muscleKey(name));
+  });
 });

@@ -49,6 +49,7 @@ const TEXT = {
     cancel: "Cancel",
     loading: "Reading your corrections…",
     failed: "Your corrections could not be read, so this exercise cannot be edited yet.",
+    listFailed: "Your corrections could not be read, so this is only what the app detected.",
     tryAgain: "Try again",
     unchecked:
       "Not connected to the server: if you corrected this exercise on another device, saving replaces that correction.",
@@ -79,6 +80,8 @@ const TEXT = {
     cancel: "Cancelar",
     loading: "Leyendo tus correcciones…",
     failed: "No se pudieron leer tus correcciones, así que aún no puedes editar este ejercicio.",
+    listFailed:
+      "No se pudieron leer tus correcciones, así que esto es solo lo detectado por la app.",
     tryAgain: "Reintentar",
     unchecked:
       "Sin conexión con el servidor: si corregiste este ejercicio en otro dispositivo, al guardar reemplazas esa corrección.",
@@ -265,7 +268,15 @@ for (const language of ["en", "es"] as const) {
       await expect(page.getByRole("button", { name: t.start })).toBeVisible();
       await openTab(page, t.history);
       await page.getByRole("button", { name: t.open("Push") }).click();
-      await page.getByRole("button", { name: t.edit("Malabares"), exact: true }).click();
+      const review = page.getByRole("button", { name: t.review });
+      const list = page.getByRole("dialog", { name: t.review });
+      const edit = page.getByRole("button", { name: t.edit("Malabares"), exact: true });
+      await review.click();
+      await expect(list.getByRole("status")).toHaveText(t.loading);
+      await expect(list.getByText(t.notRecognised)).toHaveCount(0);
+      await fits(page);
+      await list.getByRole("button", { name: t.close }).click();
+      await edit.click();
       const sheet = page.getByRole("dialog", { name: t.sheet("Malabares") });
       const save = sheet.getByRole("button", { name: t.save, exact: true });
       const checked = (muscle: string, option: string) =>
@@ -285,6 +296,14 @@ for (const language of ["en", "es"] as const) {
       const tryAgain = sheet.getByRole("button", { name: t.tryAgain });
       await expect(tryAgain).toBeFocused();
       await fits(page);
+      await sheet.getByRole("button", { name: t.cancel }).click();
+      await review.click();
+      await expect(list.getByRole("alert")).toHaveText(t.listFailed);
+      await expect(list.getByRole("button", { name: t.tryAgain })).toBeVisible();
+      await expect(list.getByText(t.notRecognised)).toHaveCount(0);
+      await fits(page);
+      await list.getByRole("button", { name: t.close }).click();
+      await edit.click();
 
       // Only this device's copy answers, which has none for this exercise.
       await storeSays(page, READ_KEY, "cached");

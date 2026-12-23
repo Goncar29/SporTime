@@ -136,6 +136,11 @@ const review = () => {
   fireEvent.click(map().getByRole("button", { name: "Review this session's muscles" }));
 };
 const list = () => within(screen.getByRole("dialog", { name: "Review this session's muscles" }));
+/** What the list says of where each exercise's muscles come from. */
+const origins = () =>
+  [...screen.getByRole("dialog").querySelectorAll('[data-part="source"]')].map(
+    ({ textContent }) => textContent,
+  );
 const openSheet = (name: string) => {
   review();
   fireEvent.click(list().getByRole("button", { name: `Edit ${isolate(name)}'s muscles` }));
@@ -159,6 +164,7 @@ const onDevice = () =>
 
 const LOADING = "Reading your corrections…";
 const FAILED = "Your corrections could not be read, so this exercise cannot be edited yet.";
+const LIST_FAILED = "Your corrections could not be read, so this is only what the app detected.";
 const UNCHECKED =
   "Not connected to the server: if you corrected this exercise on another device, saving replaces that correction.";
 const CHANGED = "This exercise's correction changed while you were editing: saving replaces it.";
@@ -328,6 +334,60 @@ describe("an edit never starts from a guess that may hide a stored correction (D
     ]);
     // Firestore told more: every change of what is still on its way is one of its news.
     expect(device.snapshotsTold()).toBeGreaterThan(2);
+  });
+});
+
+describe("the session's list while the corrections are not read (D12 a)", () => {
+  it("says they are loading, and where the muscles come from only once they arrive", async () => {
+    device.serverSets(PRESS, muscles(["calves"]));
+    device.reload({ stalled: true });
+    const { store } = openPage();
+    // One this device holds unsent is known, but not whether the others hide one.
+    await now(() => {
+      void store.save({ key: "malabares", primary: ["forearms"], secondary: [] });
+    });
+    review();
+    expect(list().getByRole("status").textContent).toBe(LOADING);
+    expect(origins()).toEqual([]);
+    expect(list().getByText("Press banca")).toBeInTheDocument();
+    await now(() => {
+      device.start();
+    });
+    expect(list().queryByRole("status")).toBeNull();
+    expect(origins()).toEqual(["yours", "yours"]);
+  });
+
+  it("says they could not be read, and reads them again from there", async () => {
+    device.serverSets(PRESS, muscles(["calves"]));
+    const { subscribe } = openPage();
+    await settle();
+    review();
+    expect(origins()).toEqual(["yours", "not recognised"]);
+    expect(list().queryByRole("button", { name: "Try again" })).toBeNull();
+    await now(() => {
+      device.failReads();
+    });
+    expect(list().getByRole("alert").textContent).toBe(LIST_FAILED);
+    expect(origins()).toEqual([]);
+    list().getByRole("button", { name: "Try again" }).focus();
+    press("Try again");
+    expect(list().getByRole("status").textContent).toBe(LOADING);
+    expect(origins()).toEqual([]);
+    // Its button went: the focus stays in the dialog, where it starts.
+    expect(button(`Edit ${isolate("Press banca")}'s muscles`)).toHaveFocus();
+    await settle();
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(list().queryByRole("alert")).toBeNull();
+    expect(origins()).toEqual(["yours", "not recognised"]);
+  });
+
+  it("keeps saying where they come from when only this device's copy answers", async () => {
+    device.goOffline();
+    openPage();
+    await settle();
+    review();
+    expect(origins()).toEqual(["automatic", "not recognised"]);
+    expect(list().queryByRole("status")).toBeNull();
   });
 });
 
@@ -509,6 +569,34 @@ describe("a refusal the user has not dismissed is kept on the device (D12 e)", (
     expect(alerts()).toEqual([]);
     expect(onDevice()).toEqual([]);
   });
+
+  it("goes when the user takes the app's guess back over the correction stored", async () => {
+    device.serverSets(PRESS, muscles(["calves"]));
+    device.refuse(() => true);
+    openPage();
+    await settle();
+    openSheet("Press banca");
+    mark("Abs", "Secondary");
+    press("Save");
+    press("Close");
+    await settle();
+    expect(alerts()).toEqual([`${unsaved("Press banca")} ${REFUSED}`]);
+    reload();
+    await settle();
+    expect(alerts()).toEqual([unsaved("Press banca")]);
+    device.refuse(() => false);
+    openSheet("Press banca");
+    press(DETECTED);
+    press("Close");
+    expect(alerts()).toEqual([]);
+    await settle();
+    expect(alerts()).toEqual([]);
+    expect(device.stored(PRESS)).toBeUndefined();
+    reload();
+    await settle();
+    expect(alerts()).toEqual([]);
+    expect(onDevice()).toEqual([]);
+  });
 });
 
 describe("while another tab ends the session (D12 f)", () => {
@@ -540,6 +628,42 @@ describe("while another tab ends the session (D12 f)", () => {
       expect(focused).toHaveFocus();
       if (what === "sheet") expect(marked("Forearms")).toBe("Primary");
       expect(save).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each<[string, () => void, () => HTMLElement]>([
+    [
+      "loading, then ready",
+      () => {
+        device.start();
+      },
+      () => within(sheet().getByRole("group", { name: "Chest" })).getByLabelText("No"),
+    ],
+    [
+      "ready, then failed",
+      () => {
+        device.failReads();
+      },
+      () => sheet().getByRole("button", { name: "Try again" }),
+    ],
+  ])(
+    "gives the focus back inside the sheet when what had it was replaced: %s",
+    async (what, change, target) => {
+      device.serverSets(PRESS, muscles(["calves"]));
+      if (what.startsWith("loading")) device.reload({ stalled: true });
+      const { otherTabs } = openPage();
+      await settle();
+      openSheet("Press banca");
+      const focused = sheet().getByRole("button", { name: "Back" });
+      focused.focus();
+      otherTabs("signingOut");
+      focused.blur();
+      await now(change);
+      expect(focused).not.toBeInTheDocument();
+      // The browser refuses the focus inside an inert part, which this one does not.
+      (document.activeElement as HTMLElement | null)?.blur();
+      otherTabs("idle");
+      expect(target()).toHaveFocus();
     },
   );
 });
@@ -576,4 +700,10 @@ it("says the new notices in Spanish", async () => {
     "No se pudieron leer tus correcciones, así que aún no puedes editar este ejercicio.",
   );
   expect(sheet().getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+  press("Volver");
+  expect(sheet().getByRole("alert").textContent).toBe(
+    "No se pudieron leer tus correcciones, así que esto es solo lo detectado por la app.",
+  );
+  press("Reintentar");
+  expect(sheet().getByRole("status").textContent).toBe("Leyendo tus correcciones…");
 });

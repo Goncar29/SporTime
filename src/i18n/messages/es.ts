@@ -656,6 +656,8 @@ export const es: Messages = {
   musclesLoading: "Leyendo tus correcciones…",
   musclesLoadFailed:
     "No se pudieron leer tus correcciones, así que aún no puedes editar este ejercicio.",
+  musclesListLoadFailed:
+    "No se pudieron leer tus correcciones, así que esto es solo lo detectado por la app.",
   musclesUnchecked:
     "Sin conexión con el servidor: si corregiste este ejercicio en otro dispositivo, al guardar reemplazas esa corrección.",
   musclesChangedMeanwhile:

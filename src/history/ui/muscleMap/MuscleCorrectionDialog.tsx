@@ -1,4 +1,13 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type Ref,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import { isolate } from "../../../i18n/messages/isolate";
 import { useI18n } from "../../../i18n/ui/I18nProvider";
@@ -53,6 +62,12 @@ interface MuscleCorrectionDialogProps {
   onView: (view: CorrectionView | null) => void;
 }
 
+/** The control the focus starts at in the view shown, which each view sets with `set`. */
+interface FocusStart {
+  ref: RefObject<HTMLElement | null>;
+  set: (control: HTMLElement | null) => void;
+}
+
 /**
  * The one dialog to correct muscles (muscle-map D11), with two views: the session's exercises and
  * the sheet of one. A sheet opened from the list goes back to it, on that exercise's ✎; one opened
@@ -69,16 +84,28 @@ export function MuscleCorrectionDialog({
   onView,
 }: MuscleCorrectionDialogProps) {
   const { blocked } = corrections;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const startRef = useRef<HTMLElement>(null);
+  const setStart = useCallback((control: HTMLElement | null) => {
+    startRef.current = control;
+  }, []);
+  const start: FocusStart = { ref: startRef, set: setStart };
+  const wasBlocked = useRef(false);
   /** What had the focus when the dialog was blocked, which the browser takes it from. */
   const focusedBefore = useRef<Element | null>(null);
   useLayoutEffect(() => {
     if (blocked) {
+      wasBlocked.current = true;
       focusedBefore.current = document.activeElement;
       return;
     }
+    if (!wasBlocked.current) return;
+    wasBlocked.current = false;
     const focused = focusedBefore.current;
     focusedBefore.current = null;
-    if (focused instanceof HTMLElement && focused.isConnected) focused.focus();
+    // The corrections may have arrived or failed meanwhile, which replaces the sheet's content.
+    if (focused instanceof HTMLElement && rootRef.current?.contains(focused)) focused.focus();
+    else startRef.current?.focus();
   }, [blocked]);
 
   // Escape is heard by the whole page, so the shell still asks to close while it is blocked.
@@ -91,8 +118,11 @@ export function MuscleCorrectionDialog({
       return (
         <SessionExercises
           focus={view.focus}
+          start={start}
           exercises={exercises}
           resolve={resolve}
+          state={corrections.state}
+          onRetry={corrections.retry}
           onEdit={(name) => {
             show({ kind: "sheet", name, from: "list" });
           }}
@@ -109,6 +139,7 @@ export function MuscleCorrectionDialog({
     return (
       <MuscleSheet
         name={name}
+        start={start}
         muscles={resolve(name)}
         state={corrections.state}
         fromList={from === "list"}
@@ -126,32 +157,77 @@ export function MuscleCorrectionDialog({
     );
   };
 
-  return createPortal(<div inert={blocked}>{content()}</div>, document.body);
+  return createPortal(
+    <div ref={rootRef} inert={blocked}>
+      {content()}
+    </div>,
+    document.body,
+  );
 }
 
 const ROLES = ["primary", "secondary"] as const;
 
 interface SessionExercisesProps {
   focus: string | undefined;
+  start: FocusStart;
   exercises: readonly ExerciseSets[];
   resolve: (name: string) => ResolvedMuscles | undefined;
+  /** How far the corrections, and so `resolve`, are known (D12 a). */
+  state: CorrectionsState;
+  /** Reads the corrections again after a failed read. */
+  onRetry: () => void;
   onEdit: (name: string) => void;
   onClose: () => void;
 }
 
-/** Every exercise of the session, its muscles and whether they are the user's or guessed (S4). */
-function SessionExercises({ focus, exercises, resolve, onEdit, onClose }: SessionExercisesProps) {
+/**
+ * Every exercise of the session, its muscles and whether they are the user's or guessed (S4). Until
+ * the corrections are read it says so instead, as a guess could hide a stored one (D12 a).
+ */
+function SessionExercises({
+  focus,
+  start,
+  exercises,
+  resolve,
+  state,
+  onRetry,
+  onEdit,
+  onClose,
+}: SessionExercisesProps) {
   const { t } = useI18n();
-  const focusRef = useRef<HTMLButtonElement>(null);
+  const unread = state === "loading" || state === "failed";
   const editable = exercises.map(({ name }) => muscleKey(name)).filter((key) => key !== "");
   const focused = focus !== undefined && editable.includes(focus) ? focus : editable[0];
   return (
     <Modal
       title={t.musclesReview}
-      initialFocus={focusRef}
+      initialFocus={start.ref}
       onClose={onClose}
       className={styles.scroll}
     >
+      {state === "loading" && (
+        <p className={modalClass.message} role="status">
+          {t.musclesLoading}
+        </p>
+      )}
+      {state === "failed" && (
+        <div className={styles.unread}>
+          <p className={styles.error} role="alert">
+            {t.musclesListLoadFailed}
+          </p>
+          <button
+            type="button"
+            className={modalClass.button}
+            onClick={() => {
+              onRetry();
+              // This button goes with the failure.
+              start.ref.current?.focus();
+            }}
+          >
+            {t.tryAgain}
+          </button>
+        </div>
+      )}
       <ul className={styles.exercises}>
         {exercises.map(({ name }) => {
           const key = muscleKey(name);
@@ -171,17 +247,19 @@ function SessionExercises({ focus, exercises, resolve, onEdit, onClose }: Sessio
                         .join(", ")}
                     </span>
                   ))}
-                <span className={styles.source} data-part="source">
-                  {muscles === undefined
-                    ? t.musclesNotRecognised
-                    : muscles.corrected
-                      ? t.musclesYours
-                      : t.musclesAutomatic}
-                </span>
+                {!unread && (
+                  <span className={styles.source} data-part="source">
+                    {muscles === undefined
+                      ? t.musclesNotRecognised
+                      : muscles.corrected
+                        ? t.musclesYours
+                        : t.musclesAutomatic}
+                  </span>
+                )}
               </div>
               {key !== "" && (
                 <EditMusclesButton
-                  ref={key === focused ? focusRef : undefined}
+                  ref={key === focused ? start.set : undefined}
                   name={name}
                   onEdit={() => {
                     onEdit(name);
@@ -194,7 +272,7 @@ function SessionExercises({ focus, exercises, resolve, onEdit, onClose }: Sessio
       </ul>
       <div className={`${modalClass.actions} ${styles.actions}`}>
         <button
-          ref={focused === undefined ? focusRef : undefined}
+          ref={focused === undefined ? start.set : undefined}
           type="button"
           className={modalClass.button}
           onClick={onClose}
@@ -219,6 +297,7 @@ const choicesOf = (muscles: ExerciseMuscles | undefined) =>
 
 interface UnreadSheetProps {
   name: string;
+  start: FocusStart;
   failed: boolean;
   fromList: boolean;
   onRetry: () => void;
@@ -226,14 +305,13 @@ interface UnreadSheetProps {
 }
 
 /** The sheet while the corrections are not read (D12 a): it says so, and there is nothing to save. */
-function UnreadSheet({ name, failed, fromList, onRetry, onLeave }: UnreadSheetProps) {
+function UnreadSheet({ name, start, failed, fromList, onRetry, onLeave }: UnreadSheetProps) {
   const { t } = useI18n();
   const messageId = useId();
-  const focusRef = useRef<HTMLButtonElement>(null);
   return (
     <Modal
       title={t.musclesOf(isolate(name))}
-      initialFocus={focusRef}
+      initialFocus={start.ref}
       onClose={onLeave}
       className={styles.scroll}
     >
@@ -246,7 +324,7 @@ function UnreadSheet({ name, failed, fromList, onRetry, onLeave }: UnreadSheetPr
       </p>
       <div className={modalClass.actions}>
         <button
-          ref={failed ? undefined : focusRef}
+          ref={failed ? undefined : start.set}
           type="button"
           className={modalClass.button}
           aria-describedby={failed ? undefined : messageId}
@@ -256,7 +334,7 @@ function UnreadSheet({ name, failed, fromList, onRetry, onLeave }: UnreadSheetPr
         </button>
         {failed && (
           <button
-            ref={focusRef}
+            ref={start.set}
             type="button"
             className={`${modalClass.button} ${styles.save}`}
             onClick={onRetry}
@@ -271,6 +349,7 @@ function UnreadSheet({ name, failed, fromList, onRetry, onLeave }: UnreadSheetPr
 
 interface MuscleSheetProps {
   name: string;
+  start: FocusStart;
   /** What applies now: a correction, the app's guess, or nothing. */
   muscles: ResolvedMuscles | undefined;
   /** How far the corrections, and so `muscles`, are known (D12 a). */
@@ -291,6 +370,7 @@ interface MuscleSheetProps {
  */
 function MuscleSheet({
   name,
+  start,
   muscles,
   state,
   fromList,
@@ -301,7 +381,6 @@ function MuscleSheet({
 }: MuscleSheetProps) {
   const { t } = useI18n();
   const id = useId();
-  const firstRef = useRef<HTMLInputElement>(null);
   const [touched, setTouched] = useState<Partial<Record<MuscleGroupId, Choice>>>({});
   /** What applied when the first choice was touched. */
   const [touchedOver, setTouchedOver] = useState<string | null>(null);
@@ -332,6 +411,7 @@ function MuscleSheet({
       <UnreadSheet
         key={state}
         name={name}
+        start={start}
         failed={state === "failed"}
         fromList={fromList}
         onRetry={onRetry}
@@ -344,7 +424,7 @@ function MuscleSheet({
     <Modal
       title={t.musclesOf(isolate(name))}
       description={t.musclesSheetNote}
-      initialFocus={firstRef}
+      initialFocus={start.ref}
       onClose={onLeave}
       className={styles.scroll}
     >
@@ -370,7 +450,7 @@ function MuscleSheet({
               {CHOICES.map((choice) => (
                 <label key={choice} className={styles.choice}>
                   <input
-                    ref={index === 0 && choices[group] === choice ? firstRef : undefined}
+                    ref={index === 0 && choices[group] === choice ? start.set : undefined}
                     type="radio"
                     name={`${id}-${group}`}
                     value={choice}

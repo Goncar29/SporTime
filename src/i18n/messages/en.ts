@@ -634,6 +634,8 @@ export const en: Messages = {
   musclesUseDetected: "Use what the app detected",
   musclesLoading: "Reading your corrections…",
   musclesLoadFailed: "Your corrections could not be read, so this exercise cannot be edited yet.",
+  musclesListLoadFailed:
+    "Your corrections could not be read, so this is only what the app detected.",
   musclesUnchecked:
     "Not connected to the server: if you corrected this exercise on another device, saving replaces that correction.",
   musclesChangedMeanwhile:
