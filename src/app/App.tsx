@@ -12,10 +12,11 @@ import type { PlateSettingsStore } from "../plates/application/ports";
 import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
 import { BodyScreen } from "../body/ui/BodyScreen";
-import type { HistoryLog } from "../history/application/ports";
+import type { HistoryLog, MuscleCorrections } from "../history/application/ports";
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
 import { HistoryScreen } from "../history/ui/HistoryScreen";
+import { useExerciseCorrections } from "../history/ui/muscleMap/useExerciseCorrections";
 import type { ContactStore } from "../contacts/application/ports";
 import type { Contact } from "../contacts/domain/contact";
 import { ContactsScreen } from "../contacts/ui/ContactsScreen";
@@ -119,6 +120,8 @@ interface AppProps {
   history: HistoryLog;
   /** Body weight and measurements (T2, S8); without it, Profile offers no body log. */
   body?: BodyLog;
+  /** The muscles the user set for their exercises (muscle-map D8, D9); without it, none can be set. */
+  muscleCorrections?: MuscleCorrections;
   /** Without it, Profile offers no Routines section. */
   routines?: RoutineLibrary;
   /** Without it, Profile offers no switch to be found by email. */
@@ -250,6 +253,7 @@ export function App({
   workouts,
   history,
   body,
+  muscleCorrections,
   routines,
   directory,
   contactStore,
@@ -404,6 +408,11 @@ export function App({
   // A change stored after the account's data is erased and before the account is removed would
   // stay on the server for ever, so nothing can be used until the deletion ends.
   const blocked = signingOut || deletion.deleting || otherTabs !== "idle";
+  // Read here once (muscle-map D9), so the map repaints at once wherever it is shown.
+  const exerciseCorrections = useExerciseCorrections(muscleCorrections, {
+    shown: screen === "history",
+    blocked,
+  });
   /** A workout or a training is running, or the account's session is ending. */
   const busy = active !== null || training !== null || blocked;
   // A new version of the app reloads the page, which would stop a running workout, or cut a
@@ -740,6 +749,7 @@ export function App({
         return (
           <HistoryScreen
             log={history}
+            corrections={exerciseCorrections}
             now={() => timer.clock.now()}
             saveFailure={saveFailure?.what === "session" ? saveFailure.kind : null}
           />

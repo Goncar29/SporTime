@@ -17,6 +17,7 @@ import type { RoutineSession } from "../domain/routineSession";
 import { streakEdge, trainedExercises, weekStart, weeklyStreak } from "../domain/progress";
 import { allRecords } from "../domain/records";
 import styles from "./HistoryScreen.module.css";
+import type { ExerciseCorrections } from "./muscleMap/useExerciseCorrections";
 import { PersonalRecords } from "./PersonalRecords";
 import { ProgressChart } from "./ProgressChart";
 import { SessionDetail } from "./SessionDetail";
@@ -25,6 +26,8 @@ import { TrainingCalendar } from "./TrainingCalendar";
 
 interface HistoryScreenProps {
   log: HistoryLog;
+  /** The muscles the user set for their exercises (muscle-map D9); without it, none can be set. */
+  corrections?: ExerciseCorrections | undefined;
   /** The current time, for the weekly streak. */
   now: () => number;
   /**
@@ -97,7 +100,7 @@ function useCountedStreak(log: HistoryLog, edge: number | null): CountedStreak |
   return counted !== null && counted.edge === edge ? counted : null;
 }
 
-export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenProps) {
+export function HistoryScreen({ log, corrections, now, saveFailure = null }: HistoryScreenProps) {
   const { t, language } = useI18n();
   const { items, failed, failure } = useLiveList(log.subscribe, "Loading the history");
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
@@ -308,6 +311,7 @@ export function HistoryScreen({ log, now, saveFailure = null }: HistoryScreenPro
         <SessionDetail
           key={opened}
           entry={items?.find(({ id }) => id === opened) ?? null}
+          corrections={corrections}
           now={now}
           onSave={saveSession}
           onBack={closeSession}

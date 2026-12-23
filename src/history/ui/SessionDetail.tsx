@@ -19,6 +19,7 @@ import {
   type SetEdit,
 } from "../domain/sessionEdit";
 import { SessionMuscles } from "./muscleMap/SessionMuscles";
+import type { ExerciseCorrections } from "./muscleMap/useExerciseCorrections";
 import styles from "./SessionDetail.module.css";
 
 const EMPTY = "—";
@@ -41,6 +42,8 @@ const MAX_LENGTH = {
 interface SessionDetailProps {
   /** The session opened, as the live list has it now; null once it is no longer there. */
   entry: HistoryEntry | null;
+  /** The muscles the user set for their exercises (muscle-map D9); without it, none can be set. */
+  corrections?: ExerciseCorrections | undefined;
   /** The current time: the latest day and time an edit may finish at, and when it was edited. */
   now: () => number;
   /**
@@ -77,7 +80,7 @@ function dayText(time: number): string {
  * and the server never answers offline): if it then fails while the screen is still open, why
  * is said and the form comes back with what was typed; once it was left, History says it.
  */
-export function SessionDetail({ entry, now, onSave, onBack }: SessionDetailProps) {
+export function SessionDetail({ entry, corrections, now, onSave, onBack }: SessionDetailProps) {
   const { t, language } = useI18n();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
@@ -223,7 +226,7 @@ export function SessionDetail({ entry, now, onSave, onBack }: SessionDetailProps
               </div>
               <ExercisesTable exercises={entry.exercises} />
               {/* Its own selection for each session (muscle-map T3). */}
-              <SessionMuscles key={entry.id} session={entry} />
+              <SessionMuscles key={entry.id} session={entry} corrections={corrections} />
             </>
           ) : (
             <TimerSettings config={entry.config} marks={entry.marks} />

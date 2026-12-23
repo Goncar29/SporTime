@@ -1,5 +1,6 @@
 import type { SubscribeToList } from "../../shared/application/liveList";
 import type { HistoryDraft, HistoryEntry } from "../domain/historyEntry";
+import type { MuscleCorrection } from "../domain/muscles/corrections";
 
 /** How many of the newest sessions the history loads; older ones are only counted (S15). */
 export const HISTORY_WINDOW = 100;
@@ -28,4 +29,44 @@ export interface HistoryLog {
    * session, plus those still held on this device. Fails offline, unlike `subscribe`.
    */
   listAll(): Promise<HistoryEntry[]>;
+}
+
+/**
+ * Who answered a list of corrections (muscle-map D12 a): only what this device holds unsent, so
+ * the stored ones are still unknown; this device's copy, which may miss another device's changes,
+ * all of them on one that never synced; or the server.
+ */
+export type CorrectionsSource = "device" | "cache" | "server";
+
+/**
+ * The muscles one user set for their exercises (muscle-map D6, D8), one correction per exercise
+ * key. Writes apply locally right away and sync when online.
+ */
+export interface MuscleCorrections {
+  /**
+   * Every correction, sorted by key, and who answered: told again when either changes. After an
+   * error nothing more is read, though what this device holds may still be told.
+   */
+  subscribe: (
+    onData: (corrections: MuscleCorrection[], source: CorrectionsSource) => void,
+    onError: (error: Error) => void,
+  ) => () => void;
+  /**
+   * Stores the correction under its key, replacing the one that exercise had. Settles when the
+   * server answers, which never happens offline, so callers must not wait for it.
+   */
+  save(correction: MuscleCorrection): Promise<void>;
+  /**
+   * Removes the exercise's correction, if any, so the app's guess applies again. As durable as a
+   * save (D12 c), and settles when the server answers; it disappears right away.
+   */
+  remove(key: string): Promise<void>;
+  /**
+   * The keys whose last change the server refused, sorted, whichever visit made it (D12 e): the
+   * change was not stored. Told at once, then on every change, until the returned function is
+   * called. A key leaves the list when it is saved or removed again, or dismissed.
+   */
+  subscribeRefused(onRefused: (keys: string[]) => void): () => void;
+  /** Takes the key off the refused list, once the user has been told. */
+  dismissRefused(key: string): void;
 }

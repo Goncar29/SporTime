@@ -227,3 +227,24 @@ it("forgets a cancelled press, so a later synthetic backdrop click still closes"
   fireEvent.click(backdrop());
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it("keeps Tab inside when a radio group comes first: only its checked option can be tabbed to", () => {
+  function Radios() {
+    const checkedRef = useRef<HTMLInputElement>(null);
+    return (
+      <Modal title="Pick" initialFocus={checkedRef} onClose={() => {}}>
+        <input type="radio" name="size" aria-label="Small" />
+        <input ref={checkedRef} type="radio" name="size" aria-label="Large" defaultChecked />
+        <button>Save</button>
+      </Modal>
+    );
+  }
+  render(<Radios />);
+  const large = screen.getByRole("radio", { name: "Large" });
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(large).toHaveFocus();
+  fireEvent.keyDown(large, { key: "Tab", shiftKey: true });
+  expect(save).toHaveFocus();
+  fireEvent.keyDown(save, { key: "Tab" });
+  expect(large).toHaveFocus();
+});

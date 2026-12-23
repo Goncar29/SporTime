@@ -496,5 +496,35 @@ service cloud.firestore {
       allow read, delete: if isOwner(uid);
       allow create, update: if isOwner(uid) && isBodyEntry(day, request.resource.data);
     }
+
+    // The muscles the user set for an exercise (muscle-map D8), mirroring MuscleCorrection in
+    // src/history/domain/muscles/corrections.ts: exactly the two lists, of the groups in
+    // MUSCLE_GROUPS (muscleGroups.ts), and updatedAt, the server's time. At least one muscle in
+    // total, none repeated or in both lists. The id is the exercise's key (muscleKey); it is
+    // bounded loosely, since a key can be longer than its name (Hangul letters are written apart),
+    // and its letters are the app's to check. Setting them again replaces the document, checked
+    // like a create. firestore/muscleCorrections.rules.test.ts covers each rule.
+    function isMuscleList(groups) {
+      return groups is list
+        && groups.size() <= 16
+        && groups.hasOnly(['chest', 'deltoids', 'biceps', 'triceps', 'forearms', 'abs', 'obliques', 'trapezius', 'upperBack', 'lowerBack', 'glutes', 'quadriceps', 'hamstrings', 'adductors', 'calves', 'tibialis'])
+        && groups.toSet().size() == groups.size();
+    }
+
+    function isMuscleCorrection(key, data) {
+      return hasExactly(data, ['primary', 'secondary', 'updatedAt'])
+        && key.size() >= 1
+        && key.size() <= 400
+        && isMuscleList(data.primary)
+        && isMuscleList(data.secondary)
+        && data.primary.size() + data.secondary.size() >= 1
+        && !data.primary.hasAny(data.secondary)
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{uid}/exerciseMuscles/{key} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isMuscleCorrection(key, request.resource.data);
+    }
   }
 }

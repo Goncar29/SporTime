@@ -224,7 +224,7 @@ export const es: Messages = {
   privacySections: [
     {
       heading: "Qué guardamos",
-      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión, y la fecha en que empezaste a usar Sportime, solo para saber qué novedades mostrarte; esa fecha no se guarda. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas y el peso y las medidas corporales que anotas, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
+      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión, y la fecha en que empezaste a usar Sportime, solo para saber qué novedades mostrarte; esa fecha no se guarda. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas, el peso y las medidas corporales que anotas y los músculos que asignas a un ejercicio, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
     },
     {
       heading: "Dónde se guarda",
@@ -232,7 +232,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste.",
     },
     {
       heading: "Lo que no hacemos",
@@ -240,7 +240,7 @@ export const es: Messages = {
     },
     {
       heading: "Eliminar tus datos",
-      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
+      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, los músculos que asignas a un ejercicio, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
     },
   ],
   privacyContactHeading: "Contacto",
@@ -318,7 +318,7 @@ export const es: Messages = {
   addFromQrConfirm: "Agregar contacto",
   deleteAccount: "Eliminar cuenta",
   deleteAccountWarning:
-    "Esto borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas y tus contactos, las personas que bloqueaste y tu peso y tus medidas corporales. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. No se puede deshacer.",
+    "Esto borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas y tus contactos, las personas que bloqueaste, tu peso y tus medidas corporales y los músculos que asignas a un ejercicio. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. No se puede deshacer.",
   deleteAccountConfirmNote:
     "Google puede pedirte que confirmes que eres tú; después la eliminación termina sola.",
   confirmDeleteAccount: "Eliminar mi cuenta",
@@ -642,6 +642,35 @@ export const es: Messages = {
   muscleClose: "Cerrar",
   musclesList: "Lista de músculos trabajados",
   musclesUnassigned: "Sin músculos asignados:",
+  editMuscles: (name) => `Editar músculos de ${name}`,
+  musclesReview: "Revisar músculos de esta sesión",
+  musclesAutomatic: "automático",
+  musclesYours: "tuyo",
+  musclesNotRecognised: "no reconocido",
+  musclesOf: (name) => `Músculos de «${name}»`,
+  musclesSheetNote:
+    "Se aplica a todas las sesiones con este nombre de ejercicio, pasadas y futuras.",
+  muscleRoleNone: "No",
+  musclesSave: "Guardar",
+  musclesUseDetected: "Usar lo detectado por la app",
+  musclesLoading: "Leyendo tus correcciones…",
+  musclesLoadFailed:
+    "No se pudieron leer tus correcciones, así que aún no puedes editar este ejercicio.",
+  musclesListLoadFailed:
+    "No se pudieron leer tus correcciones, así que esto es solo lo detectado por la app.",
+  musclesUnchecked:
+    "Sin conexión con el servidor: si corregiste este ejercicio en otro dispositivo, al guardar reemplazas esa corrección.",
+  musclesChangedMeanwhile:
+    "La corrección de este ejercicio cambió mientras editabas: al guardar, la reemplazas.",
+  musclesNoneMarked: "Marca al menos un músculo como Principal o Secundario.",
+  musclesUnsaved: (name) => `El cambio en los músculos de ${name} no se guardó.`,
+  musclesUnsavedOthers: (count) =>
+    count === 1
+      ? "El cambio en los músculos de un ejercicio que no está en esta sesión no se guardó."
+      : `Los cambios en los músculos de ${count} ejercicios que no están en esta sesión no se guardaron.`,
+  musclesUnsavedDismiss: "Cerrar",
+  dismissMusclesUnsaved: (name) => `Cerrar el aviso de ${name}`,
+  dismissMusclesUnsavedOthers: "Cerrar el aviso de otros ejercicios",
   help: {
     topics: {
       timers: {
@@ -798,7 +827,7 @@ export const es: Messages = {
           "Después de la primera visita, la app abre y cronometra sin conexión. Lo que guardes sin conexión se envía cuando vuelve.",
           "Si en «Perfil» aparece «Instalar app», tócala para instalarla; en iPhone te explica los pasos.",
           "«Cerrar sesión» primero envía lo pendiente; si algo no se puede enviar, te avisa y puedes elegir «Quedarme». Después borra de este dispositivo la copia de tu cuenta.",
-          "«Eliminar cuenta» borra para siempre tu cuenta y tus datos: entrenamientos guardados, rutinas, sesiones, medidas y contactos. Antes te pregunta: «Eliminar mi cuenta» la borra y «Conservar mi cuenta» cancela. No se puede deshacer.",
+          "«Eliminar cuenta» borra para siempre tu cuenta y tus datos: entrenamientos guardados, rutinas, sesiones, medidas, los músculos que asignas a un ejercicio y contactos. Antes te pregunta: «Eliminar mi cuenta» la borra y «Conservar mi cuenta» cancela. No se puede deshacer.",
           "Las rutinas que compartiste se quedan con quienes las recibieron. «Privacidad» explica qué guardamos y dónde.",
         ],
         example:
@@ -837,7 +866,9 @@ export const es: Messages = {
           "Cada serie suma 1 a los músculos principales del ejercicio; los secundarios cuentan media serie.",
           "Un músculo sin rojo no se trabajó; el rojo más fuerte es el que sumó más series en la sesión.",
           "Toca un músculo para ver qué ejercicios lo trabajaron, cuántas series y si fue principal o secundario.",
-          "Los músculos se deducen del nombre de cada ejercicio. «Sin músculos asignados» lista los ejercicios cuyo nombre la app no reconoció.",
+          "Los músculos se deducen del nombre de cada ejercicio, salvo que los elijas tú. «Sin músculos asignados» lista los ejercicios cuyo nombre la app no reconoció.",
+          "Para corregir un ejercicio, toca el ✎ que tiene al lado, ahí o entre los ejercicios de un músculo. «Revisar músculos de esta sesión» los muestra todos, cada uno con su ✎.",
+          "Marca cada músculo como «Principal», «Secundario» o «No» y toca «Guardar»: se aplica a todas las sesiones con ese nombre de ejercicio. «Usar lo detectado por la app» lo deshace.",
         ],
         example:
           "Press banca, 4 series: pecho 4 series (principal); tríceps y hombros, 2 cada uno (secundarios).",

@@ -11,6 +11,26 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(", ");
 
+const isRadio = (control: HTMLElement): control is HTMLInputElement =>
+  control instanceof HTMLInputElement && control.type === "radio";
+
+/**
+ * The controls inside `dialog` that Tab stops at, in order. A radio group counts as its checked
+ * option, the only one Tab reaches: else an unchecked one at either end would let focus out.
+ */
+function tabStops(dialog: HTMLElement | null): HTMLElement[] {
+  const controls = [...(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+  const answered = new Set(
+    controls
+      .filter(isRadio)
+      .filter(({ checked }) => checked)
+      .map(({ name }) => name),
+  );
+  return controls.filter(
+    (control) => !isRadio(control) || control.checked || !answered.has(control.name),
+  );
+}
+
 /** Classes for the parts a dialog puts inside the shell, so they all look the same. */
 export const modalClass = {
   /** A paragraph of muted text, like the description. */
@@ -125,9 +145,9 @@ export function Modal({
         onKeyDown={(event) => {
           if (event.key !== "Tab") return;
           // Controls can come and go with the content, so the ends are looked up each time.
-          const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-          const first = focusable?.[0];
-          const last = focusable?.[focusable.length - 1];
+          const stops = tabStops(dialogRef.current);
+          const first = stops[0];
+          const last = stops.at(-1);
           const active = document.activeElement;
           if (event.shiftKey && active === first) {
             event.preventDefault();

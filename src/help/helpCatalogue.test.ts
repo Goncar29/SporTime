@@ -77,6 +77,21 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
     expect(text).toContain(t.musclesUnassigned.replace(/:$/, ""));
   });
 
+  it("names the controls that correct an exercise's muscles exactly as they are shown (muscle-map D11)", () => {
+    const text = t.help.topics.muscleMap.steps.join(" ");
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    expect(text).toContain("✎");
+    for (const label of [
+      t.musclesReview,
+      t.muscleRoles.primary,
+      t.muscleRoles.secondary,
+      t.muscleRoleNone,
+      t.musclesSave,
+      t.musclesUseDetected,
+    ])
+      expect(text).toContain(quoted(label));
+  });
+
   it("titles each topic as its feature is named in the app", () => {
     expect(t.help.topics.muscleMap.title).not.toBe(t.musclesWorked);
   });

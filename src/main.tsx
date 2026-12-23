@@ -21,6 +21,7 @@ import {
   type EndingElsewhere,
 } from "./auth/application/heldSessionGateway";
 import type { HistoryDraft } from "./history/domain/historyEntry";
+import type { MuscleCorrection } from "./history/domain/muscles/corrections";
 import { localStorageLanguageStore } from "./i18n/infrastructure/localStorageLanguageStore";
 import { I18nProvider } from "./i18n/ui/I18nProvider";
 import {
@@ -138,6 +139,7 @@ async function createStoresFactory(
       { createFakeWorkoutLibrary },
       { createFakeHistoryLog },
       { createFakeBodyLog },
+      { createFakeMuscleCorrections },
       { createFakeRoutineLibrary },
       { createFakeDirectoryListing },
       { createFakeContactStore },
@@ -152,6 +154,7 @@ async function createStoresFactory(
       import("./workouts/infrastructure/fakeWorkoutLibrary"),
       import("./history/infrastructure/fakeHistoryLog"),
       import("./body/infrastructure/fakeBodyLog"),
+      import("./history/infrastructure/fakeMuscleCorrections"),
       import("./routines/infrastructure/fakeRoutineLibrary"),
       import("./directory/infrastructure/fakeDirectoryListing"),
       import("./contacts/infrastructure/fakeContactStore"),
@@ -172,6 +175,7 @@ async function createStoresFactory(
         workouts: createFakeWorkoutLibrary(userId),
         history: createFakeHistoryLog(userId),
         body: createFakeBodyLog(userId),
+        muscleCorrections: createFakeMuscleCorrections(userId),
         routines,
         contacts: createFakeContactStore(userId),
         directoryFor: createFakeDirectoryListing,
@@ -206,6 +210,8 @@ async function createStoresFactory(
     { createLocalStorageHistoryOutboxes },
     { createLocalStorageBodyOutbox },
     { createFirestoreBodyLog },
+    { createLocalStorageMuscleCorrectionOutbox },
+    { createFirestoreMuscleCorrections },
     { createFirestoreRoutineLibrary },
     { createFirestoreDirectoryListing },
     { createFirestoreContactStore },
@@ -231,6 +237,8 @@ async function createStoresFactory(
     import("./history/infrastructure/historyOutboxStores"),
     import("./body/infrastructure/bodyOutboxStores"),
     import("./body/infrastructure/firestoreBodyLog"),
+    import("./history/infrastructure/muscleCorrectionOutboxStores"),
+    import("./history/infrastructure/firestoreMuscleCorrections"),
     import("./routines/infrastructure/firestoreRoutineLibrary"),
     import("./directory/infrastructure/firestoreDirectoryListing"),
     import("./contacts/infrastructure/firestoreContactStore"),
@@ -270,10 +278,17 @@ async function createStoresFactory(
     const blockedOutbox = createLocalStorageOutboxStore<BlockedSender>(blockedOutboxKey(userId));
     // Body log days (T2, S8), each under its date, and the refused ones next to them (T5d).
     const bodyOutbox = createLocalStorageBodyOutbox(userId);
+    // Muscle corrections (muscle-map D8), each under its exercise's key, and the refused ones,
+    // which nothing writes any more once another tab ended the account's session (D12 d).
+    const muscleCorrectionOutbox = createLocalStorageMuscleCorrectionOutbox(
+      userId,
+      signOutSignal.signedOutSinceLoad,
+    );
     const discardPendingWrites = () => {
       workoutOutbox.save([]);
       historyOutboxes.discard();
       bodyOutbox.discard();
+      muscleCorrectionOutbox.discard();
       routineOutbox.save([]);
       contactOutbox.save([]);
       blockedOutbox.save([]);
@@ -329,6 +344,18 @@ async function createStoresFactory(
       ...bodyLog,
       save: (entry: BodyEntry) => otherTabs.confirming(bodyLog.save(entry)),
       remove: (date: string) => otherTabs.confirming(bodyLog.remove(date)),
+    };
+    const correctionStore = createFirestoreMuscleCorrections(firestore(), userId, {
+      store: muscleCorrectionOutbox.store,
+      refused: muscleCorrectionOutbox.refused,
+      whenReady,
+      guard: otherTabs.guard,
+    });
+    const muscleCorrections = {
+      ...correctionStore,
+      save: (correction: MuscleCorrection) =>
+        otherTabs.confirming(correctionStore.save(correction)),
+      remove: (exercise: string) => otherTabs.confirming(correctionStore.remove(exercise)),
     };
     const routineLibrary = createFirestoreRoutineLibrary(firestore(), userId, {
       store: routineOutbox,
@@ -401,7 +428,7 @@ async function createStoresFactory(
       blocked,
     });
     const local = createLocalAccountData({
-      outboxes: [workouts, history, body, routines, contactStore, blocked],
+      outboxes: [workouts, history, body, muscleCorrections, routines, contactStore, blocked],
       discardPendingWrites,
       eraseOnDevice: () => {
         seenRoutines.erase();
@@ -423,6 +450,8 @@ async function createStoresFactory(
       async remove() {
         await identity.remove();
         signOutSignal.announce("deletion");
+        // Again, now that the other tabs write no more: one may have kept a refusal since erasing.
+        muscleCorrectionOutbox.discard();
         // The account is gone, so its copy in Firestore's cache on this device goes too. Noted
         // first, so a page closed meanwhile, or another tab still holding the cache, leaves it to
         // be cleared on the next start; the deletion itself already succeeded either way.
@@ -439,6 +468,7 @@ async function createStoresFactory(
       workouts,
       history,
       body,
+      muscleCorrections,
       routines,
       contacts: contactStore,
       directoryFor,

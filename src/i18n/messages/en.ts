@@ -217,7 +217,7 @@ export const en: Messages = {
   privacySections: [
     {
       heading: "What we keep",
-      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions and the body weight and measurements you log, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
+      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
     },
     {
       heading: "Where it is kept",
@@ -225,7 +225,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
     },
     {
       heading: "What we don't do",
@@ -233,7 +233,7 @@ export const en: Messages = {
     },
     {
       heading: "Removing your data",
-      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
+      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, the muscles you set for an exercise, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
     },
   ],
   privacyContactHeading: "Contact",
@@ -309,7 +309,7 @@ export const en: Messages = {
   addFromQrConfirm: "Add contact",
   deleteAccount: "Delete account",
   deleteAccountWarning:
-    "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, the people you blocked and your body weight and measurements. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",
+    "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, the people you blocked, your body weight and measurements and the muscles you set for an exercise. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",
   deleteAccountConfirmNote:
     "Google may ask you to confirm it's you; the deletion then finishes by itself.",
   confirmDeleteAccount: "Delete my account",
@@ -622,6 +622,33 @@ export const en: Messages = {
   muscleClose: "Close",
   musclesList: "List of muscles worked",
   musclesUnassigned: "No muscles assigned:",
+  editMuscles: (name) => `Edit ${name}'s muscles`,
+  musclesReview: "Review this session's muscles",
+  musclesAutomatic: "automatic",
+  musclesYours: "yours",
+  musclesNotRecognised: "not recognised",
+  musclesOf: (name) => `Muscles of “${name}”`,
+  musclesSheetNote: "This applies to every session with this exercise name, past and future.",
+  muscleRoleNone: "No",
+  musclesSave: "Save",
+  musclesUseDetected: "Use what the app detected",
+  musclesLoading: "Reading your corrections…",
+  musclesLoadFailed: "Your corrections could not be read, so this exercise cannot be edited yet.",
+  musclesListLoadFailed:
+    "Your corrections could not be read, so this is only what the app detected.",
+  musclesUnchecked:
+    "Not connected to the server: if you corrected this exercise on another device, saving replaces that correction.",
+  musclesChangedMeanwhile:
+    "This exercise's correction changed while you were editing: saving replaces it.",
+  musclesNoneMarked: "Mark at least one muscle as Primary or Secondary.",
+  musclesUnsaved: (name) => `The change to ${name}'s muscles was not saved.`,
+  musclesUnsavedOthers: (count) =>
+    count === 1
+      ? "The change to the muscles of an exercise that is not in this session was not saved."
+      : `The changes to the muscles of ${count} exercises that are not in this session were not saved.`,
+  musclesUnsavedDismiss: "Dismiss",
+  dismissMusclesUnsaved: (name) => `Dismiss the notice for ${name}`,
+  dismissMusclesUnsavedOthers: "Dismiss the notice for other exercises",
   help: {
     topics: {
       timers: {
@@ -771,7 +798,7 @@ export const en: Messages = {
           "After the first visit, the app opens and times workouts offline. What you save offline is sent when the connection returns.",
           "If “Install app” shows in “Profile”, tap it to install the app; on iPhone it explains the steps.",
           "“Sign out” first sends what is pending; if something can't be sent, it warns you and you can choose “Stay”. Then it erases your account's copy from this device.",
-          "“Delete account” permanently deletes your account and your data: saved workouts, routines, sessions, measurements and contacts. It asks first: “Delete my account” deletes it and “Keep my account” cancels. It cannot be undone.",
+          "“Delete account” permanently deletes your account and your data: saved workouts, routines, sessions, measurements, the muscles you set for an exercise and contacts. It asks first: “Delete my account” deletes it and “Keep my account” cancels. It cannot be undone.",
           "Routines you shared stay with the people who got them. “Privacy” explains what we keep and where.",
         ],
         example:
@@ -808,7 +835,9 @@ export const en: Messages = {
           "Each set counts 1 for the exercise's primary muscles; secondary muscles count half a set.",
           "A muscle with no red was not worked; the strongest red is the one with the most sets in the session.",
           "Tap a muscle to see which exercises worked it, how many sets and whether it was primary or secondary.",
-          "The muscles are guessed from each exercise's name. “No muscles assigned” lists the exercises whose name the app did not recognise.",
+          "The muscles are guessed from each exercise's name, unless you set them. “No muscles assigned” lists the exercises whose name the app did not recognise.",
+          "To correct an exercise, tap the ✎ next to it, there or among a muscle's exercises. “Review this session's muscles” lists them all, each with its ✎.",
+          "Mark each muscle as “Primary”, “Secondary” or “No” and tap “Save”: it applies to every session with that exercise name. “Use what the app detected” undoes it.",
         ],
         example:
           "Bench press, 4 sets: chest 4 sets (primary); triceps and shoulders 2 each (secondary).",

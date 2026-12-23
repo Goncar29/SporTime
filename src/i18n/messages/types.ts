@@ -685,6 +685,41 @@ export interface Messages {
   musclesList: string;
   /** Before the names of the exercises with no muscles assigned (D4). */
   musclesUnassigned: string;
+  /** The ✎ next to an exercise, which opens its muscles (muscle-map D11); `name` isolated. */
+  editMuscles(name: string): string;
+  /** The button below the map, and the dialog it opens: every exercise of the session. */
+  musclesReview: string;
+  /** Where an exercise's muscles come from: guessed by the app, set by the user, or nowhere. */
+  musclesAutomatic: string;
+  musclesYours: string;
+  musclesNotRecognised: string;
+  /** The title of an exercise's sheet; `name` isolated. */
+  musclesOf(name: string): string;
+  musclesSheetNote: string;
+  /** Next to `muscleRoles` in the sheet: a muscle the exercise does not work. */
+  muscleRoleNone: string;
+  musclesSave: string;
+  musclesUseDetected: string;
+  /**
+   * The sheet when the user's corrections are not known for sure (muscle-map D12): still being
+   * read; not readable, with `tryAgain` below; or known only from this device's copy, which has
+   * none for the exercise. The session's list says the first two at its top.
+   */
+  musclesLoading: string;
+  musclesLoadFailed: string;
+  musclesListLoadFailed: string;
+  musclesUnchecked: string;
+  /** A change that arrived from elsewhere while the sheet was being filled in (D12). */
+  musclesChangedMeanwhile: string;
+  /** Saving the sheet with no muscle marked (D8). */
+  musclesNoneMarked: string;
+  /** A change to an exercise's muscles that was refused; `name` isolated. Why follows apart. */
+  musclesUnsaved(name: string): string;
+  /** The same for exercises that are not in the session, whose names are not known. */
+  musclesUnsavedOthers(count: number): string;
+  musclesUnsavedDismiss: string;
+  dismissMusclesUnsaved(name: string): string;
+  dismissMusclesUnsavedOthers: string;
   /** Help for the features (feature-help T1). */
   help: HelpMessages;
 }
