@@ -220,7 +220,14 @@ const DICTIONARY: Entry[] = [
     secondary: ["deltoids"],
   },
   {
-    keywords: ["hammer", "martillo"],
+    // Only with "curl": Hammer is also a brand of machines, and a grip for rows and presses.
+    keywords: [
+      "hammer curl",
+      "curl hammer",
+      "curl biceps hammer",
+      "curl martillo",
+      "curl biceps martillo",
+    ],
     primary: ["biceps", "forearms"],
   },
   {
@@ -342,6 +349,12 @@ const DICTIONARY: Entry[] = [
     ],
     primary: ["chest"],
     secondary: ["triceps", "deltoids"],
+  },
+
+  // Last, so a row or a press done with a hammer grip is not taken for a curl
+  {
+    keywords: ["martillo"],
+    primary: ["biceps", "forearms"],
   },
 ];
 

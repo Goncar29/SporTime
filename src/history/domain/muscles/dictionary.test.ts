@@ -38,6 +38,10 @@ describe("guessMuscles: common exercises in Spanish and English", () => {
     ["Shrugs", "trapezius"],
     // Back
     ["Remo con barra", "upperBack"],
+    // Hammer is also a brand of machines, and a neutral grip: neither makes a row or a pulldown a curl.
+    ["Remo hammer con maquina agarre neutro.", "upperBack"],
+    ["Hammer strength row", "upperBack"],
+    ["Jalón hammer", "upperBack"],
     ["Barbell row", "upperBack"],
     ["Dominadas", "upperBack"],
     ["Pull-up", "upperBack"],
@@ -78,6 +82,9 @@ describe("guessMuscles: common exercises in Spanish and English", () => {
     ["Barbell curl", "biceps"],
     ["Curl martillo", "biceps"],
     ["Hammer curl", "forearms"],
+    ["Curl biceps martillo con mancuernas.", "forearms"],
+    ["Curl de bíceps hammer", "forearms"],
+    ["Martillo con mancuernas", "forearms"],
     ["Press francés", "triceps"],
     ["Skull crusher", "triceps"],
     ["Triceps pushdown", "triceps"],
@@ -133,7 +140,7 @@ describe("guessMuscles: the more specific pattern wins", () => {
 });
 
 describe("guessMuscles: unknown names", () => {
-  it.each(["Yoga", "Caminar", "Remolacha", "Rowing", "Crossfit", "", "!!!"])(
+  it.each(["Yoga", "Press hammer", "Caminar", "Remolacha", "Rowing", "Crossfit", "", "!!!"])(
     "%j -> undefined",
     (name) => {
       expect(guessMuscles(name)).toBeUndefined();

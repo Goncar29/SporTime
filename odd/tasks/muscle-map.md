@@ -172,3 +172,10 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - W4: with the muscle corrections out of `discardPendingWrites` in main.tsx, signOut.spec.ts "signing out sends a held muscle correction first…" fails (the refused list stays on the device), 30 of 31 passing; so no assertion was added. The deletion test does not see it, because main.tsx discards once more after the account is removed. main.tsx was restored, with no diff.
   - Not proven: the focus after a block in a real browser; the unit tests imitate what `inert` does to it.
 - L17 (2026-12-22): With the user's OK ("Sí, publicá las reglas"), the Firestore rules of this branch (30 added lines, none changed) were released first, and then this version went to hosting:pruebas. Live hosting was not touched.
+- L18 (2026-12-22): The user asked for evidence at phone size. Brave at 390x844 with touch, on hosting:pruebas, signed in by the user on a temporary profile (deleted afterwards), against the real Firestore and the released rules. 14 of 14 checks passed:
+  - nothing marked is refused; a correction shows as "tuyo", repaints the map and shows in another session; no sideways overflow; no refusal from the server;
+  - with this browser's Firestore copy deleted, the server gives the correction back;
+  - one made with no connection survives a reload and reaches the server after reconnecting (checked with the copy deleted again);
+  - "Usar lo detectado por la app" removes both, from the server too. The account was left as it was found: no corrections.
+  - Not covered: a real phone, English by eye, two devices at once.
+  - Found on the user's real history: "Remo hammer con maquina agarre neutro." was guessed as a hammer curl (biceps). Hammer is also a brand of machines and a grip, so it now counts only together with "curl"; "martillo" alone comes after every row. RED 4 failed / 181 passed; GREEN 185/185.
