@@ -18,9 +18,8 @@ This file is the shared roadmap, so both PCs see it. Engram memory is per PC and
 
 ## Next, in the agreed order (2026-12-22)
 
-1. **Muscle corrections** (muscle-map.md, in progress on feat/muscle-corrections):
-   - T4a: the correction sheet, Firestore rules and the per-session review list.
-   - T4b: the muscles line in the routine editor and "Mis ejercicios" in Profile.
+1. **No silent data loss** (silent-data-loss.md, in progress on fix/silent-data-loss): rare losses on bad connections in contacts, blocked people, My body and history.
+   Then **Muscle corrections T4b** (muscle-map.md): the muscles line in the routine editor and "Mis ejercicios" in Profile.
 2. **Suggest the next weight**: when the top of the rep range was reached, propose raising the weight. Training already prefills the last session's sets.
 3. **e1RM and volume over time** per exercise. Progress shows only the heaviest set today.
 4. **Welcome tour** for new users, reusing the guide's texts.
