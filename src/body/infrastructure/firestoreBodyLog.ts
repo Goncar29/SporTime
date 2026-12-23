@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDocFromCache,
+  getDocFromServer,
   getDocsFromServer,
   limit,
   onSnapshot,
@@ -17,10 +18,16 @@ import {
 import {
   createRemovableItems,
   isRemoval,
+  type HandedOver,
   type Removal,
 } from "../../shared/application/heldRemovals";
 import type { HeldWrites, OutboxStore, Pending } from "../../shared/application/outbox";
 import { isInLocalCache } from "../../shared/firebase/localCache";
+import {
+  browserConnectivity,
+  waitFor,
+  type Connectivity,
+} from "../../shared/infrastructure/browserConnectivity";
 import type { BodyLog } from "../application/ports";
 import {
   newestFirst,
@@ -34,6 +41,11 @@ interface Durability {
   store: OutboxStore<BodyEntry>;
   /** Days removed on this device and not yet handed to Firestore, kept across page loads. */
   removals?: OutboxStore<Removal>;
+  /**
+   * The marks of the days handed to Firestore, for every tab, so an old refusal of a day changed
+   * since is not told. Without one, only this page's own changes count.
+   */
+  handed?: OutboxStore<HandedOver>;
   whenReady: () => Promise<boolean>;
   /**
    * Runs a change until it is stored on this device, holding off a sign-out in another tab, or
@@ -45,6 +57,10 @@ interface Durability {
    * Without one, they live as long as the page.
    */
   refused?: RefusedDaysStore;
+  /** How long to wait before asking the server again about a removal that waited; tests skip it. */
+  wait?: (ms: number) => Promise<void>;
+  /** Whether the browser knows it is offline: then it asks again only once back online. */
+  connectivity?: Connectivity;
 }
 
 /** The days held from an earlier page load that the server refused, kept across page loads. */
@@ -99,7 +115,8 @@ function withHeld(items: Held[], held: Pending<BodyEntry | Removal>[]): BodyEntr
  * One document per day at `users/{uid}/bodyLog/{YYYY-MM-DD}` (D2), through the outbox like
  * history, so a day saved offline or before the account is ready is never lost (S8). A save
  * replaces the whole document, so a value cleared since the last save is gone. A removal is held
- * like a save, and the last of the two is the one sent (silent-data-loss D3).
+ * like a save, and the last of the two is the one sent (silent-data-loss D3). One that waited on
+ * this device is made only after asking the server that the day is still the one removed (T2c).
  */
 export function createFirestoreBodyLog(
   db: Firestore,
@@ -107,9 +124,12 @@ export function createFirestoreBodyLog(
   {
     store,
     removals,
+    handed,
     whenReady,
     guard = runAtOnce,
     refused: refusedStore = inMemoryOnly,
+    wait = waitFor,
+    connectivity = browserConnectivity,
   }: Durability,
 ): BodyLog & HeldWrites {
   const days = collection(db, "users", userId, "bodyLog");
@@ -141,9 +161,14 @@ export function createFirestoreBodyLog(
     changeRefused(id, false);
   };
 
+  /** The days as Firestore last told them, to know which one a removal removes. */
+  let known = new Map<string, Held>();
+
   const items = createRemovableItems<Held, BodyEntry>({
     store,
     removals,
+    handed,
+    retry: { wait, connectivity },
     whenReady,
     parse: parseDay,
     newestFirst,
@@ -158,7 +183,9 @@ export function createFirestoreBodyLog(
         return onSnapshot(
           query(days, orderBy("date", "desc")),
           (snapshot) => {
-            onData(snapshot.docs.flatMap((item) => parseDay(item.id, item.data()) ?? []));
+            const stored = snapshot.docs.flatMap((item) => parseDay(item.id, item.data()) ?? []);
+            known = new Map(stored.map((day) => [day.id, day]));
+            onData(stored);
           },
           onError,
         );
@@ -179,8 +206,31 @@ export function createFirestoreBodyLog(
         const values = (raw: unknown) => JSON.stringify(parseStoredBodyEntry(raw));
         return values(stored) === values(entry);
       },
+      // Another device may have saved the day since. Its values tell; the same ones again do not.
+      async outdated(id, { was }) {
+        const stored = await getDocFromServer(doc(days, id));
+        if (!stored.exists()) return true;
+        if (was === undefined) return false;
+        const values = (raw: unknown) => JSON.stringify(parseStoredBodyEntry(raw));
+        const removed: unknown[] = Array.isArray(was) ? was : [];
+        return !removed.some((version) => values(version) === values(stored.data()));
+      },
     },
   });
+
+  /**
+   * The versions of the day a removal made now removes: the one Firestore told of, and the one held
+   * here, which may have got to the server on an earlier visit. Undefined when Firestore told of
+   * none, as during its start-up: nobody knows then what the server has.
+   */
+  const versionsOf = (id: string): unknown => {
+    const draft = items.held().find((item) => item.id === id)?.draft;
+    if (isRemoval(id, draft)) return draft.was;
+    const stored = known.get(id);
+    if (!stored) return undefined;
+    const heldHere = parseDay(id, draft);
+    return [stored, ...(heldHere ? [heldHere] : [])].map(withoutId);
+  };
 
   return {
     subscribe: (onData, onError) =>
@@ -200,7 +250,7 @@ export function createFirestoreBodyLog(
       await answer;
     },
     async remove(date) {
-      const { answer } = await guard(() => items.remove(date));
+      const { answer } = await guard(() => items.remove(date, versionsOf(date)));
       await answer;
     },
     async listAll() {

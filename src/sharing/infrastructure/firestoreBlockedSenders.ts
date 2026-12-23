@@ -15,6 +15,11 @@ import {
 } from "../../shared/application/heldRemovals";
 import type { HeldWrites, OutboxStore } from "../../shared/application/outbox";
 import { isInLocalCache } from "../../shared/firebase/localCache";
+import {
+  browserConnectivity,
+  waitFor,
+  type Connectivity,
+} from "../../shared/infrastructure/browserConnectivity";
 import type { BlockedSenders } from "../application/ports";
 import {
   byShownName,
@@ -33,6 +38,10 @@ interface Durability {
    * refuses it. Without one, changes run at once.
    */
   guard?: <T>(write: () => Promise<T>) => Promise<T>;
+  /** How long to wait before asking the server again about an unblock that waited; tests skip it. */
+  wait?: (ms: number) => Promise<void>;
+  /** Whether the browser knows it is offline: then it asks again only once back online. */
+  connectivity?: Connectivity;
 }
 
 const runAtOnce = <T>(write: () => Promise<T>) => write();
@@ -58,7 +67,14 @@ const withoutId = (items: Held[]): BlockedSender[] => items.map(({ id: _id, ...s
 export function createFirestoreBlockedSenders(
   db: Firestore,
   userId: string,
-  { store, removals, whenReady, guard = runAtOnce }: Durability,
+  {
+    store,
+    removals,
+    whenReady,
+    guard = runAtOnce,
+    wait = waitFor,
+    connectivity = browserConnectivity,
+  }: Durability,
 ): BlockedSenders & HeldWrites {
   const blocked = collection(db, "users", userId, "blocked");
   /** The blocks as Firestore last told them, to know which one an unblock undoes. */
@@ -67,6 +83,7 @@ export function createFirestoreBlockedSenders(
   const items = createRemovableItems<Held, BlockedSender>({
     store,
     removals,
+    retry: { wait, connectivity },
     whenReady,
     parse: held,
     newestFirst: byShownName,
@@ -138,7 +155,8 @@ export function createFirestoreBlockedSenders(
           if (snapshot.metadata.fromCache) return;
           answered = withoutId(snapshot.docs.flatMap((item) => held(item.id, item.data()) ?? []));
           report();
-          // The server can be asked now, which an unblock held here may be waiting for.
+          // The server can be asked now, which an unblock held here may be waiting for: it need
+          // not wait for its next try.
           if (isUnblockHeld()) {
             items.flushNow().catch((error: unknown) => {
               console.error("Sending held unblocks failed", error);

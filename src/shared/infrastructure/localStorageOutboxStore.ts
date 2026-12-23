@@ -26,10 +26,22 @@ function itemKeyParts(key: string) {
   };
 }
 
+/** Where the store under `key` keeps one write. */
+export function outboxItemKey(key: string, id: string): string {
+  const { head, tail } = itemKeyParts(key);
+  return `${head}${id}${tail}`;
+}
+
+/** The id of the write the store under `key` keeps in `name`; null when it keeps none there. */
+export function outboxItemId(key: string, name: string): string | null {
+  const { head, tail } = itemKeyParts(key);
+  if (!name.startsWith(head) || !name.endsWith(tail)) return null;
+  return name.slice(head.length, name.length - tail.length);
+}
+
 /** Whether `name` is one of the keys of the store under `key`. */
 export function isOutboxKey(key: string, name: string): boolean {
-  const { head, tail } = itemKeyParts(key);
-  return name === key || (name.startsWith(head) && name.endsWith(tail));
+  return name === key || outboxItemId(key, name) !== null;
 }
 
 /**
@@ -42,7 +54,7 @@ export function isOutboxKey(key: string, name: string): boolean {
 export function createLocalStorageOutboxStore<Draft>(key: string): OutboxStore<Draft> {
   let fallback: Pending<Draft>[] | null = null;
   const { head, tail } = itemKeyParts(key);
-  const itemKey = (id: string) => `${head}${id}${tail}`;
+  const itemKey = (id: string) => outboxItemKey(key, id);
 
   const list = (): Pending<Draft>[] => {
     const parsed = parse(localStorage.getItem(key));

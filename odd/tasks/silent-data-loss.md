@@ -27,7 +27,7 @@ Status (2026-12-23): resumed at T2; see L4. Nothing of this branch is deployed a
 - [x] T1 (S2.1, S2.5, D2) Failed reads in the shared list and outbox; history edits held for the other tabs. Audit every other live list and every other write in main.tsx for the same two flaws. Route: worker, test-first; risk 1, own commit. Commit: see L2
 - [x] T2 (S2.2-S2.4, D3, D4) Durable removals in contacts, blocked people and My body; My body's late refusals and writes after a discard. Audit removals in saved workouts, routines and history. Route: worker after T1, test-first; risk 1, own commit. Commit: see L5
 - [x] T2b (from L3) An edit of an item still held from an earlier visit is followed until it is sent, so "Sign out anyway" in another tab says it was lost (workouts, routines, history); items held here before the first answer never count as the whole history for a record. Route: worker after T2, test-first. Commit: see L7
-- [ ] T2c (S2.2, S2.3, D4, from L6) Fix what the independent verify found in T2: a false refused-day notice, and a held removal that deletes a later save. Route: worker after T2b, test-first; risk 1, own commit. Commit:
+- [x] T2c (S2.2, S2.3, D4, from L6) Fix what the independent verify found in T2: a false refused-day notice, and a held removal that deletes a later save. Route: worker after T2b, test-first; risk 1, own commit. Commit: see L8
 - [ ] T3 Reviews, independent verify, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
@@ -84,3 +84,9 @@ Status (2026-12-23): resumed at T2; see L4. Nothing of this branch is deployed a
   - Changed as authorized: three tests that awaited `update` of a held item, which was the flaw; only how they wait.
   - Checks: vp check clean; unit 2533/2533; e2e 76/76; emulator e2e 73/73.
   - Still possible: if another tab sends the held edit first, a later sign-out there says "Couldn't save" though it was saved; an edit refused while the save of the same page is being sent is only logged; an incomplete offline cache counts as an answer, so a false record is possible there.
+- L8 (2026-12-23): T2c by gentle-ai-worker, test-first (RED for each rule on the T2 code); reviewed by the parent.
+  - Each hand-over of a held day leaves its own mark (`sportime.outbox.bodyHanded`); any later change or a discard takes it away, and a refusal is told only while it is there. A removal seen next to a save, or told of a save by a storage event, is erased for good. My body asks the server before a removal that waited, outside the send queue, and tries again by itself (1 s doubling to 30 s, or once online); unblocks do too, so they no longer need the inbox to be read.
+  - Random two-tab sequences, 900 per cell: two new tabs lose nothing. A new tab next to a production one loses 12 saves and 30 removals, against 25-26 and 53 for two production tabs.
+  - One precondition of bodyLogDurability.test.ts changed, agreed with the parent: it now expects exactly one mark per day handed over instead of an empty storage.
+  - Mutations: 43, all caught in the end. Checks: vp check clean; unit 2579/2579; e2e 76/76; emulator e2e 76/76.
+  - Still undecidable: the same values saved again on another device; a contact added again elsewhere while its removal is held (contacts never ask the server); a removal made in a production tab may still leave a false notice.

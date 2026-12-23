@@ -39,6 +39,14 @@ const heldHere = (page: Page) =>
     Object.keys(localStorage).filter((name) => name.startsWith("sportime.outbox.")),
   );
 
+/** Goes offline once the app can be loaded again without a connection. */
+async function goOffline(page: Page) {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.context().setOffline(true);
+}
+
 /** A day on the server, replaced and then deleted on a page whose start-up is stalled. */
 async function deletedWhileStalled(page: Page, context: BrowserContext) {
   const uid = await signInAs(await openedPage(page), uniqueName("stalled"));
@@ -128,7 +136,7 @@ test("a contact and an unblock left held by an earlier visit are removed on reco
   const contacts = page.getByRole("list", { name: "Contacts" }).getByRole("listitem");
   await expect(contacts).toHaveCount(2);
 
-  await context.setOffline(true);
+  await goOffline(page);
   await page.evaluate((who) => {
     const since = localStorage.getItem("sportime.signedOut") ?? "";
     const hold = (kind: string, id: string, was?: object) => {
@@ -161,4 +169,112 @@ test("a contact and an unblock left held by an earlier visit are removed on reco
   await expect.poll(() => heldHere(page)).toEqual([]);
   await page.waitForTimeout(3_000);
   expect(await idsOf(uid, "blocked")).toEqual(["dora"]);
+});
+
+const LATER = "2025-03-02";
+/** What an earlier visit that never reached Firestore leaves: days removed, as they were then. */
+const holdBodyRemovals = (page: Page, uid: string, days: { date: string; weightG: number }[]) =>
+  page.evaluate(
+    ({ who, removed }) => {
+      const since = localStorage.getItem("sportime.signedOut") ?? "";
+      for (const day of removed) {
+        const draft = { id: day.date, removed: true, was: [day], since };
+        const key = `sportime.outbox.bodyRemovals#${day.date}.${who}`;
+        localStorage.setItem(key, JSON.stringify({ id: day.date, draft }));
+      }
+    },
+    { who: uid, removed: days },
+  );
+
+test("a day removed on an earlier visit goes once back online by itself, but not one saved since (T2c)", async ({
+  page,
+  context,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("body-held"));
+  await openBody(page, "en");
+  await saveBodyDay(page, DAY, { "Weight (kg)": "82" });
+  await saveBodyDay(page, LATER, { "Weight (kg)": "85" });
+  await eventually(() => storedBody(uid)).toHaveLength(2);
+  await eventually(() => queuedWrites(page)).toBe(0);
+
+  await goOffline(page);
+  // The second was 83 kg when it was removed: another device saved it again since.
+  await holdBodyRemovals(page, uid, [
+    { date: DAY, weightG: 82_000 },
+    { date: LATER, weightG: 83_000 },
+  ]);
+  await page.reload();
+  await openBody(page, "en");
+  await expect(page.getByText(/^No entries yet/)).toBeVisible();
+  // Proves it was offline: without that this test could not fail.
+  await page.waitForTimeout(2_000);
+  expect(await storedBody(uid)).toHaveLength(2);
+  expect(await heldHere(page)).toHaveLength(2);
+
+  await context.setOffline(false);
+  await eventually(() => storedBody(uid)).toEqual([{ id: LATER, date: LATER, weightG: 85_000 }]);
+  await expect(entries(page)).toHaveText([/Weight 85 kg/]);
+  await expect.poll(() => heldHere(page)).toEqual([]);
+});
+
+test("a removal held here gives way to a save another tab made and sent at once (T2c)", async ({
+  page,
+  context,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("body-tabs"));
+  await openBody(page, "en");
+  await saveBodyDay(page, DAY, { "Weight (kg)": "82" });
+  await eventually(() => storedBody(uid)).toHaveLength(1);
+  await eventually(() => queuedWrites(page)).toBe(0);
+  // Only its storage matters, so it loads no app. Opened now, as it needs a connection.
+  const other = await context.newPage();
+  await other.goto("/robots.txt");
+  await goOffline(page);
+  await holdBodyRemovals(page, uid, [{ date: DAY, weightG: 82_000 }]);
+  await page.reload();
+  await openBody(page, "en");
+  await expect(page.getByText(/^No entries yet/)).toBeVisible();
+
+  // Like a tab of the version before, which knows of no removals: held, sent and dropped.
+  await other.evaluate(
+    ({ who, date }) => {
+      const key = `sportime.outbox.body#${date}.${who}`;
+      const draft = { date, weightG: 82_000 };
+      localStorage.setItem(key, JSON.stringify({ id: date, draft }));
+      localStorage.removeItem(key);
+    },
+    { who: uid, date: DAY },
+  );
+  await expect(entries(page)).toHaveText([/Weight 82 kg/]);
+  expect(await heldHere(page)).toEqual([]);
+  await context.setOffline(false);
+  await page.waitForTimeout(3_000);
+  expect(await storedBody(uid)).toHaveLength(1);
+});
+
+test("a day held from an earlier visit leaves a mark while the server has not answered, and no longer (T2c)", async ({
+  page,
+  context,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("body-mark"));
+  await openBody(page, "en");
+  await expect(page.getByText(/^No entries yet/)).toBeVisible();
+  await goOffline(page);
+  await page.evaluate(
+    ({ who, date }) => {
+      const draft = { date, weightG: 82_000 };
+      const key = `sportime.outbox.body#${date}.${who}`;
+      localStorage.setItem(key, JSON.stringify({ id: date, draft }));
+    },
+    { who: uid, date: DAY },
+  );
+  await page.reload();
+  await openBody(page, "en");
+  await expect(entries(page)).toHaveText([/Weight 82 kg/]);
+  const mark = new RegExp(`^sportime\\.outbox\\.bodyHanded#.+\\.${uid}$`);
+  await expect.poll(() => heldHere(page)).toEqual([expect.stringMatching(mark)]);
+  await context.setOffline(false);
+  await eventually(() => storedBody(uid)).toHaveLength(1);
+  await expect.poll(() => heldHere(page)).toEqual([]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

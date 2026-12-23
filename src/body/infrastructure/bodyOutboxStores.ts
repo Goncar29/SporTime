@@ -1,4 +1,7 @@
+import type { HandedOver } from "../../shared/application/heldRemovals";
+import type { OutboxStore } from "../../shared/application/outbox";
 import {
+  createLocalStorageHandedOver,
   createLocalStorageRemovableOutbox,
   noSessionEnds,
   type RemovableOutbox,
@@ -12,6 +15,9 @@ export const bodyOutboxKey = (userId: string) => `sportime.outbox.body.${userId}
 
 /** Days removed here and not yet handed to Firestore. */
 export const bodyRemovalsKey = (userId: string) => `sportime.outbox.bodyRemovals.${userId}`;
+
+/** The marks of the days held from an earlier page load and handed to Firestore (T2c). */
+export const handedBodyDaysKey = (userId: string) => `sportime.outbox.bodyHanded.${userId}`;
 
 /**
  * Days held from an earlier page load that the server refused (T5d), next to the outbox: under a
@@ -85,6 +91,8 @@ function createLocalStorageRefusedDays(key: string, isDiscarded: () => boolean):
 }
 
 export interface BodyOutbox extends RemovableOutbox<BodyEntry> {
+  /** The marks of the days handed over, which every tab's later change of the day erases. */
+  handed: OutboxStore<HandedOver>;
   refused: LocalRefusedDays;
   /**
    * Discards everything, as a sign-out or the account's deletion does. A day the server refuses
@@ -105,6 +113,11 @@ export function createLocalStorageBodyOutbox(
     bodyRemovalsKey(userId),
     ends,
   );
+  const handed = createLocalStorageHandedOver(
+    handedBodyDaysKey(userId),
+    bodyOutboxKey(userId),
+    ends,
+  );
   const refused = createLocalStorageRefusedDays(
     refusedBodyDaysKey(userId),
     () => discarded || ends.signedOutSinceLoad(),
@@ -118,10 +131,12 @@ export function createLocalStorageBodyOutbox(
         held.store.put?.(item);
       },
     },
+    handed,
     refused,
     discard() {
       discarded = true;
       held.discard();
+      handed.save([]);
       refused.save([]);
     },
   };

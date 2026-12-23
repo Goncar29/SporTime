@@ -277,7 +277,8 @@ async function createStoresFactory(
     // Contacts, blocks and body log days (T2, S8), each with its removals under a key of their own,
     // which an older version never reads, so it cannot drop them either, nor erase them: they end
     // with the session they were made in (silent-data-loss D3). The refused days sit next to theirs
-    // (T5d), and nothing writes them any more once another tab ended the session (S2.4).
+    // (T5d), and nothing writes them any more once another tab ended the session (S2.4). Neither
+    // does that version erase the marks of the days handed over, which end the same way (T2c).
     const contactOutbox = createLocalStorageContactOutbox(userId, signOutSignal);
     const blockedOutbox = createLocalStorageBlockedOutbox(userId, signOutSignal);
     const bodyOutbox = createLocalStorageBodyOutbox(userId, signOutSignal);
@@ -342,6 +343,7 @@ async function createStoresFactory(
     const bodyLog = createFirestoreBodyLog(firestore(), userId, {
       store: bodyOutbox.store,
       removals: bodyOutbox.removals,
+      handed: bodyOutbox.handed,
       refused: bodyOutbox.refused,
       whenReady,
       guard: otherTabs.guard,

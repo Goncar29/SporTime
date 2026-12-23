@@ -32,7 +32,12 @@ const settle = async () => {
 /** A tab of the app: what the Blocked screen lists, and who the inbox's reader takes as blocked. */
 function openTab(whenReady: () => Promise<boolean> = device.whenStarted) {
   const outbox = createLocalStorageBlockedOutbox("u1");
-  const blocked = createFirestoreBlockedSenders({} as never, "u1", { ...outbox, whenReady });
+  const blocked = createFirestoreBlockedSenders({} as never, "u1", {
+    ...outbox,
+    whenReady,
+    // Or a page closed here would ask the server again by itself, in a later test.
+    wait: () => new Promise(() => undefined),
+  });
   let list: string[] | null = null;
   let received: string[] | null = null;
   const names = (items: BlockedSender[]) => items.map(({ name }) => name);
@@ -69,9 +74,9 @@ async function unblockedAndClosed({ knownHere = true } = {}) {
   expect(device.taken()).toEqual([]);
   expect(held()).toEqual([REMOVAL]);
 }
-const reopen = () => {
+const reopen = (whenReady?: () => Promise<boolean>) => {
   device.reload();
-  return openTab();
+  return openTab(whenReady);
 };
 
 let errors: ReturnType<typeof vi.spyOn>;
@@ -165,6 +170,78 @@ describe("an unblock held since before Firestore could take it", () => {
     await settle();
     expect(device.taken()).toEqual([`-${PATH}`]);
     expect(held()).toEqual([]);
+  });
+
+  it("is made once the connection is back though nobody reads the inbox", async () => {
+    await unblockedAndClosed();
+    device.goOffline();
+    device.reload();
+    let back: () => void = () => undefined;
+    let online = false;
+    const blocked = createFirestoreBlockedSenders({} as never, "u1", {
+      ...createLocalStorageBlockedOutbox("u1"),
+      whenReady: device.whenStarted,
+      connectivity: {
+        isOnline: () => online,
+        whenOnline: () =>
+          new Promise<void>((resolve) => {
+            back = resolve;
+          }),
+      },
+    });
+    await settle();
+    await expect(blocked.flushNow()).resolves.toBe(1);
+    online = true;
+    device.goOnline();
+    back();
+    await settle();
+    expect(device.taken()).toEqual([`-${PATH}`]);
+    expect(held()).toEqual([]);
+  });
+
+  it("holds up no block made while the server is being asked", async () => {
+    await unblockedAndClosed();
+    device.holdServerReads();
+    const { blocked, list } = reopen();
+    await settle();
+    await expect(
+      blocked.block({ uid: "eve", name: "Eve", email: "eve@example.com" }),
+    ).resolves.toBeUndefined();
+    await settle();
+    expect(device.taken()).toEqual(["users/u1/blocked/eve"]);
+    expect(list()).toEqual(["Eve"]);
+    expect(held()).toEqual([REMOVAL]);
+    expect(device.answerServerReads()).toBe(1);
+    await settle();
+    expect(device.taken()).toEqual(["users/u1/blocked/eve", `-${PATH}`]);
+  });
+
+  it("is asked about again when another unblock took its place, however alike", async () => {
+    for (const was of [stored, renamed]) {
+      device.reset();
+      localStorage.clear();
+      await unblockedAndClosed();
+      device.holdServerReads();
+      let ready: Promise<boolean> | null = null;
+      const { blocked, outbox } = reopen(() => ready ?? device.whenStarted());
+      await settle();
+      let open: (value: boolean) => void = () => undefined;
+      ready = new Promise((resolve) => {
+        open = resolve;
+      });
+      // The first answer finds a block (equal unblocks), or is not used yet (one of another block).
+      if (was === stored) outbox.removals.remove?.("bob");
+      expect(device.answerServerReads()).toBe(1);
+      await settle();
+      device.serverSets(PATH, { name: "Robert", email: "bob@example.com" });
+      outbox.removals.put?.({ id: "bob", draft: { id: "bob", removed: true, was } });
+      open(true);
+      await blocked.flushNow();
+      await settle();
+      expect(device.taken()).toEqual([]);
+      expect(device.stored(PATH)?.name).toBe("Robert");
+      expect(held()).toEqual([]);
+    }
   });
 
   it("gives way to a block made here while it waits", async () => {

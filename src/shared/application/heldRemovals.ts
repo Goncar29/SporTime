@@ -35,7 +35,8 @@ function removeFrom<Draft>(store: OutboxStore<Draft>, id: string) {
 /**
  * One store over the saves and the removals, which hold at most one change of each item between
  * them. A removal drops the save it follows, so a save found next to one was made after it, by a
- * version that knows of no removals: the save wins, and both leave together (D4).
+ * version that knows of no removals: the save wins, and the removal is erased at once, as that
+ * version sends the save and drops it without a word of the removal (D4).
  */
 export function withHeldRemovals<Draft>(
   saves: OutboxStore<Draft>,
@@ -45,9 +46,15 @@ export function withHeldRemovals<Draft>(
     isRemoval(item.id, item.draft);
   return {
     load() {
+      // Read in this order, which `put` relies on: a removal seen here had already dropped the
+      // save before it, so a save seen after it is a later one, whatever other tabs do meanwhile.
+      const removed = removals.load();
       const saved = saves.load();
       const ids = new Set(saved.map(({ id }) => id));
-      return [...saved, ...removals.load().filter(({ id }) => !ids.has(id))];
+      removed.forEach(({ id }) => {
+        if (ids.has(id)) removeFrom(removals, id);
+      });
+      return [...saved, ...removed.filter(({ id }) => !ids.has(id))];
     },
     save(items) {
       saves.save(items.filter((item) => !isRemovalItem(item)) as Pending<Draft>[]);
@@ -55,6 +62,7 @@ export function withHeldRemovals<Draft>(
     },
     put(item) {
       if (isRemovalItem(item)) {
+        // In this order, so no tab reading in between finds both and erases the removal.
         removeFrom(saves, item.id);
         putIn(removals, item);
       } else {
@@ -74,6 +82,64 @@ export function withHeldRemovals<Draft>(
     },
   };
 }
+
+/**
+ * That a save held from an earlier visit was handed to Firestore, so that its refusal, which may
+ * come much later, is told only if the item has not changed since (T2c). Kept under a token of its
+ * own for each hand-over, as two tabs may hand the same save over.
+ */
+export interface HandedOver {
+  item: string;
+  /** When, to erase the oldest first. */
+  at: number;
+}
+
+/** Far more than are ever waited for at once: what is left by pages that closed is erased. */
+const MOST_HANDED_OVER = 100;
+
+function memoryStore<Draft>(): OutboxStore<Draft> {
+  let items: Pending<Draft>[] = [];
+  return {
+    load: () => items,
+    save(next) {
+      items = next;
+    },
+  };
+}
+
+/** The marks of the saves handed over, in every tab of this device. */
+function createMarks(store: OutboxStore<HandedOver>) {
+  let last = 0;
+  const erase = (marks: Pending<HandedOver>[]) => {
+    marks.forEach(({ id }) => {
+      removeFrom(store, id);
+    });
+  };
+  return {
+    /** Leaves one and returns its token. */
+    leave(item: string): string {
+      last = Math.max(Date.now(), last + 1);
+      const token = `${String(last)}-${String(Math.random())}`;
+      putIn(store, { id: token, draft: { item, at: last } });
+      const oldestFirst = [...store.load()].sort((a, b) => a.draft.at - b.draft.at);
+      erase(oldestFirst.slice(0, Math.max(0, oldestFirst.length - MOST_HANDED_OVER)));
+      return token;
+    },
+    /** Erases one, and says whether it was still there. */
+    take(token: string): boolean {
+      const there = store.load().some(({ id }) => id === token);
+      if (there) removeFrom(store, token);
+      return there;
+    },
+    /** Erases every one of an item, once it changed or its refusal was told. */
+    forget(item: string) {
+      erase(store.load().filter(({ draft }) => draft.item === item));
+    },
+  };
+}
+
+const FIRST_RETRY_MS = 1_000;
+const LAST_RETRY_MS = 30_000;
 
 interface Options<T, Draft> {
   /** Items saved on this device and not yet handed to Firestore. */
@@ -97,15 +163,23 @@ interface Options<T, Draft> {
     /**
      * Whether a removal that waited on this device must not be made any more, because the item is
      * gone or another one took its place. Rejects when that cannot be known now; it is then still
-     * held, for the next flush. Without it, a removal is made however long it waited.
+     * held, and asked again. Nothing else waits for the answer. Without it, a removal is made
+     * however long it waited.
      */
     outdated?: (id: string, removal: Removal) => Promise<boolean>;
   };
+  /** How to wait before asking `outdated` again; without it, only the next flush asks. */
+  retry?: {
+    wait: (ms: number) => Promise<void>;
+    connectivity: { isOnline: () => boolean; whenOnline: () => Promise<void> };
+  };
   /**
    * The server refused a save held from an earlier page load, which no caller is waiting to hear
-   * of; told once for each, however late the answer comes.
+   * of; told once for each, however late the answer comes, unless the item changed since.
    */
   onEarlierSaveRefused?: (id: string) => void;
+  /** Where the marks of those saves are kept, for every tab. Without one, for this page alone. */
+  handed?: OutboxStore<HandedOver> | undefined;
   /** What the items are, for the developer's log. */
   what: string;
 }
@@ -116,6 +190,8 @@ export interface Change {
 }
 
 export interface RemovableItems<T, Draft> extends HeldWrites {
+  /** Also waits for what the server was asked about the removals held, so as to send them. */
+  flushNow: () => Promise<number>;
   subscribe: SubscribeToNewest<T>;
   /** Resolves once Firestore's cache has it, or it cannot be handed over now. */
   save: (id: string, draft: Draft) => Promise<Change>;
@@ -147,7 +223,9 @@ export function createRemovableItems<T extends { id: string }, Draft>({
   newestFirst,
   whenReady,
   collection,
+  retry,
   onEarlierSaveRefused,
+  handed = memoryStore(),
   what,
 }: Options<T, Draft>): RemovableItems<T, Draft> {
   type Held = Draft | Removal;
@@ -166,8 +244,6 @@ export function createRemovableItems<T extends { id: string }, Draft>({
    * forgotten once the server answers it, since a refused write rolls the cache back.
    */
   const written = new Map<string, Held>();
-  /** The changes being handed over right now, until the cache is asked for them. */
-  const handingOver = new Set<string>();
   /**
    * How many times this page changed each item, so the server's answer to an older version never
    * completes a newer one made meanwhile. One held from an earlier page load is version 0.
@@ -185,8 +261,7 @@ export function createRemovableItems<T extends { id: string }, Draft>({
   };
   /** The server's answer to each change still on its way, so a later one can wait for it. */
   const answers = new Map<string, Promise<void>>();
-  /** The saves held from an earlier page load whose refusal was told. */
-  const told = new Map<string, Held>();
+  const marks = createMarks(handed);
   /** The removals made on this page with the account ready, which never waited here. */
   const unwaited = new Set<string>();
   let ready = false;
@@ -195,20 +270,60 @@ export function createRemovableItems<T extends { id: string }, Draft>({
     return ready;
   };
   // Asked only where a removal that waited is treated apart.
-  if (collection.outdated) void nowReady().catch(() => undefined);
+  if (removals && collection.outdated) void nowReady().catch(() => undefined);
 
-  const refusedEarlier = (id: string, change: Held) => {
-    const before = told.get(id);
-    if (isRemoval(id, change) || (before !== undefined && same(id, before, change))) return;
-    told.set(id, change);
-    onEarlierSaveRefused?.(id);
+  /** The removals that waited and the server said may still be made, until they are sent. */
+  const cleared = new Map<string, Removal>();
+  /** The questions the server has not answered; they never reject. */
+  const questions = new Map<string, Promise<void>>();
+  let retryIn = FIRST_RETRY_MS;
+  let willRetry = false;
+  const askAgainLater = async () => {
+    if (!retry || willRetry) return;
+    willRetry = true;
+    if (retry.connectivity.isOnline()) {
+      await retry.wait(retryIn);
+      retryIn = Math.min(retryIn * 2, LAST_RETRY_MS);
+    }
+    // Also when it went offline during the wait.
+    if (!retry.connectivity.isOnline()) {
+      await retry.connectivity.whenOnline();
+      retryIn = FIRST_RETRY_MS;
+    }
+    willRetry = false;
+    await flushAgain();
   };
-
-  /** Whether the change held is a removal that waited and must not be made any more. */
-  const isOutdated = async (id: string, held: Held) => {
-    if (!collection.outdated || !isRemoval(id, held) || unwaited.has(id)) return false;
-    // Read again after the wait: a later change may have replaced it.
-    return (await collection.outdated(id, held)) && isHeld(id, held);
+  /**
+   * Asks the server about a removal that waited, apart from the queue: a save made meanwhile, a
+   * guard or a sign-out never waits behind the question. The next flush sends it, if it may be.
+   */
+  const ask = (id: string, removal: Removal, outdated: NonNullable<typeof collection.outdated>) => {
+    if (questions.has(id)) return;
+    const asked = outdated(id, removal)
+      .then(
+        (isOutdated) => {
+          retryIn = FIRST_RETRY_MS;
+          // Read again after the wait: a later change may have replaced it.
+          if (isHeld(id, removal)) {
+            if (isOutdated) outbox.cancel(id);
+            else cleared.set(id, removal);
+          }
+          return true;
+        },
+        (error: unknown) => {
+          // Once for each time the server is out of reach, not for each try.
+          if (retryIn === FIRST_RETRY_MS) {
+            console.error("A pending write could not be stored", error);
+          }
+          return false;
+        },
+      )
+      .then((answered) => {
+        questions.delete(id);
+        // Not awaited: whoever waits for the question flushes too.
+        void (answered ? flushAgain() : askAgainLater());
+      });
+    questions.set(id, asked);
   };
 
   const outbox = withOutbox<T, Held>({
@@ -223,9 +338,18 @@ export function createRemovableItems<T extends { id: string }, Draft>({
         throw new Error("These items are always saved under their own id");
       },
       put(id, change) {
+        const { outdated } = collection;
+        const waited = isRemoval(id, change) && !unwaited.has(id);
+        if (outdated && waited && !(cleared.has(id) && same(id, cleared.get(id), change))) {
+          ask(id, change, outdated);
+          // Not given to Firestore yet: its caller hears of the hand-over that follows.
+          return new Promise<void>(() => undefined);
+        }
+        cleared.delete(id);
         const version = versionOf(id);
+        const isEarlierSave = version === 0 && !isRemoval(id, change);
+        const mark = onEarlierSaveRefused && isEarlierSave ? marks.leave(id) : null;
         written.set(id, change);
-        handingOver.add(id);
         let answer: Promise<void>;
         try {
           answer = isRemoval(id, change) ? collection.remove(id) : collection.set(id, change);
@@ -235,15 +359,21 @@ export function createRemovableItems<T extends { id: string }, Draft>({
         }
         const finished = (refusal: boolean) => {
           if (written.get(id) === change) written.delete(id);
+          // Its own mark goes whatever the answer; gone already, the item changed since.
+          const unchanged = mark !== null && marks.take(mark);
           // Only that version: one made here meanwhile is still sent, and tells its own caller.
           if (version !== versionOf(id)) return;
           const stillHeld = isHeld(id, change);
-          // Another tab holds a newer change of the item, which replaces this one.
+          // Another tab holds a newer change of the item, which replaces this one, and may be of
+          // a version that knows of no marks.
           if (!stillHeld && heldDraft(id) !== undefined) return;
           if (stillHeld) answered.set(id, { version, change });
           // Even once the cache had it and it left the queue, as the server may refuse it long
           // after.
-          if (refusal && version === 0) refusedEarlier(id, change);
+          if (refusal && unchanged) {
+            marks.forget(id);
+            onEarlierSaveRefused?.(id);
+          }
         };
         // Attached before the outbox hears the answer, so it is recorded by then; the version then
         // leaves the queue once the outbox has passed the answer on to its caller.
@@ -269,7 +399,6 @@ export function createRemovableItems<T extends { id: string }, Draft>({
       // hears the server's answer. Sending one not yet answered again is harmless: it replaces the
       // whole item with the same values.
       async has(id) {
-        const justHanded = handingOver.delete(id);
         const done = answered.get(id);
         if (done && done.version === versionOf(id) && isHeld(id, done.change)) {
           answered.delete(id);
@@ -279,10 +408,8 @@ export function createRemovableItems<T extends { id: string }, Draft>({
         const held = heldDraft(id);
         if (held === undefined) return false;
         const sent = written.get(id);
-        // Not sent yet; one that replaced another while it was handed over waits for its own turn.
-        if (sent === undefined || !same(id, sent, held)) {
-          return justHanded ? false : isOutdated(id, held);
-        }
+        // Not sent yet, or it replaced another while that was handed over.
+        if (sent === undefined || !same(id, sent, held)) return false;
         if (!(await collection.shows(id, isRemoval(id, sent) ? null : sent))) return false;
         // Read again after the wait: a refusal may have come meanwhile.
         if (written.get(id) !== sent) return false;
@@ -293,11 +420,19 @@ export function createRemovableItems<T extends { id: string }, Draft>({
     },
   });
 
+  /** A flush nobody waits for. */
+  async function flushAgain() {
+    await outbox.flushNow().catch((error: unknown) => {
+      console.error(`Sending held ${what} failed`, error);
+    });
+  }
+
   /** Holds the change on this device, then hands it to Firestore. */
   const make = async (id: string, change: Held): Promise<Change> => {
     // A new version, even if it is the same as one the server has answered.
     versions.set(id, versionOf(id) + 1);
     answered.delete(id);
+    marks.forget(id);
     if (ready && isRemoval(id, change)) unwaited.add(id);
     else unwaited.delete(id);
     // A change of this item still held here sends this version instead, and answers for both.
@@ -331,7 +466,12 @@ export function createRemovableItems<T extends { id: string }, Draft>({
 
   return {
     subscribe: outbox.subscribe,
-    flushNow: outbox.flushNow,
+    async flushNow() {
+      const left = await outbox.flushNow();
+      if (questions.size === 0) return left;
+      await Promise.all(questions.values());
+      return outbox.flushNow();
+    },
     save: make,
     remove(id, was) {
       if (!removals) return removeNow(id);

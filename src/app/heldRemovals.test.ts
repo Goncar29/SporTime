@@ -41,6 +41,9 @@ const settle = async () => {
   }
 };
 
+/** Nothing asks the server again by itself, or a page closed here would, in a later test. */
+const never = () => new Promise<void>(() => undefined);
+
 type WhenReady = () => Promise<boolean>;
 interface Opened extends HeldWrites {
   outbox: RemovableOutbox<unknown>;
@@ -93,7 +96,11 @@ const features: Record<string, Feature> = {
     keys: { saves: blockedOutboxKey("u1"), removals: blockedRemovalsKey("u1") },
     open(whenReady) {
       const outbox = createLocalStorageBlockedOutbox("u1", createSignOutSignal());
-      const blocked = createFirestoreBlockedSenders({} as never, "u1", { ...outbox, whenReady });
+      const blocked = createFirestoreBlockedSenders({} as never, "u1", {
+        ...outbox,
+        whenReady,
+        wait: never,
+      });
       return {
         ...blocked,
         outbox: outbox as RemovableOutbox<unknown>,
@@ -111,7 +118,11 @@ const features: Record<string, Feature> = {
     keys: { saves: bodyOutboxKey("u1"), removals: bodyRemovalsKey("u1") },
     open(whenReady) {
       const outbox = createLocalStorageBodyOutbox("u1", createSignOutSignal());
-      const log = createFirestoreBodyLog({} as never, "u1", { ...outbox, whenReady });
+      const log = createFirestoreBodyLog({} as never, "u1", {
+        ...outbox,
+        whenReady,
+        wait: never,
+      });
       return {
         ...log,
         outbox: outbox as RemovableOutbox<unknown>,
@@ -478,6 +489,168 @@ describe.each(Object.entries(features))("a removal held here, in %s", (_name, fe
       expect(device.taken()).toEqual([path]);
       expect(device.stored(path)).toEqual(saved);
       expect(onDevice()).toEqual([]);
+    });
+
+    /** That version saves the item again, sends it and drops it; the browser tells this page after. */
+    const savedAndSentByOlder = () => {
+      const older = createLocalStorageOutboxStore(keys.saves);
+      older.put?.({ id, draft: held });
+      const value = localStorage.getItem(saveKey);
+      device.serverSets(path, saved);
+      older.remove?.(id);
+      return () => {
+        for (const newValue of [value, null]) {
+          window.dispatchEvent(new StorageEvent("storage", { key: saveKey, newValue }));
+        }
+      };
+    };
+
+    it("is erased by a save that version made and sent after it, so it never undoes it (T2c)", async () => {
+      const tab = await stalledOver();
+      void tab.remove();
+      await settle();
+      // The browser tells every tab of the removal first.
+      tellOtherTabs(removalKey);
+      const tellSaves = savedAndSentByOlder();
+      expect(onDevice()).toEqual([removalKey]);
+      tellSaves();
+      expect(onDevice()).toEqual([]);
+      const later = reload();
+      await settle();
+      expect(device.taken()).toEqual([]);
+      expect(device.stored(path)).toEqual(saved);
+      expect(later.list()).toHaveLength(1);
+    });
+
+    it("is erased for good once seen next to a save, though the save leaves by itself (T2c)", async () => {
+      const tab = await stalledOver();
+      void tab.remove();
+      await settle();
+      const older = createLocalStorageOutboxStore(keys.saves);
+      older.put?.({ id, draft: held });
+      const seen = openTab();
+      expect(seen.list()).toHaveLength(1);
+      older.remove?.(id);
+      device.serverSets(path, saved);
+      expect(onDevice()).toEqual([]);
+      reload();
+      await settle();
+      expect(device.taken()).toEqual([]);
+      expect(device.stored(path)).toEqual(saved);
+    });
+
+    /** A tab the browser tells nothing, as one already closed. */
+    const openDeaf = (whenReady: WhenReady) => {
+      const deaf = vi.spyOn(window, "addEventListener").mockImplementation(() => undefined);
+      const tab = openTab(whenReady);
+      deaf.mockRestore();
+      return tab;
+    };
+
+    it("is erased so by any tab that knew of it, made there or not, open before it or after (T2c)", async () => {
+      for (const knew of ["told", "when opened"] as const) {
+        localStorage.clear();
+        const { whenReady } = gate();
+        const before = knew === "told" ? openTab(whenReady) : null;
+        void openDeaf(whenReady).remove();
+        await settle();
+        if (before) tellOtherTabs(removalKey);
+        else openTab(whenReady);
+        savedAndSentByOlder()();
+        expect(onDevice(), knew).toEqual([]);
+      }
+    });
+
+    it("is not erased by a save of another item (T2c)", async () => {
+      const { whenReady } = gate();
+      const tab = openTab(whenReady);
+      void tab.remove();
+      await settle();
+      const key = saveKey.replace(id, "another");
+      const newValue = JSON.stringify({ id: "another", draft: held });
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue }));
+      expect(onDevice()).toEqual([removalKey]);
+    });
+
+    it("is not erased by a tab that hears late of a save made before it (T2c)", async () => {
+      const { whenReady } = gate();
+      const asleep = openTab(whenReady);
+      const tellSaves = savedAndSentByOlder();
+      // The tab that removes the item heard of that save before; here, it is not told again.
+      void openDeaf(whenReady).remove();
+      await settle();
+      expect(onDevice()).toEqual([removalKey]);
+      tellSaves();
+      expect(onDevice()).toEqual([removalKey]);
+      expect(asleep.list()).toEqual([]);
+
+      // Nor when it knew of an equal one, which that save had replaced.
+      tellOtherTabs(removalKey);
+      const tellMore = savedAndSentByOlder();
+      openDeaf(whenReady).outbox.removals.remove?.(id);
+      void openDeaf(whenReady).remove();
+      await settle();
+      tellMore();
+      expect(onDevice()).toEqual([removalKey]);
+    });
+
+    it("survives another tab reading between any two of the writes that make it (T2c)", async () => {
+      const { whenReady } = gate();
+      const [here, there] = [openTab(whenReady), openTab(whenReady)];
+      here.outbox.store.put?.({ id, draft: held });
+      let reads = 0;
+      const read = () => {
+        reads += 1;
+        void there.flushNow();
+        openTab(whenReady);
+      };
+      const real = { put: here.outbox.removals.put, drop: here.outbox.store.remove };
+      // Between dropping the save it follows and holding it, and right after.
+      here.outbox.store.remove = (each) => {
+        real.drop?.(each);
+        read();
+      };
+      here.outbox.removals.put = (item) => {
+        read();
+        real.put?.(item);
+        read();
+      };
+      void here.remove();
+      expect(reads).toBe(3);
+      expect(onDevice()).toEqual([removalKey]);
+    });
+
+    it("survives being made between the two reads of another tab (T2c)", async () => {
+      const { whenReady } = gate();
+      const [here, there] = [openTab(whenReady), openTab(whenReady)];
+      here.outbox.store.put?.({ id, draft: held });
+      const { store, removals } = there.outbox;
+      let made = false;
+      for (const each of [store, removals] as { load: () => unknown[] }[]) {
+        const load = each.load;
+        each.load = () => {
+          const read = load();
+          if (!made) {
+            made = true;
+            void here.remove();
+          }
+          return read;
+        };
+      }
+      // Any change here makes that tab read what is held.
+      tellOtherTabs(saveKey);
+      expect(made).toBe(true);
+      expect(onDevice()).toEqual([removalKey]);
+    });
+
+    it("shows a save held in another tab as soon as the browser tells it (T2c)", async () => {
+      const { whenReady } = gate();
+      const [here, there] = [openTab(whenReady), openTab(whenReady)];
+      await settle();
+      here.outbox.store.put?.({ id, draft: held });
+      expect(there.list()).toEqual([]);
+      tellOtherTabs(saveKey);
+      expect(there.list()).toHaveLength(1);
     });
 
     it("ends with the session, though that version signs out without erasing it", async () => {
