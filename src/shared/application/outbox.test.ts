@@ -193,6 +193,77 @@ describe("withOutbox", () => {
     expect(onData).not.toHaveBeenCalled();
   });
 
+  describe("a held draft that removes its item (silent-data-loss D3)", () => {
+    const removal = { gone: true } as unknown as Draft;
+    function setupRemovals(held: Pending<Draft>[]) {
+      const fake = fakeCollection();
+      const ready = deferred<boolean>();
+      const store = memoryStore(held);
+      const outbox = withOutbox<Item, Draft>({
+        collection: fake.collection,
+        store,
+        parse,
+        removes: (_id, draft) => (draft as { gone?: boolean }).gone === true,
+        newestFirst: (a, b) => b.order - a.order,
+        whenReady: () => ready.promise,
+      });
+      const onData = vi.fn();
+      outbox.subscribe(onData, vi.fn());
+      return { outbox, store, fake, ready, onData };
+    }
+
+    it("hides the item, is no item itself, and is sent like any other", async () => {
+      const { fake, store, ready, onData } = setupRemovals([{ id: "a", draft: removal }]);
+      // Not an empty list: nothing has answered.
+      expect(onData).not.toHaveBeenCalled();
+      fake.stored.set("a", { order: 1 });
+      fake.stored.set("b", { order: 2 });
+      fake.announce();
+      expect(onData).toHaveBeenLastCalledWith([{ id: "b", order: 2 }]);
+      fake.stored.delete("a");
+      ready.resolve(true);
+      await flushed();
+      expect(fake.collection.put).toHaveBeenCalledWith("a", removal);
+      expect(store.load()).toEqual([]);
+    });
+
+    it("counts as held, and a later draft takes its place", async () => {
+      const { outbox, fake, store, ready, onData } = setupRemovals([]);
+      fake.announce();
+      void outbox.add({ order: 1 }, "a");
+      void outbox.add(removal, "a");
+      expect(onData).toHaveBeenLastCalledWith([]);
+      expect(store.load()).toHaveLength(1);
+      void outbox.add({ order: 3 }, "a");
+      expect(onData).toHaveBeenLastCalledWith([{ id: "a", order: 3 }]);
+      ready.resolve(true);
+      await expect(outbox.flushNow()).resolves.toBe(0);
+      expect([...fake.stored]).toEqual([["a", { order: 3 }]]);
+    });
+  });
+
+  it("tells its listeners again when another tab changes what is held, until they leave", () => {
+    let told: () => void = () => undefined;
+    const left = vi.fn();
+    const store: OutboxStore<Draft> = {
+      ...memoryStore(),
+      subscribe(listener) {
+        told = listener;
+        return left;
+      },
+    };
+    const { outbox, fake } = setup({ store, whenReady: () => new Promise(() => undefined) });
+    const onData = vi.fn();
+    const stop = outbox.subscribe(onData, vi.fn());
+    fake.announce();
+    store.save([{ id: "theirs", draft: { order: 1 } }]);
+    told();
+    expect(onData).toHaveBeenLastCalledWith([{ id: "theirs", order: 1 }]);
+    expect(left).not.toHaveBeenCalled();
+    stop();
+    expect(left).toHaveBeenCalledOnce();
+  });
+
   it("ignores a stored draft it cannot read", () => {
     const store = memoryStore([{ id: "bad", draft: { nope: true } as unknown as Draft }]);
     const { outbox } = setup({ store, whenReady: () => new Promise(() => undefined) });

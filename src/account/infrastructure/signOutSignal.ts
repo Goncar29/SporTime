@@ -65,9 +65,16 @@ function createTabSignal(key: string, what: string): TabSignal {
  * erases. Only the other tabs must reload, which leaves a session ended by the provider (an
  * expired session, a deleted account) to the tab that shows why.
  */
-export function createSignOutSignal(): SignOutSignal {
+export function createSignOutSignal(): SignOutSignal & {
+  /**
+   * What the last sign-out or deletion in any tab left, whatever version ran there; it changes with
+   * each one, so what was held before it can be told from what was held since.
+   */
+  lastSignOut: () => string;
+} {
   const atLoad = read(SIGNED_OUT);
   return {
+    lastSignOut: () => read(SIGNED_OUT) ?? "",
     ...createTabSignal(SIGNED_OUT, "sign-out"),
     signedOutSinceLoad: () => read(SIGNED_OUT) !== atLoad,
   };

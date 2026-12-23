@@ -6,10 +6,10 @@ import {
   getDocFromServer,
   onSnapshot,
   setDoc,
-  type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
-import { withOutbox, type HeldWrites, type OutboxStore } from "../../shared/application/outbox";
+import { createRemovableItems, type Removal } from "../../shared/application/heldRemovals";
+import type { HeldWrites, OutboxStore } from "../../shared/application/outbox";
 import { storeFailureKind } from "../../shared/domain/storeFailure";
 import { isInLocalCache } from "../../shared/firebase/localCache";
 import { findContact, oneAtATime } from "../application/findContact";
@@ -24,6 +24,8 @@ import {
 
 interface Durability {
   store: OutboxStore<Contact>;
+  /** Contacts removed on this device and not yet handed to Firestore, kept across page loads. */
+  removals?: OutboxStore<Removal>;
   whenReady: () => Promise<boolean>;
   /**
    * Runs a change until it is stored on this device, holding off a sign-out in another tab, or
@@ -44,34 +46,28 @@ const held = (id: string, raw: unknown): Held | null => {
 
 const withoutId = (items: Held[]): Contact[] => items.map(({ id: _id, ...contact }) => contact);
 
-/** The server's answer, kept apart so the guard does not wait for it. */
-function answerLater(answer: Promise<void>): { answer: Promise<void> } {
-  // Read after the guard ends; until then a refusal must not count as unhandled.
-  answer.catch(() => undefined);
-  return { answer };
-}
-
 /**
  * Contacts are kept like routines, through the outbox, under the contact's uid. Adding one needs
  * the server, which alone can say who chose to be found by an email; the write itself then works
  * like any other. The rules refuse a contact whose directory entry is gone by the time the write
- * arrives; Firestore then drops it, as the outbox already handed it over.
+ * arrives; Firestore then drops it, as the outbox already handed it over. A removal is held like an
+ * add, and the last of the two is the one sent (silent-data-loss D3, D4).
  */
 export function createFirestoreContactStore(
   db: Firestore,
   userId: string,
-  { store, whenReady, guard = runAtOnce }: Durability,
+  { store, removals, whenReady, guard = runAtOnce }: Durability,
 ): ContactStore & HeldWrites {
   const contacts = collection(db, "users", userId, "contacts");
-  /** Firestore answers in order, so once this read answers, the change before it is in the cache. */
-  const inLocalCache = (ref: DocumentReference) => getDocFromCache(ref).catch(() => undefined);
   const serial = oneAtATime();
 
-  const outbox = withOutbox<Held, Contact>({
+  const items = createRemovableItems<Held, Contact>({
     store,
+    removals,
     whenReady,
     parse: held,
     newestFirst: byName,
+    what: "contacts",
     collection: {
       subscribe(onData, onError) {
         return onSnapshot(
@@ -82,17 +78,18 @@ export function createFirestoreContactStore(
           onError,
         );
       },
-      newId: () => doc(contacts).id,
-      async put(id, contact) {
-        await setDoc(doc(contacts, id), toStoredContact(contact));
+      set: (id, contact) => setDoc(doc(contacts, id), toStoredContact(contact)),
+      remove: (id) => deleteDoc(doc(contacts, id)),
+      async shows(id, contact) {
+        const there = await isInLocalCache(() => getDocFromCache(doc(contacts, id)));
+        return there === (contact !== null);
       },
-      has: (id) => isInLocalCache(() => getDocFromCache(doc(contacts, id))),
     },
   });
 
   const subscribe: ContactStore["subscribe"] = (onData, onError) =>
-    outbox.subscribe((items, news) => {
-      onData(withoutId(items), news);
+    items.subscribe((all, news) => {
+      onData(withoutId(all), news);
     }, onError);
 
   /** The list as shown, held writes included, read once. */
@@ -134,27 +131,18 @@ export function createFirestoreContactStore(
 
   return {
     subscribe,
-    flushNow: outbox.flushNow,
+    flushNow: items.flushNow,
     add: (email) =>
       serial(async () => {
         const contact = await findContact(email, { entryOf, current, ownUid: userId });
         return guard(async () => {
-          const { answer } = answerLater(outbox.add(contact, contact.uid));
-          // Handed to Firestore's cache now, where a sign-out in another tab waits for the server.
-          await outbox.flushNow();
+          const { answer } = await items.save(contact.uid, contact);
           return { contact, saved: answer };
         });
       }),
     find: (email) => findContact(email, { entryOf, current, ownUid: userId }),
     async remove(uid) {
-      const ref = doc(contacts, uid);
-      const { answer } = await guard(async () => {
-        outbox.cancel(uid);
-        // Also covers a write that was already on its way when it was cancelled.
-        const removed = answerLater(deleteDoc(ref));
-        await inLocalCache(ref);
-        return removed;
-      });
+      const { answer } = await guard(() => items.remove(uid));
       await answer;
     },
   };

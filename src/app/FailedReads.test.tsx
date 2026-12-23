@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createLocalStorageBodyOutbox } from "../body/infrastructure/bodyOutboxStores";
 import { createFirestoreBodyLog } from "../body/infrastructure/firestoreBodyLog";
-import type { Contact } from "../contacts/domain/contact";
+import { createLocalStorageContactOutbox } from "../contacts/infrastructure/contactOutboxStores";
 import { createFirestoreContactStore } from "../contacts/infrastructure/firestoreContactStore";
 import { createFirestoreHistoryLog } from "../history/infrastructure/firestoreHistoryLog";
 import { createLocalStorageHistoryOutboxes } from "../history/infrastructure/historyOutboxStores";
@@ -12,7 +12,7 @@ import { I18nProvider } from "../i18n/ui/I18nProvider";
 import type { RoutineDraft } from "../routines/domain/routine";
 import { createFirestoreRoutineLibrary } from "../routines/infrastructure/firestoreRoutineLibrary";
 import { createLocalStorageOutboxStore } from "../shared/infrastructure/localStorageOutboxStore";
-import type { BlockedSender } from "../sharing/domain/blockedSender";
+import { createLocalStorageBlockedOutbox } from "../sharing/infrastructure/blockedOutboxStores";
 import { createFirestoreBlockedSenders } from "../sharing/infrastructure/firestoreBlockedSenders";
 import { createAppUpdater } from "../update/application/appUpdater";
 import { UpdateProvider } from "../update/ui/UpdateProvider";
@@ -23,7 +23,8 @@ import { App } from "./App";
 /**
  * A list whose read failed is never shown as whole because of a save (silent-data-loss S2.1, D2):
  * the whole App with the real Firestore adapters and their outboxes on localStorage, over a
- * Firestore in memory whose listeners, like the real ones, stop for good after an error.
+ * Firestore in memory whose listeners, like the real ones, stop for good after an error. Also what
+ * a removal held here, or a day refused late, shows on the screen (S2.2, S2.3).
  */
 vi.mock(
   "firebase/firestore",
@@ -67,11 +68,11 @@ function openApp({ ready = device.whenStarted }: { ready?: () => Promise<boolean
       whenReady,
     }),
     contactStore: createFirestoreContactStore(db, "u1", {
-      store: outbox<Contact>("contacts"),
+      ...createLocalStorageContactOutbox("u1"),
       whenReady,
     }),
     blocked: createFirestoreBlockedSenders(db, "u1", {
-      store: outbox<BlockedSender>("blocked"),
+      ...createLocalStorageBlockedOutbox("u1"),
       whenReady,
     }),
   };
@@ -592,4 +593,88 @@ describe("saved workouts and routines, read a page at a time", () => {
       expect(device.reads(at("routines"))).toBe(before + 1);
     },
   );
+});
+
+describe("the app closed while its start-up stalls", () => {
+  /** Closes the app and opens it again on a screen. */
+  const reopen = async (open: () => void, options?: { stalled?: boolean }) => {
+    cleanup();
+    device.reload(options);
+    openApp();
+    open();
+    await settle();
+  };
+
+  it("does not bring back a day of My body deleted meanwhile", async () => {
+    device.serverSets(at("bodyLog", "2026-12-09"), { date: "2026-12-09", weightG: 81_000 });
+    device.serverSets(at("bodyLog", "2026-12-10"), { date: "2026-12-10", weightG: 82_000 });
+    await reopen(openBody, { stalled: true });
+    await now(() => {
+      saveWeight("80");
+    });
+    expect(days()).toEqual(["Dec 10, 2026Weight 80 kg"]);
+    press(/^Delete/);
+    await now(() => {
+      press("Delete");
+    });
+    expect(days()).toBeNull();
+    await reopen(openBody);
+    expect(days()).toEqual(["Dec 9, 2026Weight 81 kg"]);
+    expect(device.stored(at("bodyLog", "2026-12-10"))).toBeUndefined();
+    expect(alerts()).toEqual([]);
+  });
+
+  it("does not bring back someone unblocked or a contact removed meanwhile", async () => {
+    device.serverSets(at("contacts", "ann"), person("ann", "Ann"));
+    device.serverSets(at("contacts", "bob"), person("bob", "Bob"));
+    device.serverSets(at("blocked", "bob"), { name: "Bob", email: "bob@example.com" });
+    // Left held by an earlier visit, which is what can be seen and removed before Firestore starts.
+    device.reload({ stalled: true });
+    createLocalStorageContactOutbox("u1").store.put?.({ id: "bob", draft: person("bob", "Bob") });
+    createLocalStorageBlockedOutbox("u1").store.put?.({
+      id: "bob",
+      draft: { uid: "bob", name: "Bob", email: "bob@example.com" },
+    });
+    openApp();
+    openContacts();
+    press(/^Remove .*Bob/);
+    await now(() => {
+      press("Remove");
+    });
+    press("Blocked");
+    await now(() => {
+      press(/^Unblock .*Bob/);
+    });
+    expect(screen.getByText(/^You haven.t blocked anyone/)).toBeInTheDocument();
+    await reopen(openContacts);
+    expect(rows("Contacts")).toEqual([expect.stringContaining("Ann")]);
+    press("Blocked");
+    expect(screen.getByText(/^You haven.t blocked anyone/)).toBeInTheDocument();
+    expect(device.stored(at("contacts", "bob"))).toBeUndefined();
+    expect(device.stored(at("blocked", "bob"))).toBeUndefined();
+  });
+
+  it("tells a day the server refused late once, until dismissed", async () => {
+    const NOTICE = "We couldn't save the entry for Dec 10, 2026; enter it again.";
+    await reopen(openBody, { stalled: true });
+    await now(() => {
+      saveWeight("80");
+    });
+    device.goOffline();
+    await reopen(openBody);
+    expect(days()).toEqual(["Dec 10, 2026Weight 80 kg"]);
+    expect(alerts()).toEqual([]);
+    device.refuse(() => true);
+    await now(() => {
+      device.goOnline();
+    });
+    expect(alerts()).toEqual([NOTICE]);
+    expect(days()).toBeNull();
+    await reopen(openBody);
+    expect(alerts()).toEqual([NOTICE]);
+    press(/^Dismiss/);
+    expect(alerts()).toEqual([]);
+    await reopen(openBody);
+    expect(alerts()).toEqual([]);
+  });
 });

@@ -1,4 +1,3 @@
-import { FirebaseError } from "firebase/app";
 import {
   collection,
   deleteDoc,
@@ -12,16 +11,16 @@ import {
   serverTimestamp,
   setDoc,
   startAfter,
-  type DocumentSnapshot,
   type Firestore,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import {
-  withOutbox,
-  type HeldWrites,
-  type OutboxStore,
-  type Pending,
-} from "../../shared/application/outbox";
+  createRemovableItems,
+  isRemoval,
+  type Removal,
+} from "../../shared/application/heldRemovals";
+import type { HeldWrites, OutboxStore, Pending } from "../../shared/application/outbox";
+import { isInLocalCache } from "../../shared/firebase/localCache";
 import type { BodyLog } from "../application/ports";
 import {
   newestFirst,
@@ -33,6 +32,8 @@ import {
 interface Durability {
   /** Days saved on this device and not yet handed to Firestore. */
   store: OutboxStore<BodyEntry>;
+  /** Days removed on this device and not yet handed to Firestore, kept across page loads. */
+  removals?: OutboxStore<Removal>;
   whenReady: () => Promise<boolean>;
   /**
    * Runs a change until it is stored on this device, holding off a sign-out in another tab, or
@@ -52,6 +53,7 @@ export interface RefusedDaysStore {
   /**
    * Applies a change to the days stored now, which other tabs or a discard may have changed since
    * this page read them (T5e), and returns what is stored; `null` when the device cannot keep them.
+   * Once the account's data here is discarded it writes nothing and returns none.
    */
   update(change: (dates: string[]) => string[]): string[] | null;
 }
@@ -76,64 +78,41 @@ const parseDay = (id: string, raw: unknown): Held | null => {
 
 const withoutId = ({ id: _id, ...entry }: Held): BodyEntry => entry;
 
-const sameEntry = (a: BodyEntry | null, b: BodyEntry | null) =>
-  JSON.stringify(a) === JSON.stringify(b);
-
 /**
  * Days held here are newer than what Firestore has of them: a save replaces the day (S3), so the
- * held version wins, unlike history, where a session never changes.
+ * held version wins, unlike history, where a session never changes. A day removed here is not listed.
  */
-function withHeld(items: Held[], held: Pending<BodyEntry>[]): BodyEntry[] {
+function withHeld(items: Held[], held: Pending<BodyEntry | Removal>[]): BodyEntry[] {
   const days = new Map(items.map((item) => [item.id, item]));
   for (const { id, draft } of held) {
+    if (isRemoval(id, draft)) {
+      days.delete(id);
+      continue;
+    }
     const entry = parseDay(id, draft);
     if (entry) days.set(id, entry);
   }
   return [...days.values()].map(withoutId).sort(newestFirst);
 }
 
-/** The server's answer, kept apart so the guard does not wait for it. */
-function answerLater(answer: Promise<void>): { answer: Promise<void> } {
-  // Read after the guard ends; until then a refusal must not count as unhandled.
-  answer.catch(() => undefined);
-  return { answer };
-}
-
 /**
  * One document per day at `users/{uid}/bodyLog/{YYYY-MM-DD}` (D2), through the outbox like
  * history, so a day saved offline or before the account is ready is never lost (S8). A save
- * replaces the whole document, so a value cleared since the last save is gone.
+ * replaces the whole document, so a value cleared since the last save is gone. A removal is held
+ * like a save, and the last of the two is the one sent (silent-data-loss D3).
  */
 export function createFirestoreBodyLog(
   db: Firestore,
   userId: string,
-  { store, whenReady, guard = runAtOnce, refused: refusedStore = inMemoryOnly }: Durability,
+  {
+    store,
+    removals,
+    whenReady,
+    guard = runAtOnce,
+    refused: refusedStore = inMemoryOnly,
+  }: Durability,
 ): BodyLog & HeldWrites {
   const days = collection(db, "users", userId, "bodyLog");
-  const heldDraft = (id: string) => store.load().find((item) => item.id === id)?.draft;
-  /**
-   * The version of each day this page handed to Firestore and has not yet seen stored; forgotten
-   * once the server answers it, since a refused write rolls the cache back to an older copy.
-   */
-  const written = new Map<string, BodyEntry>();
-  /**
-   * How many times this page saved each day, so the server's answer to an older version never
-   * completes a newer one saved meanwhile. A day held from an earlier page load is version 0.
-   */
-  const versions = new Map<string, number>();
-  /**
-   * The version of each day the server has answered, acknowledged or refused, while still held:
-   * either way it is finished and leaves the queue (T5b). Acknowledged, it is stored, so it is
-   * never sent again over a later save from another device; refused, sending it again would be
-   * refused again, and its save has already been told so.
-   */
-  const answered = new Map<string, { version: number; entry: BodyEntry }>();
-  const isHeld = (id: string, entry: BodyEntry) => {
-    const held = heldDraft(id);
-    return held !== undefined && sameEntry(parseStoredBodyEntry(held), parseStoredBodyEntry(entry));
-  };
-  /** The server's answer to the save of each day still on its way, so a later save can wait for it. */
-  const answers = new Map<string, Promise<void>>();
   /**
    * Days held from an earlier page load that the server refused (T5c): no save is waiting to hear
    * of them, so they are kept here, and on the device (T5d), until the user is told and dismisses
@@ -162,11 +141,18 @@ export function createFirestoreBodyLog(
     changeRefused(id, false);
   };
 
-  const outbox = withOutbox<Held, BodyEntry>({
+  const items = createRemovableItems<Held, BodyEntry>({
     store,
+    removals,
     whenReady,
     parse: parseDay,
     newestFirst,
+    what: "body entries",
+    // Held from an earlier page load and not saved since: no save hears of the refusal, however
+    // late it comes (silent-data-loss S2.3).
+    onEarlierSaveRefused(id) {
+      changeRefused(id, true);
+    },
     collection: {
       subscribe(onData, onError) {
         return onSnapshot(
@@ -177,140 +163,49 @@ export function createFirestoreBodyLog(
           onError,
         );
       },
-      newId: () => {
-        throw new Error("A day is always saved under its date");
-      },
-      put(id, entry) {
-        const version = versions.get(id) ?? 0;
-        written.set(id, entry);
-        // No merge: the day is replaced whole. Firestore settles this only on the server's
-        // answer, never offline, and rejects it only when the server refuses the write.
-        let answer: Promise<void>;
-        try {
-          answer = setDoc(doc(days, id), {
-            ...parseStoredBodyEntry(entry),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (error) {
-          // Failing before Firestore took it (T5c, R3-001) is a refusal like any other.
-          answer = Promise.reject(error as Error);
-        }
-        const finished = (refusal: boolean) => {
-          if (written.get(id) === entry) written.delete(id);
-          // Only a version still held here, and only that version: a newer save is still sent.
-          if (version === (versions.get(id) ?? 0) && isHeld(id, entry)) {
-            answered.set(id, { version, entry });
-            // Held from an earlier page load and not saved since: no save hears of the refusal.
-            if (refusal && version === 0) changeRefused(id, true);
-          }
-        };
-        // Attached before the outbox hears the answer, so it is recorded by then; the version then
-        // leaves the queue once the outbox has passed the answer on to its save.
-        answer
-          .then(
-            () => {
-              finished(false);
-            },
-            () => {
-              finished(true);
-            },
-          )
-          .then(() => outbox.flushNow())
-          .catch((error: unknown) => {
-            console.error("Sending held body entries after the server answered failed", error);
-          });
-        return answer;
-      },
-      // Unlike other collections, a day the cache holds may be an older version, or one another
-      // device has changed since: what the cache holds never stands for a held day by itself.
-      // A held day is done once the server has answered that very version (T5b), or once this
-      // page has written that very version and the cache, which answers in order, holds those
-      // values: Firestore's own pending writes then carry it, offline too, and its save still
-      // settles on the server's answer. Sending a day not yet answered again is harmless: it
-      // replaces the whole day with the same values.
-      async has(id) {
-        const done = answered.get(id);
-        if (done && done.version === (versions.get(id) ?? 0) && isHeld(id, done.entry)) {
-          answered.delete(id);
-          written.delete(id);
-          return true;
-        }
-        const sent = written.get(id);
-        const held = heldDraft(id);
-        if (sent === undefined || held === undefined) return false;
-        if (!sameEntry(parseStoredBodyEntry(sent), parseStoredBodyEntry(held))) return false;
-        let cached: DocumentSnapshot;
-        try {
-          cached = await getDocFromCache(doc(days, id));
-        } catch (error) {
-          // Firestore reports a document missing from its cache as `unavailable`.
-          if (error instanceof FirebaseError && error.code === "unavailable") return false;
-          throw error;
-        }
-        if (!cached.exists()) return false;
-        // Read again after the wait: a refusal may have come meanwhile.
-        if (written.get(id) !== sent) return false;
-        if (!sameEntry(parseStoredBodyEntry(cached.data()), parseStoredBodyEntry(held))) {
-          return false;
-        }
-        written.delete(id);
-        return true;
+      // No merge: the day is replaced whole.
+      set: (id, entry) =>
+        setDoc(doc(days, id), { ...parseStoredBodyEntry(entry), updatedAt: serverTimestamp() }),
+      remove: (id) => deleteDoc(doc(days, id)),
+      async shows(id, entry) {
+        let stored: unknown;
+        const there = await isInLocalCache(async () => {
+          const cached = await getDocFromCache(doc(days, id));
+          stored = cached.data();
+          return cached;
+        });
+        if (entry === null || !there) return there === (entry !== null);
+        // By its values: a refused save rolls the cache back to an older version of the day.
+        const values = (raw: unknown) => JSON.stringify(parseStoredBodyEntry(raw));
+        return values(stored) === values(entry);
       },
     },
   });
 
   return {
     subscribe: (onData, onError) =>
-      outbox.subscribe((items, news) => {
-        onData(withHeld(items, store.load()), news);
+      items.subscribe((all, news) => {
+        onData(withHeld(all, items.held()), news);
       }, onError),
-    flushNow: outbox.flushNow,
+    flushNow: items.flushNow,
     async save(given) {
       // Before anything is held or written: a broken entry is refused, never queued.
       const entry = storableBodyEntry(given);
       const id = entry.date;
-      const { answer } = await guard(async () => {
+      const { answer } = await guard(() => {
         // Saved again, a refused day is no longer one to tell the user about.
         forgetRefused(id);
-        // A new version, even with the same values as one the server has answered.
-        versions.set(id, (versions.get(id) ?? 0) + 1);
-        answered.delete(id);
-        // A save of this day still held here sends this version instead, and answers for both.
-        const earlier = answers.get(id);
-        const saved =
-          earlier && outbox.revise(id, entry)
-            ? answerLater(earlier)
-            : answerLater(outbox.add(entry, id));
-        if (saved.answer !== earlier) {
-          answers.set(id, saved.answer);
-          const forget = () => {
-            if (answers.get(id) === saved.answer) answers.delete(id);
-          };
-          saved.answer.then(forget, forget);
-        }
-        // Handed to Firestore's cache now, where a sign-out in another tab waits for the server.
-        await outbox.flushNow();
-        return saved;
+        return items.save(id, entry);
       });
       await answer;
     },
     async remove(date) {
-      const ref = doc(days, date);
-      const { answer } = await guard(async () => {
-        outbox.cancel(date);
-        written.delete(date);
-        answered.delete(date);
-        // Also covers a write that was already on its way when it was cancelled.
-        const removed = answerLater(deleteDoc(ref));
-        // Firestore answers in order, so once this read answers, the removal is in the cache.
-        await getDocFromCache(ref).catch(() => undefined);
-        return removed;
-      });
+      const { answer } = await guard(() => items.remove(date));
       await answer;
     },
     async listAll() {
       // Read before and after the server: a day handed to Firestore meanwhile is still listed.
-      const heldBefore = store.load();
+      const heldBefore = items.held();
       const read: Held[] = [];
       let last: QueryDocumentSnapshot | undefined;
       for (;;) {
@@ -328,7 +223,7 @@ export function createFirestoreBodyLog(
         if (page.docs.length < LIST_PAGE) break;
         last = page.docs.at(-1);
       }
-      return withHeld(read, [...heldBefore, ...store.load()]);
+      return withHeld(read, [...heldBefore, ...items.held()]);
     },
     subscribeRefused(onRefused) {
       refusedListeners.add(onRefused);

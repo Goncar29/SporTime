@@ -16,6 +16,8 @@ export interface OutboxStore<Draft> {
   put?: (item: Pending<Draft>) => void;
   /** Drops one write without rewriting the others. */
   remove?: (id: string) => void;
+  /** Calls `listener` when another tab changes what is held. Returns the unsubscribe function. */
+  subscribe?: (listener: () => void) => () => void;
 }
 
 export interface DurableCollection<T, Draft> {
@@ -32,6 +34,11 @@ interface Options<T, Draft> {
   collection: DurableCollection<T, Draft>;
   store: OutboxStore<Draft>;
   parse: (id: string, draft: unknown) => T | null;
+  /**
+   * Whether a held draft removes its item: it is sent like any other, and until then the item is
+   * told to nobody. Without it, every draft is an item.
+   */
+  removes?: (id: string, draft: unknown) => boolean;
   newestFirst: (a: T, b: T) => number;
   /** Resolves true once the collection can accept writes for this account. */
   whenReady: () => Promise<boolean>;
@@ -92,6 +99,7 @@ export function withOutbox<T extends { id: string }, Draft>({
   collection,
   store,
   parse,
+  removes = () => false,
   newestFirst,
   whenReady,
 }: Options<T, Draft>): Outbox<T, Draft> {
@@ -137,7 +145,7 @@ export function withOutbox<T extends { id: string }, Draft>({
   const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
   const send = async ({ id, draft }: Pending<Draft>) => {
-    if (parse(id, draft) === null) {
+    if (!removes(id, draft) && parse(id, draft) === null) {
       drop(id);
       return;
     }
@@ -198,10 +206,13 @@ export function withOutbox<T extends { id: string }, Draft>({
       let stop: () => void = () => undefined;
 
       const refresh = () => {
-        const known = answered ?? [];
-        const pending = store
-          .load()
-          .filter(({ id }) => !known.some((item) => item.id === id))
+        const held = store.load();
+        const removed = new Set(
+          held.filter(({ id, draft }) => removes(id, draft)).map(({ id }) => id),
+        );
+        const known = (answered ?? []).filter(({ id }) => !removed.has(id));
+        const pending = held
+          .filter(({ id }) => !removed.has(id) && !known.some((item) => item.id === id))
           .flatMap(({ id, draft }) => parse(id, draft) ?? []);
         // Without an answer, an empty list would be a guess.
         if (answered === null && pending.length === 0 && !reported) return;
@@ -239,11 +250,13 @@ export function withOutbox<T extends { id: string }, Draft>({
         },
       };
       listeners.add(listener);
+      const stopElsewhere = store.subscribe?.(refresh);
       refresh();
       read();
 
       return () => {
         listeners.delete(listener);
+        stopElsewhere?.();
         stop();
       };
     },

@@ -1,10 +1,17 @@
-import type { OutboxStore } from "../../shared/application/outbox";
-import { createLocalStorageOutboxStore } from "../../shared/infrastructure/localStorageOutboxStore";
+import {
+  createLocalStorageRemovableOutbox,
+  noSessionEnds,
+  type RemovableOutbox,
+  type SessionEnds,
+} from "../../shared/infrastructure/localStorageRemovals";
 import type { BodyEntry } from "../domain/bodyEntry";
 import type { RefusedDaysStore } from "./firestoreBodyLog";
 
 /** Body log days waiting to be sent (T2, S8), each under its date. */
 export const bodyOutboxKey = (userId: string) => `sportime.outbox.body.${userId}`;
+
+/** Days removed here and not yet handed to Firestore. */
+export const bodyRemovalsKey = (userId: string) => `sportime.outbox.bodyRemovals.${userId}`;
 
 /**
  * Days held from an earlier page load that the server refused (T5d), next to the outbox: under a
@@ -27,7 +34,7 @@ const sameDays = (a: string[], b: string[]) =>
  * Blocked storage or a record it cannot read is ignored: the log still keeps the days in memory,
  * so only surviving a reload is lost. A corrupt record counts as no days and is replaced.
  */
-function createLocalStorageRefusedDays(key: string): LocalRefusedDays {
+function createLocalStorageRefusedDays(key: string, isDiscarded: () => boolean): LocalRefusedDays {
   /** Throws only when the storage itself is blocked. */
   const read = (): string[] => {
     const text = localStorage.getItem(key);
@@ -63,6 +70,7 @@ function createLocalStorageRefusedDays(key: string): LocalRefusedDays {
     },
     // Read and written at once, so another tab's change or a discard since this page loaded stays.
     update(change) {
+      if (isDiscarded()) return [];
       try {
         const current = read();
         const next = change(current);
@@ -76,21 +84,44 @@ function createLocalStorageRefusedDays(key: string): LocalRefusedDays {
   };
 }
 
-export interface BodyOutbox {
-  store: OutboxStore<BodyEntry>;
+export interface BodyOutbox extends RemovableOutbox<BodyEntry> {
   refused: LocalRefusedDays;
-  /** Discards both, as a sign-out or the account's deletion does. */
+  /**
+   * Discards everything, as a sign-out or the account's deletion does. A day the server refuses
+   * only later then writes nothing here (silent-data-loss S2.4); one saved later, as after a
+   * deletion that failed, is kept as ever.
+   */
   discard: () => void;
 }
 
-export function createLocalStorageBodyOutbox(userId: string): BodyOutbox {
-  const store = createLocalStorageOutboxStore<BodyEntry>(bodyOutboxKey(userId));
-  const refused = createLocalStorageRefusedDays(refusedBodyDaysKey(userId));
+/** `ends` also tells whether the account signed out or was deleted in another tab. */
+export function createLocalStorageBodyOutbox(
+  userId: string,
+  ends: SessionEnds = noSessionEnds,
+): BodyOutbox {
+  let discarded = false;
+  const held = createLocalStorageRemovableOutbox<BodyEntry>(
+    bodyOutboxKey(userId),
+    bodyRemovalsKey(userId),
+    ends,
+  );
+  const refused = createLocalStorageRefusedDays(
+    refusedBodyDaysKey(userId),
+    () => discarded || ends.signedOutSinceLoad(),
+  );
   return {
-    store,
+    removals: held.removals,
+    store: {
+      ...held.store,
+      put(item) {
+        discarded = false;
+        held.store.put?.(item);
+      },
+    },
     refused,
     discard() {
-      store.save([]);
+      discarded = true;
+      held.discard();
       refused.save([]);
     },
   };

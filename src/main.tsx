@@ -14,7 +14,6 @@ import { StoresLoader, createStoresLoad } from "./app/StoresLoader";
 import type { AuthGateway } from "./auth/application/ports";
 import type { BodyEntry } from "./body/domain/bodyEntry";
 import { localStorageBodyUnitsStore } from "./body/infrastructure/localStorageBodyUnitsStore";
-import type { Contact } from "./contacts/domain/contact";
 import { AuthGate } from "./auth/ui/AuthGate";
 import {
   holdWhileEndingElsewhere,
@@ -32,7 +31,6 @@ import { InstallProvider } from "./install/ui/InstallProvider";
 import type { RoutineDraft } from "./routines/domain/routine";
 import { capturePendingAdd, sessionPendingAdd } from "./share/infrastructure/pendingAdd";
 import type { BlockedSender } from "./sharing/domain/blockedSender";
-import { blockedOutboxKey } from "./sharing/infrastructure/blockedOutboxKey";
 import { startBrowserUpdates } from "./update/infrastructure/browserUpdates";
 import { UpdateProvider } from "./update/ui/UpdateProvider";
 import type { SavedWorkoutDraft } from "./workouts/domain/savedWorkout";
@@ -214,12 +212,14 @@ async function createStoresFactory(
     { createFirestoreMuscleCorrections },
     { createFirestoreRoutineLibrary },
     { createFirestoreDirectoryListing },
+    { createLocalStorageContactOutbox },
     { createFirestoreContactStore },
     { createRoutineSharing },
     { createFirestoreInbox },
     { createFirestoreInboxReader },
     { createInboxReceiver },
     { createFirebaseSenderIdentity },
+    { createLocalStorageBlockedOutbox },
     { createFirestoreBlockedSenders },
     { createLocalStorageSeenRoutines },
     { createLocalStorageTrainingInProgress },
@@ -241,12 +241,14 @@ async function createStoresFactory(
     import("./history/infrastructure/firestoreMuscleCorrections"),
     import("./routines/infrastructure/firestoreRoutineLibrary"),
     import("./directory/infrastructure/firestoreDirectoryListing"),
+    import("./contacts/infrastructure/contactOutboxStores"),
     import("./contacts/infrastructure/firestoreContactStore"),
     import("./sharing/application/shareRoutine"),
     import("./sharing/infrastructure/firestoreInbox"),
     import("./sharing/infrastructure/firestoreInboxReader"),
     import("./sharing/application/receiveInbox"),
     import("./sharing/infrastructure/firebaseSenderIdentity"),
+    import("./sharing/infrastructure/blockedOutboxStores"),
     import("./sharing/infrastructure/firestoreBlockedSenders"),
     import("./routines/infrastructure/localStorageSeenRoutines"),
     import("./training/infrastructure/localStorageTrainingInProgress"),
@@ -272,12 +274,13 @@ async function createStoresFactory(
     const routineOutbox = createLocalStorageOutboxStore<RoutineDraft>(
       `sportime.outbox.routines.${userId}`,
     );
-    const contactOutbox = createLocalStorageOutboxStore<Contact>(
-      `sportime.outbox.contacts.${userId}`,
-    );
-    const blockedOutbox = createLocalStorageOutboxStore<BlockedSender>(blockedOutboxKey(userId));
-    // Body log days (T2, S8), each under its date, and the refused ones next to them (T5d).
-    const bodyOutbox = createLocalStorageBodyOutbox(userId);
+    // Contacts, blocks and body log days (T2, S8), each with its removals under a key of their own,
+    // which an older version never reads, so it cannot drop them either, nor erase them: they end
+    // with the session they were made in (silent-data-loss D3). The refused days sit next to theirs
+    // (T5d), and nothing writes them any more once another tab ended the session (S2.4).
+    const contactOutbox = createLocalStorageContactOutbox(userId, signOutSignal);
+    const blockedOutbox = createLocalStorageBlockedOutbox(userId, signOutSignal);
+    const bodyOutbox = createLocalStorageBodyOutbox(userId, signOutSignal);
     // Muscle corrections (muscle-map D8), each under its exercise's key, and the refused ones,
     // which nothing writes any more once another tab ended the account's session (D12 d).
     const muscleCorrectionOutbox = createLocalStorageMuscleCorrectionOutbox(
@@ -290,8 +293,8 @@ async function createStoresFactory(
       bodyOutbox.discard();
       muscleCorrectionOutbox.discard();
       routineOutbox.save([]);
-      contactOutbox.save([]);
-      blockedOutbox.save([]);
+      contactOutbox.discard();
+      blockedOutbox.discard();
     };
     // Which received routines were seen: on this device only, erased with its other data.
     const seenRoutines = createLocalStorageSeenRoutines(userId);
@@ -338,6 +341,7 @@ async function createStoresFactory(
     };
     const bodyLog = createFirestoreBodyLog(firestore(), userId, {
       store: bodyOutbox.store,
+      removals: bodyOutbox.removals,
       refused: bodyOutbox.refused,
       whenReady,
       guard: otherTabs.guard,
@@ -373,7 +377,8 @@ async function createStoresFactory(
     };
     // Not followed by the other-tabs sign-out check: use contactStore below, never this one.
     const unguardedContacts = createFirestoreContactStore(firestore(), userId, {
-      store: contactOutbox,
+      store: contactOutbox.store,
+      removals: contactOutbox.removals,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -387,10 +392,11 @@ async function createStoresFactory(
       },
       remove: (uid: string) => otherTabs.confirming(unguardedContacts.remove(uid)),
     };
-    // Through the outbox like contacts, so a block is never lost (T27). Not followed by the
-    // other-tabs sign-out check: use blocked below, never this one.
+    // Through the outbox like contacts, so neither a block nor an unblock is lost (T27). Not
+    // followed by the other-tabs sign-out check: use blocked below, never this one.
     const unguardedBlocked = createFirestoreBlockedSenders(firestore(), userId, {
-      store: blockedOutbox,
+      store: blockedOutbox.store,
+      removals: blockedOutbox.removals,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -454,6 +460,7 @@ async function createStoresFactory(
         signOutSignal.announce("deletion");
         // Again, now that the other tabs write no more: one may have kept a refusal since erasing.
         muscleCorrectionOutbox.discard();
+        bodyOutbox.discard();
         // The account is gone, so its copy in Firestore's cache on this device goes too. Noted
         // first, so a page closed meanwhile, or another tab still holding the cache, leaves it to
         // be cleared on the next start; the deletion itself already succeeded either way.

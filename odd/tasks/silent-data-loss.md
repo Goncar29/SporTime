@@ -2,7 +2,7 @@
 
 Objective: fix in the features already in production the data-loss flaws found while building muscle corrections (muscle-map.md, D12, L13-L15).
 Branch: fix/silent-data-loss, from main at 8bae6d9.
-Status (2026-12-23): PAUSED by the user after T1. Nothing of this branch is deployed and it has no PR. Resume at T2; see L3.
+Status (2026-12-23): resumed at T2; see L4. Nothing of this branch is deployed and it has no PR.
 
 ## Specs
 
@@ -25,7 +25,8 @@ Status (2026-12-23): PAUSED by the user after T1. Nothing of this branch is depl
 ## Tasks
 
 - [x] T1 (S2.1, S2.5, D2) Failed reads in the shared list and outbox; history edits held for the other tabs. Audit every other live list and every other write in main.tsx for the same two flaws. Route: worker, test-first; risk 1, own commit. Commit: see L2
-- [ ] T2 (S2.2-S2.4, D3, D4) Durable removals in contacts, blocked people and My body; My body's late refusals and writes after a discard. Audit removals in saved workouts, routines and history. Route: worker after T1, test-first; risk 1, own commit. Commit:
+- [x] T2 (S2.2-S2.4, D3, D4) Durable removals in contacts, blocked people and My body; My body's late refusals and writes after a discard. Audit removals in saved workouts, routines and history. Route: worker after T1, test-first; risk 1, own commit. Commit: see L5
+- [ ] T2b (from L3) An edit of an item still held from an earlier visit is followed until it is sent, so "Sign out anyway" in another tab says it was lost (workouts, routines, history); items held here before the first answer never count as the whole history for a record. Route: after T2, test-first. Commit:
 - [ ] T3 Reviews, independent verify, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
@@ -59,3 +60,12 @@ Status (2026-12-23): PAUSED by the user after T1. Nothing of this branch is depl
     1. T2, as written. Its audit should also cover the removals and edits listed in L2 as "Reported", above all: editing an item still held from an earlier visit settles at once (firestoreWorkoutLibrary.ts:131, firestoreRoutineLibrary.ts:180, firestoreHistoryLog.ts:170), so "Sign out anyway" in another tab drops it without a word.
     2. Decide which other "Reported" rows of L2 to fix here. Suggested: that one, and held items passing for the whole list before the first answer (TrainingScreen.tsx:137 can celebrate a false record). The rest can wait.
     3. T3, then muscle map T4b.
+- L4 (2026-12-23): The user resumed: "continuemos". The parent took L3's suggestion: those two rows are fixed here as T2b, and the other reported rows of L2 wait. T2 goes to a worker; it reports what it finds of T2b but leaves it alone.
+- L5 (2026-12-23): T2 by gentle-ai-worker, test-first; reviewed by the parent.
+  - Reproduced on the code before it: S2.2 in the three features (also in the App and in Chrome) and S2.3. S2.4 did not reproduce by itself, because a refusal was recorded only while the day was still held and a discard empties that queue first; fixing S2.3 makes it real (the test failed with only that fix), so its guard came with S2.3.
+  - Design: `heldRemovals.ts`, one mechanism for the three, with My body's versions moved into it; the outbox gained two optional hooks no other caller uses. A removal is held under a key of its own (`contactRemovals`, `blockedRemovals`, `bodyRemovals`), which the production version never reads, so it cannot drop it or take it for a save. That version does not erase those keys when it signs out either, so each removal notes the last sign-out before it and is ignored after a later one. An unblock that waited asks the server first and is dropped when the block is gone or differs; offline it keeps waiting. A person whose unblock is only held stays blocked for the inbox.
+  - Still possible: a waiting unblock removes a block made again on another device with the same name and email (a block stores no date); an unblock made offline with the account ready goes in Firestore's own queue, as before; a production-version tab that unblocks and blocks again while a new tab holds an unblock; two tabs acting within the milliseconds a removal takes to reach the shared cache (a race left open). Contacts and My body: the last write to arrive wins.
+  - Mutations: 41, one survives (comparing a cached day by its values; production's tests did not catch it either). Old and new outbox: 500 random sequences alike. No existing assertion changed.
+  - Checks: vp check clean; unit 2479/2480, the other being "stops adding exercises at 150", over its 5 s limit on this machine also before T2 (6.2 s alone, it passes); e2e 76/76; emulator e2e 72/72. The browser suites need TMPDIR=/tmp here.
+  - Audit, reproduced and not fixed: S2.2 also loses removals in saved workouts, routines and history (firestoreWorkoutLibrary.ts, firestoreRoutineLibrary.ts, firestoreHistoryLog.ts, `remove`). Outside S2, so it is the user's decision. From reading only: firestoreInboxReader.ts and firestoreDirectoryListing.ts delete the same way.
+  - Not proven: a phone; a real production build next to this one; a day already in Firestore's queue when the app closes and refused on the next visit gives no notice.

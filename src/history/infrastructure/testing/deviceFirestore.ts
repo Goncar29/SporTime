@@ -60,6 +60,8 @@ let page = 0;
 let refused: (path: string) => boolean = () => false;
 /** Which collections' new listeners fail too, not only those there when the reads failed. */
 let readsFail: (path: string) => boolean = () => false;
+/** Reads asked of the server while it takes long to answer; null when it answers at once. */
+let slowReads: (() => void)[] | null = null;
 /** Each listener started since the device was reset, by its collection or document. */
 let listened: string[] = [];
 let madeIds = 0;
@@ -195,8 +197,25 @@ export const firestoreModule = {
   getDocFromServer: ({ path }: Ref) =>
     new Promise((resolve, reject) => {
       run(() => {
-        const data = server.get(path);
-        if (online) resolve({ exists: () => data !== undefined, data: () => data });
+        const answer = () => {
+          const data = server.get(path);
+          if (online) resolve({ exists: () => data !== undefined, data: () => data });
+          else reject(new FirebaseError("unavailable", "offline"));
+        };
+        if (slowReads) slowReads.push(answer);
+        else answer();
+      });
+    }),
+  /** One page with everything there is; nothing here has more than one. */
+  getDocsFromServer: (query: Query) =>
+    new Promise((resolve, reject) => {
+      run(() => {
+        const docs = [...server]
+          .filter(([path]) => ofCollection(path, query.path))
+          .sort(compare(query))
+          .slice(0, query.most)
+          .map(([path, data]) => ({ id: idOf(path), data: () => data }));
+        if (online) resolve({ docs, empty: docs.length === 0 });
         else reject(new FirebaseError("unavailable", "offline"));
       });
     }),
@@ -238,6 +257,7 @@ export const device = {
     online = true;
     refused = () => false;
     readsFail = () => false;
+    slowReads = null;
     listened = [];
     taken = [];
     snapshotsTold = 0;
@@ -293,6 +313,19 @@ export const device = {
     failed.forEach(({ error }) => {
       error(new FirebaseError("permission-denied", "refused"));
     });
+  },
+  /** Documents asked of the server wait for `answerServerReads`; the listeners do not. */
+  holdServerReads() {
+    slowReads = [];
+  },
+  /** Answers them, and says how many waited. */
+  answerServerReads() {
+    const waited = slowReads ?? [];
+    slowReads = null;
+    waited.forEach((answer) => {
+      answer();
+    });
+    return waited.length;
   },
   /** New listeners answer again. */
   allowReads() {

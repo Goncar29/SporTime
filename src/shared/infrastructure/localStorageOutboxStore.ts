@@ -17,6 +17,21 @@ function parse(text: string | null): unknown {
   }
 }
 
+/** The start and the end of the names a store under `key` keeps its writes by, around each id. */
+function itemKeyParts(key: string) {
+  const lastDot = key.lastIndexOf(".");
+  return {
+    head: `${lastDot < 0 ? key : key.slice(0, lastDot)}#`,
+    tail: lastDot < 0 ? "" : key.slice(lastDot),
+  };
+}
+
+/** Whether `name` is one of the keys of the store under `key`. */
+export function isOutboxKey(key: string, name: string): boolean {
+  const { head, tail } = itemKeyParts(key);
+  return name === key || (name.startsWith(head) && name.endsWith(tail));
+}
+
 /**
  * Tabs of one browser share this storage and can read it a moment late, so every write sits
  * under its own key: a tab adding, editing or dropping one never rewrites another's. The key
@@ -26,9 +41,7 @@ function parse(text: string | null): unknown {
  */
 export function createLocalStorageOutboxStore<Draft>(key: string): OutboxStore<Draft> {
   let fallback: Pending<Draft>[] | null = null;
-  const lastDot = key.lastIndexOf(".");
-  const head = `${lastDot < 0 ? key : key.slice(0, lastDot)}#`;
-  const tail = lastDot < 0 ? "" : key.slice(lastDot);
+  const { head, tail } = itemKeyParts(key);
   const itemKey = (id: string) => `${head}${id}${tail}`;
 
   const list = (): Pending<Draft>[] => {
