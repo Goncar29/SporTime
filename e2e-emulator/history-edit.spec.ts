@@ -1,12 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  cacheContains,
   clearEmulatorData,
   deleteStored,
   eventually,
+  googleButton,
   idTokenFor,
+  markPage,
   openTab,
   openedPage,
   queuedWrites,
+  reloaded,
   requestAs,
   signInAs,
   startButton,
@@ -333,4 +337,45 @@ test("editing a session deleted on another device says it is gone and never recr
   });
   await expect(await legsRow(page)).toHaveCount(0);
   expect(await storedIds(me.uid, "history")).toEqual(["tabata"]);
+});
+
+test("an edit the server never answered is reported lost when another tab signs out anyway (silent-data-loss S2.5)", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  const me = await withSessions(page, "two-tab-editor");
+  const other = await context.newPage();
+  await other.goto("/");
+  await openTab(other, "History");
+  await (await legsRow(other)).click();
+
+  // Stored on this device, so the detail shows it, but the server cannot answer it offline.
+  await context.setOffline(true);
+  await editFirstWeight(other, "82,5");
+  await expect(firstWeights(other)).toHaveText(["82.5 kg", "50 kg"]);
+  await expect.poll(() => queuedWrites(other)).toBeGreaterThan(0);
+
+  await openTab(page, "Profile");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  // Not lost without asking: the sign-out sees the edit the other tab still has to send.
+  const warning = page.getByRole("alertdialog");
+  await expect(warning).toBeVisible({ timeout: 30_000 });
+  await markPage(page);
+  await markPage(other);
+  // Watched from before the press: the message shows only until the other tab reloads.
+  const lost = expect(
+    other.getByRole("alert").filter({ hasText: "Couldn't save: you signed out in another tab." }),
+  ).toBeVisible({ timeout: 30_000 });
+  await warning.getByRole("button", { name: "Sign out anyway" }).click();
+  await lost;
+  await reloaded(page);
+  await expect(googleButton(page)).toBeVisible();
+  await reloaded(other);
+  await expect(googleButton(other)).toBeVisible();
+  expect(await cacheContains(other, me.uid)).toBe(false);
+
+  await context.setOffline(false);
+  await other.waitForTimeout(2_000);
+  expect((await storedHistory(me.uid)).legs).toEqual(LEGS);
 });

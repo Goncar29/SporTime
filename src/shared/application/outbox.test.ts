@@ -399,4 +399,121 @@ describe("withOutbox", () => {
     expect(fake.collection.put).toHaveBeenCalledOnce();
     expect(store.load()).toEqual([]);
   });
+
+  /** Firestore's listeners stop for good after an error, so only a new one can answer. */
+  describe("after its read failed (silent-data-loss D2)", () => {
+    /** A collection whose reads the test answers or fails, each on its own. */
+    function heldReads(initial: Pending<Draft>[] = []) {
+      const reads: {
+        answer: (items: Item[]) => void;
+        fail: (error: Error) => void;
+        stopped: boolean;
+      }[] = [];
+      const fake = fakeCollection();
+      fake.collection.subscribe = (onData, onError) => {
+        const read = { answer: onData, fail: onError, stopped: false };
+        reads.push(read);
+        return () => {
+          read.stopped = true;
+        };
+      };
+      const ready = deferred<boolean>();
+      const { outbox, store } = setup({
+        store: memoryStore(initial),
+        fake,
+        whenReady: () => ready.promise,
+      });
+      const listen = () => {
+        const told: unknown[][] = [];
+        const onError = vi.fn();
+        const stop = outbox.subscribe((...news) => {
+          told.push(news);
+        }, onError);
+        return { told, onError, stop };
+      };
+      return { outbox, store, reads, ready, listen };
+    }
+    const a = { id: "a", order: 1 };
+    const b = { id: "b", order: 2 };
+    const boom = new Error("boom");
+
+    it("tells a save with what it had as unread, and reads again once, until that read answers", () => {
+      const { outbox, reads, listen } = heldReads();
+      const { told, onError } = listen();
+      reads[0]!.answer([a]);
+      reads[0]!.fail(boom);
+      void outbox.add({ order: 2 }, "b");
+      expect(reads).toHaveLength(2);
+      expect(reads.map(({ stopped }) => stopped)).toEqual([true, false]);
+      void outbox.add({ order: 3 }, "c");
+      expect(reads).toHaveLength(2);
+      expect(told).toEqual([[[a]], [[b, a], "unread"], [[{ id: "c", order: 3 }, b, a], "unread"]]);
+      reads[1]!.answer([b, a]);
+      expect(told.at(-1)).toEqual([[{ id: "c", order: 3 }, b, a]]);
+      expect(onError).toHaveBeenCalledTimes(1);
+    });
+
+    it("passes a failure of the new read on, and the next change reads again", () => {
+      const { outbox, reads, listen } = heldReads();
+      const { onError } = listen();
+      reads[0]!.fail(boom);
+      void outbox.add({ order: 2 }, "b");
+      reads[1]!.fail(boom);
+      expect(onError).toHaveBeenCalledTimes(2);
+      outbox.cancel("b");
+      expect(reads).toHaveLength(3);
+      // An edit of one it does not hold is still a change the failed read cannot show.
+      reads[2]!.fail(boom);
+      expect(outbox.revise("stored", { order: 5 })).toBe(false);
+      expect(reads).toHaveLength(4);
+    });
+
+    it("tells a new listener what is held as unread too, until the collection answers", () => {
+      const { reads, listen } = heldReads([{ id: "b", draft: { order: 2 } }]);
+      const first = listen();
+      expect(first.told).toEqual([[[b]]]);
+      reads[0]!.fail(boom);
+      first.stop();
+      const second = listen();
+      expect(second.told).toEqual([[[b], "unread"]]);
+      reads[1]!.answer([a]);
+      expect(second.told.at(-1)).toEqual([[b, a]]);
+      const third = listen();
+      expect(third.told).toEqual([[[b]]]);
+    });
+
+    it("reads again when one it held was sent, and never for a listener that left", async () => {
+      const { outbox, reads, ready, listen } = heldReads();
+      const { stop } = listen();
+      void outbox.add({ order: 2 }, "b");
+      reads[0]!.fail(boom);
+      expect(reads).toHaveLength(1);
+      ready.resolve(true);
+      await flushed();
+      expect(reads).toHaveLength(2);
+      reads[1]!.fail(boom);
+      stop();
+      void outbox.add({ order: 3 }, "c");
+      await flushed();
+      expect(reads).toHaveLength(2);
+    });
+
+    it("never reads again while its read is fine, whatever changes", async () => {
+      const { outbox, reads, ready, listen } = heldReads();
+      const { told } = listen();
+      reads[0]!.answer([a]);
+      void outbox.add({ order: 2 }, "b");
+      outbox.revise("b", { order: 4 });
+      expect(outbox.revise("a", { order: 5 })).toBe(false);
+      ready.resolve(true);
+      await flushed();
+      outbox.cancel("a");
+      expect(reads).toHaveLength(1);
+      expect(reads[0]!.stopped).toBe(false);
+      // The answer, the save, its edit, its end here and the removal: an edit of one not held here
+      // tells nothing.
+      expect(told).toHaveLength(5);
+      expect(told.every((news) => news.length === 1)).toBe(true);
+    });
+  });
 });

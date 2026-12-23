@@ -7,6 +7,8 @@ import { FirebaseError } from "firebase/app";
  * cache takes a write at once and the server answers later, or never offline; a listener offline
  * answers from the cache, empty on a device that never synced, and says so in its metadata; a
  * confirmation that changes no document is only told to those who ask for metadata changes.
+ * Contacts, blocked senders, the body log, the history, workouts and routines run over it too
+ * (silent-data-loss D5), with the queries and updates they use.
  *
  * Use it with `vi.mock("firebase/firestore", async () => (await import(...)).firestoreModule)`.
  */
@@ -16,10 +18,17 @@ interface Ref {
   path: string;
   id: string;
 }
+interface Query {
+  path: string;
+  order?: { field: string; descending: boolean };
+  most?: number;
+}
 interface Mutation {
   path: string;
   /** Null for a removal. */
   data: Data | null;
+  /** Only changes these fields of a document that exists; refused when the server has none. */
+  update: boolean;
   resolve: () => void;
   reject: (error: Error) => void;
 }
@@ -27,8 +36,7 @@ export interface Snapshot {
   docs: { id: string; data: () => Data }[];
   metadata: { fromCache: boolean; hasPendingWrites: boolean };
 }
-interface Listener {
-  path: string;
+interface Listener extends Query {
   metadataChanges: boolean;
   next: (snapshot: Snapshot) => void;
   error: (error: Error) => void;
@@ -50,6 +58,11 @@ let waiting: (() => void)[] = [];
 /** Counts page loads, so nothing asked by an earlier page still runs. */
 let page = 0;
 let refused: (path: string) => boolean = () => false;
+/** Which collections' new listeners fail too, not only those there when the reads failed. */
+let readsFail: (path: string) => boolean = () => false;
+/** Each listener started since the device was reset, by its collection or document. */
+let listened: string[] = [];
+let madeIds = 0;
 /** Every write the server took, in order: a path, with "-" first for a removal. */
 let taken: string[] = [];
 let snapshotsTold = 0;
@@ -60,17 +73,28 @@ const idOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 function view(): Map<string, Data> {
   const docs = new Map(cache);
-  for (const { path, data } of queue) {
+  for (const { path, data, update } of queue) {
     if (data === null) docs.delete(path);
-    else docs.set(path, data);
+    else if (!update) docs.set(path, data);
+    else if (docs.has(path)) docs.set(path, { ...docs.get(path), ...data });
   }
   return docs;
 }
 
+/** By the query's field, or else by path. */
+const compare =
+  ({ order }: Query) =>
+  ([a, one]: [string, Data], [b, other]: [string, Data]) => {
+    const [x, y] = order ? [one[order.field], other[order.field]] : [a, b];
+    const ascending = (x as string) < (y as string) ? -1 : (x as string) > (y as string) ? 1 : 0;
+    return order?.descending ? -ascending : ascending;
+  };
+
 function tell(listener: Listener) {
   const docs = [...view()]
     .filter(([path]) => ofCollection(path, listener.path))
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    .sort(compare(listener))
+    .slice(0, listener.most);
   const fromCache = !(online && listener.synced);
   // Offline, or once the server answered, an empty list is told; before, it is waited for.
   if (docs.length === 0 && fromCache && online && listener.toldDocs === undefined) return;
@@ -99,13 +123,14 @@ const tellAll = () => {
 /** The server answers everything this device sent, in order, and what it listens to. */
 function sync() {
   if (!started || !online) return;
-  for (const { path, data, resolve, reject } of queue.splice(0)) {
-    if (refused(path)) {
+  for (const { path, data, update, resolve, reject } of queue.splice(0)) {
+    // The rules read the stored document first, so updating one that is gone is refused as well.
+    if (refused(path) || (update && !server.has(path))) {
       reject(new FirebaseError("permission-denied", "refused"));
       continue;
     }
     if (data === null) server.delete(path);
-    else server.set(path, data);
+    else server.set(path, update ? { ...server.get(path), ...data } : data);
     taken.push(data === null ? `-${path}` : path);
     resolve();
   }
@@ -132,10 +157,10 @@ const syncLater = () => {
   }, 0);
 };
 
-const write = ({ path }: Ref, data: Data | null) =>
+const write = ({ path }: Ref, data: Data | null, update = false) =>
   new Promise<void>((resolve, reject) => {
     run(() => {
-      queue.push({ path, data, resolve, reject });
+      queue.push({ path, data, update, resolve, reject });
       tellAll();
       syncLater();
     });
@@ -143,9 +168,20 @@ const write = ({ path }: Ref, data: Data | null) =>
 
 export const firestoreModule = {
   collection: (_db: unknown, ...path: string[]) => ({ path: path.join("/") }),
-  doc: (parent: { path: string }, id: string): Ref => ({ path: `${parent.path}/${id}`, id }),
+  /** A document by its path from the database, or by its id in a collection, new without one. */
+  doc: (parent: { path?: string }, ...segments: string[]): Ref => {
+    const [id = `made-${String(++madeIds)}`] = segments.slice(-1);
+    const above = segments.slice(0, -1);
+    return { path: [...(parent.path ? [parent.path] : []), ...above, id].join("/"), id };
+  },
+  query: (from: Query, ...parts: Partial<Query>[]): Query => Object.assign({}, from, ...parts),
+  orderBy: (field: string, direction = "asc"): Partial<Query> => ({
+    order: { field, descending: direction === "desc" },
+  }),
+  limit: (most: number): Partial<Query> => ({ most }),
   serverTimestamp: () => "server time",
   setDoc: (ref: Ref, data: Data) => write(ref, data),
+  updateDoc: (ref: Ref, data: Data) => write(ref, data, true),
   deleteDoc: (ref: Ref) => write(ref, null),
   getDocFromCache: (ref: Ref) =>
     new Promise((resolve, reject) => {
@@ -156,15 +192,29 @@ export const firestoreModule = {
         else reject(new FirebaseError("unavailable", "not in the cache"));
       });
     }),
-  onSnapshot(query: { path: string }, ...given: unknown[]) {
+  getDocFromServer: ({ path }: Ref) =>
+    new Promise((resolve, reject) => {
+      run(() => {
+        const data = server.get(path);
+        if (online) resolve({ exists: () => data !== undefined, data: () => data });
+        else reject(new FirebaseError("unavailable", "offline"));
+      });
+    }),
+  onSnapshot(query: Query, ...given: unknown[]) {
     const metadataChanges =
       typeof given[0] !== "function" &&
       (given.shift() as { includeMetadataChanges?: boolean }).includeMetadataChanges === true;
     const [next, error] = given as [Listener["next"], Listener["error"]];
-    const listener: Listener = { path: query.path, metadataChanges, next, error, synced: false };
+    const listener: Listener = { ...query, metadataChanges, next, error, synced: false };
     listeners.add(listener);
+    listened.push(query.path);
     run(() => {
       if (!listeners.has(listener)) return;
+      if (readsFail(query.path)) {
+        listeners.delete(listener);
+        error(new FirebaseError("permission-denied", "refused"));
+        return;
+      }
       tell(listener);
       syncLater();
     });
@@ -187,6 +237,8 @@ export const device = {
     started = true;
     online = true;
     refused = () => false;
+    readsFail = () => false;
+    listened = [];
     taken = [];
     snapshotsTold = 0;
   },
@@ -227,14 +279,27 @@ export const device = {
     online = true;
     syncLater();
   },
-  /** Every live listener fails, and stops for good. */
-  failReads() {
-    const failed = [...listeners];
-    listeners.clear();
+  /**
+   * Every live listener fails, or those of one collection, and stops for good; with `andLater`,
+   * so does every new one.
+   */
+  failReads({ only, andLater = false }: { only?: string; andLater?: boolean } = {}) {
+    const fails = (path: string) => only === undefined || path === only;
+    readsFail = andLater ? fails : () => false;
+    const failed = [...listeners].filter(({ path }) => fails(path));
+    failed.forEach((listener) => {
+      listeners.delete(listener);
+    });
     failed.forEach(({ error }) => {
       error(new FirebaseError("permission-denied", "refused"));
     });
   },
+  /** New listeners answer again. */
+  allowReads() {
+    readsFail = () => false;
+  },
+  /** How many listeners were started on a collection. */
+  reads: (path: string) => listened.filter((each) => each === path).length,
   /** Which paths the server refuses to write from now on. */
   refuse(which: (path: string) => boolean) {
     refused = which;

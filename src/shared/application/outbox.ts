@@ -50,6 +50,10 @@ export interface Outbox<T, Draft> extends HeldWrites {
   /**
    * The collection's items, with the writes still held here; `newest` is passed on to the
    * collection, and every held write is shown whatever it asks for.
+   *
+   * The collection's listener stops for good after an error, so a failed read stays failed until
+   * a new one answers: meanwhile what is held is told as "unread", and any change made here starts
+   * the new read (silent-data-loss D2).
    */
   subscribe: SubscribeToNewest<T>;
   /**
@@ -63,6 +67,14 @@ export interface Outbox<T, Draft> extends HeldWrites {
    * collection is the version sent. False when this outbox does not hold that write.
    */
   revise: (id: string, draft: Draft) => boolean;
+}
+
+/** One subscription to the outbox. */
+interface Listener {
+  /** Tells it what is known now. */
+  refresh: () => void;
+  /** Reads the collection again, only if its read failed and none was started since. */
+  readAgain: () => void;
 }
 
 interface Waiter {
@@ -83,14 +95,23 @@ export function withOutbox<T extends { id: string }, Draft>({
   newestFirst,
   whenReady,
 }: Options<T, Draft>): Outbox<T, Draft> {
-  const refreshers = new Set<() => void>();
+  const listeners = new Set<Listener>();
+  /** The last read failed and none has answered since, so nobody told now knows the whole list. */
+  let unanswered = false;
   const waiters = new Map<string, Waiter>();
   let queue = Promise.resolve();
 
-  const changed = () => {
-    refreshers.forEach((refresh) => {
-      refresh();
+  const readAgain = () => {
+    listeners.forEach((listener) => {
+      listener.readAgain();
     });
+  };
+
+  const changed = () => {
+    listeners.forEach((listener) => {
+      listener.refresh();
+    });
+    readAgain();
   };
 
   const hold = (item: Pending<Draft>) => {
@@ -171,6 +192,10 @@ export function withOutbox<T extends { id: string }, Draft>({
     subscribe(onData, onError, newest) {
       let answered: T[] | null = null;
       let reported = false;
+      let unread = unanswered;
+      /** Its read failed and no other was started since. */
+      let failed = false;
+      let stop: () => void = () => undefined;
 
       const refresh = () => {
         const known = answered ?? [];
@@ -181,22 +206,44 @@ export function withOutbox<T extends { id: string }, Draft>({
         // Without an answer, an empty list would be a guess.
         if (answered === null && pending.length === 0 && !reported) return;
         reported = true;
-        onData([...pending, ...known].sort(newestFirst));
+        const items = [...pending, ...known].sort(newestFirst);
+        if (unread) onData(items, "unread");
+        else onData(items);
       };
 
-      refreshers.add(refresh);
-      refresh();
-      const stop = collection.subscribe(
-        (items) => {
-          answered = items;
-          refresh();
+      const read = () => {
+        stop = collection.subscribe(
+          (items) => {
+            answered = items;
+            unread = false;
+            unanswered = false;
+            refresh();
+          },
+          (error) => {
+            failed = true;
+            unread = true;
+            unanswered = true;
+            onError(error);
+          },
+          newest,
+        );
+      };
+
+      const listener: Listener = {
+        refresh,
+        readAgain() {
+          if (!failed) return;
+          failed = false;
+          stop();
+          read();
         },
-        onError,
-        newest,
-      );
+      };
+      listeners.add(listener);
+      refresh();
+      read();
 
       return () => {
-        refreshers.delete(refresh);
+        listeners.delete(listener);
         stop();
       };
     },
@@ -214,7 +261,11 @@ export function withOutbox<T extends { id: string }, Draft>({
       drop(id);
     },
     revise(id, draft) {
-      if (!held(id)) return false;
+      if (!held(id)) {
+        // Not held, so nothing changes here; the edit goes straight to the collection.
+        readAgain();
+        return false;
+      }
       hold({ id, draft });
       return true;
     },

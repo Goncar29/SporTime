@@ -261,8 +261,8 @@ export function createFirestoreBodyLog(
 
   return {
     subscribe: (onData, onError) =>
-      outbox.subscribe((items) => {
-        onData(withHeld(items, store.load()));
+      outbox.subscribe((items, news) => {
+        onData(withHeld(items, store.load()), news);
       }, onError),
     flushNow: outbox.flushNow,
     async save(given) {

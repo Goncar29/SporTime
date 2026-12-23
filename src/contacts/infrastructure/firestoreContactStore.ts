@@ -91,8 +91,8 @@ export function createFirestoreContactStore(
   });
 
   const subscribe: ContactStore["subscribe"] = (onData, onError) =>
-    outbox.subscribe((items) => {
-      onData(withoutId(items));
+    outbox.subscribe((items, news) => {
+      onData(withoutId(items), news);
     }, onError);
 
   /** The list as shown, held writes included, read once. */
@@ -105,8 +105,9 @@ export function createFirestoreContactStore(
         stop?.();
       };
       stop = subscribe(
-        (items) => {
-          if (done) return;
+        (items, news) => {
+          // Known without a read, it may miss the very contact looked for.
+          if (done || news === "unread") return;
           finish();
           resolve(items);
         },

@@ -86,8 +86,8 @@ export function createFirestoreBlockedSenders(
 
   return {
     subscribe: (onData, onError) =>
-      outbox.subscribe((items) => {
-        onData(withoutId(items));
+      outbox.subscribe((items, news) => {
+        onData(withoutId(items), news);
       }, onError),
     /**
      * The outbox reports held blocks and cached lists before Firestore answers, which may miss a

@@ -332,6 +332,8 @@ async function createStoresFactory(
     const history = {
       ...historyLog,
       add: (draft: HistoryDraft) => otherTabs.confirming(historyLog.add(draft)),
+      update: (session: Parameters<typeof historyLog.update>[0]) =>
+        otherTabs.confirming(historyLog.update(session)),
       remove: (id: string) => otherTabs.confirming(historyLog.remove(id)),
     };
     const bodyLog = createFirestoreBodyLog(firestore(), userId, {

@@ -2,6 +2,7 @@
 
 Objective: fix in the features already in production the data-loss flaws found while building muscle corrections (muscle-map.md, D12, L13-L15).
 Branch: fix/silent-data-loss, from main at 8bae6d9.
+Status (2026-12-23): PAUSED by the user after T1. Nothing of this branch is deployed and it has no PR. Resume at T2; see L3.
 
 ## Specs
 
@@ -23,10 +24,38 @@ Branch: fix/silent-data-loss, from main at 8bae6d9.
 
 ## Tasks
 
-- [ ] T1 (S2.1, S2.5, D2) Failed reads in the shared list and outbox; history edits held for the other tabs. Audit every other live list and every other write in main.tsx for the same two flaws. Route: worker, test-first; risk 1, own commit. Commit:
+- [x] T1 (S2.1, S2.5, D2) Failed reads in the shared list and outbox; history edits held for the other tabs. Audit every other live list and every other write in main.tsx for the same two flaws. Route: worker, test-first; risk 1, own commit. Commit: see L2
 - [ ] T2 (S2.2-S2.4, D3, D4) Durable removals in contacts, blocked people and My body; My body's late refusals and writes after a discard. Audit removals in saved workouts, routines and history. Route: worker after T1, test-first; risk 1, own commit. Commit:
 - [ ] T3 Reviews, independent verify, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
 
 - L1 (2026-12-23): Opened from the findings recorded in muscle-map.md L13-L15 and in the reports of T4a2 and T4a2b. PR #50 was merged (8bae6d9, same tree as the tested 24ab5f7) and hosting:live deployed; the live bundle has the correction texts and the hammer fix, and no fake auth.
+- L2 (2026-12-23): T1 by gentle-ai-worker, test-first. S2.1 and S2.5 done; nothing of T2 started.
+  - S2.1 reproduced with the real App, adapters and outboxes over `deviceFirestore.ts` (now with the queries, updates and lasting read failures these features need), in `src/app/FailedReads.test.tsx`. What the user lost, after any save, once the failure notice had gone:
+    - Contacts, blocked people, My body: the new item showed for a moment and vanished. If the read failed before its first answer, the list was then empty ("No entries yet" in My body). A person just blocked was offered to be blocked again.
+    - History: a session just finished vanished once sent; a deleted one stayed listed; an edited one showed its old values under "Changes saved.".
+    - Saved workouts and routines had it as well (found in the audit; not in S2).
+    - Nothing was lost on the server: it was the screen that lied, until a reload.
+  - Fix, in the shared code: the outbox tells what it knows after a failure as `"unread"` (`ListNews`, liveList.ts), and any change made here (save, edit, removal, or a held write being sent) starts one new read. `useLiveList` and `useNewestList` keep the failure until a read answers, show the unread items with it, and stay loading while a read is tried again. The contacts, blocked and body adapters pass the news on. Adding a contact no longer takes unread items for the whole list. A failed page of a long list no longer hides a bigger one that answered.
+  - S2.5: the edit was already guarded, so a normal sign-out waits for it and warns. What was missing: after "Sign out anyway" in one tab, the other tab dropped an unsent edit and went to sign-in without a word. main.tsx now follows it with `confirming`, and the tab says "Couldn't save: you signed out in another tab.".
+  - RED: 19 App tests, 10 shared tests and 1 emulator test, each on the code without its fix. The two App tests added later (a repeated contact, a held block) had no RED run; mutations check them.
+  - Mutations: 17 in all, every one caught and restored. Two survived at first (the held item in `useNewestList`, the blocked adapter dropping the news) and led to stronger tests.
+  - Differential: the shared tests as they were on main pass on the new code, and 400 random sequences without failures give the same news, reads, writes and renders on both versions. No existing assertion was changed; helpers in the two hook tests gained options.
+  - Checks: vp check clean; unit 2399/2399; e2e 76/76; emulator e2e 69/69. An earlier emulator run ended 67/69 with ENOENT on Playwright's trace files, because the worker ran the other e2e suite at the same time in the same `test-results/`; run alone, it passed.
+  - Audit, reported from reading the code and not changed:
+    - FindByEmailSwitch.tsx:41 and ShareContactScreen.tsx:54 clear a failed read when the switch is changed, and nothing reads it again until the screen is reopened: the switch may show the old value without a notice. One document, no outbox, so the shared fix does not cover it.
+    - `update` of a workout, routine or session still held from an earlier visit settles at once (`if (!sent) return`), so "Sign out anyway" elsewhere drops it without a notice. Same for any write held from an earlier visit.
+    - Before the first answer, held items are still shown alone, by design. TrainingScreen.tsx:137 takes them for the whole history, so it may celebrate a record that is not one; adding a contact may miss a repeated one or the limit of 50.
+    - History, Saved and Routines have no "Try again": they read again when something is changed, or History when it is reopened.
+    - receiveInbox.ts: after its read or the blocked list's fails, nothing is received until the next page load, by design. A copy the user deletes (`discard`) is not followed by `confirming`; if lost, it only shows again.
+    - A page asked for with Show more whose read fails while the smaller one stays live: the next news of the smaller one clears the notice, and Show more does nothing until something is changed here.
+    - Muscle corrections are untouched: their adapter reads Firestore itself and tells who answered, which the shared code does not, so nothing there was redundant.
+  - Not proven: a listener failing in a real browser (the emulator tests do not make one fail); a phone.
+- L3 (2026-12-23): The parent reviewed the T1 diff (outbox, both list hooks, the three adapters, main.tsx) and committed it. The user asked to save the progress and continue another time: "cuando termine revisa el resultado y guarda el progreso, continuaremos en otro momento".
+  - Checks on T1: vp check passes; unit tests 2399/2399 with no unhandled errors; e2e 76/76; emulator e2e 69/69. 17 mutations, all caught in the end. Rules unchanged.
+  - Not done yet for T1: native review, independent verify, and a try in a real browser with a listener that fails. They belong to T3.
+  - Next, in this order:
+    1. T2, as written. Its audit should also cover the removals and edits listed in L2 as "Reported", above all: editing an item still held from an earlier visit settles at once (firestoreWorkoutLibrary.ts:131, firestoreRoutineLibrary.ts:180, firestoreHistoryLog.ts:170), so "Sign out anyway" in another tab drops it without a word.
+    2. Decide which other "Reported" rows of L2 to fix here. Suggested: that one, and held items passing for the whole list before the first answer (TrainingScreen.tsx:137 can celebrate a false record). The rest can wait.
+    3. T3, then muscle map T4b.
