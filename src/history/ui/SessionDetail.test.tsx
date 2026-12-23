@@ -646,6 +646,7 @@ describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", 
     expect(exercise(1).getByLabelText("Exercise name")).toHaveAttribute("maxlength", "40");
   });
 
+  // Finding buttons by role among 150 exercises takes jsdom about 6 s on a slow machine.
   it("stops adding exercises at 150", () => {
     startEditing("en", [
       {
@@ -656,7 +657,7 @@ describe("Editing a routine session (history-session-edit T4, S2, S3, S6, S7)", 
     fireEvent.click(form().getByRole("button", { name: "Add exercise" }));
     expect(form().getByRole("button", { name: "Add exercise" })).toBeDisabled();
     expect(form().getByText("150 exercises is the most per session.")).toBeInTheDocument();
-  });
+  }, 30_000);
 
   it("shows why a save failed, such as the session deleted elsewhere, and keeps the typed values", async () => {
     const refusal = Object.assign(new Error("gone"), { code: "not-found" });
