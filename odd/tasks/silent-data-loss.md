@@ -2,7 +2,7 @@
 
 Objective: fix in the features already in production the data-loss flaws found while building muscle corrections (muscle-map.md, D12, L13-L15).
 Branch: fix/silent-data-loss, from main at 8bae6d9.
-Status (2026-12-23): resumed at T2; see L4. Nothing of this branch is deployed and it has no PR.
+Status (2026-12-24): T1-T2d done, on hosting:pruebas, PR open; see L13. Live hosting is untouched.
 
 ## Specs
 
@@ -29,7 +29,7 @@ Status (2026-12-23): resumed at T2; see L4. Nothing of this branch is deployed a
 - [x] T2b (from L3) An edit of an item still held from an earlier visit is followed until it is sent, so "Sign out anyway" in another tab says it was lost (workouts, routines, history); items held here before the first answer never count as the whole history for a record. Route: worker after T2, test-first. Commit: see L7
 - [x] T2c (S2.2, S2.3, D4, from L6) Fix what the independent verify found in T2: a false refused-day notice, and a held removal that deletes a later save. Route: worker after T2b, test-first; risk 1, own commit. Commit: see L8
 - [x] T2d (S2.2, D4, from L9) A held removal never deletes a day saved later elsewhere, also when nothing was known of it; a removal another tab sent settles; nothing held, nothing to wait for. Route: worker, test-first; risk 1, own commit. Commit: see L10
-- [ ] T3 Reviews, independent verify, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+- [x] T3 Reviews, independent verify, pruebas, evidence at phone size, PR. Route: parent. Evidence: see L11-L13
 
 ## Log
 
@@ -104,3 +104,5 @@ Status (2026-12-23): resumed at T2; see L4. Nothing of this branch is deployed a
   - Tried and reverted by the parent: dropping an unblock that does not know which block it undoes. The Blocked screen only lists blocks this device knows, so a user cannot make one, and seven S2.2 tests rely on it. The worker's random runs, which unblock blindly, lose renamed blocks that way (46 of 124).
 - L11 (2026-12-23): Final independent verify, at 3be7505: fit for release as far as it can tell; findings 1, 3 and 5 of L9 are gone and no save or block is lost in its random sequences. Two new minor ones, accepted: a removed contact that another offline tab took into Firestore's queue is counted as done in the first tab, so after "Sign out anyway" only the tab that signs out warns of it; and a removal discarded within milliseconds of a deletion elsewhere that then fails is counted as done. Full suites on 3be7505: unit 2602, e2e 76/76, emulator e2e 78/78.
 - L12 (2026-12-24): Native review of T2c and T2d together (2e1e3b7..3be7505; risk, resilience, reliability): approved, no blocking finding. T1, T2 and T2b had the parent's review and the independent verifies only: all of them together exceed the native review's size. Advisory, for later: with more than 100 held days handed over before the server answers, the refusals of the oldest are not told (two lenses); a fast device clock (L10); a contact's removal taken over by another offline tab counts as done (L11).
+- L13 (2026-12-24): On hosting:pruebas (index-D9Z2x5i5.js, same as the local build), Brave at 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firestore. 12 of 12 checks passed, with screenshots: a day of My body deleted while the calls to the server hang is hidden, held on the device, and stays deleted after closing and reopening the app and one more reload; a save after a held removal wins; "Sign out" with a removal held warns, and "Cerrar sesión igual" makes the other tab say "No se pudo guardar: se cerró la sesión en otra pestaña.". The test days were removed; the user's own data was not touched. Contacts and blocked people were not tried there, only in Chrome over the emulator. Not proven: a physical phone, a listener that fails in a real browser.
+  - Left for the user to decide: the same flaw of S2.2 in saved workouts, routines and history (L5), as a separate change.
