@@ -123,7 +123,7 @@ export function RoutinesScreen({
       </button>
 
       {routines === null && <p className={styles.empty}>{t.loading}</p>}
-      {routines?.length === 0 && <p className={styles.empty}>{t.noRoutines}</p>}
+      {routines?.length === 0 && !onShowMore && <p className={styles.empty}>{t.noRoutines}</p>}
       {routines && routines.length > 0 && (
         <ul className={styles.list} aria-label={t.routines}>
           {routines.map((routine) => (
@@ -187,7 +187,7 @@ export function RoutinesScreen({
           ))}
         </ul>
       )}
-      {routines && routines.length > 0 && onShowMore && (
+      {routines && onShowMore && (
         <button type="button" className={styles.showMore} onClick={onShowMore}>
           {t.showMore}
         </button>

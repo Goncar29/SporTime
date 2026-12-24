@@ -39,6 +39,8 @@ interface Read<T> {
   subscribe: SubscribeToNewest<T>;
   count: number;
   latest: T[] | null;
+  /** Older items are left though `latest` has fewer than asked for (OnListData). */
+  more: boolean;
   /** `latest` is no answer: only what is known here since a read failed (ListNews). */
   unread: boolean;
   /** The read failed and has not answered since. */
@@ -48,19 +50,22 @@ interface Read<T> {
   stop: () => void;
 }
 
-const shown = <T>(items: T[], count: number): Shown<T> => ({
-  items: items.slice(0, count),
+const hasMore = <T>({ latest, count, more }: Pick<Read<T>, "latest" | "count" | "more">) =>
+  more || (latest !== null && latest.length > count);
+
+const shown = <T>(items: T[], read: Pick<Read<T>, "latest" | "count" | "more">): Shown<T> => ({
+  items: items.slice(0, read.count),
   failed: false,
   failure: null,
-  hasMore: items.length > count,
+  hasMore: hasMore(read),
 });
 
 /** What is known without an answer, shown only with a failure, as useLiveList does. */
 const shownUnread = <T>(
-  { latest, count }: Pick<Read<T>, "latest" | "count">,
+  read: Pick<Read<T>, "latest" | "count" | "more">,
   failure: Shown<T>["failure"],
 ): Shown<T> => ({
-  ...(latest === null || latest.length === 0 ? loading<T>() : shown(latest, count)),
+  ...(read.latest === null || read.latest.length === 0 ? loading<T>() : shown(read.latest, read)),
   failed: true,
   failure,
 });
@@ -98,6 +103,7 @@ export function useNewestList<T>(
       subscribe,
       count: wanted,
       latest: null,
+      more: false,
       unread: false,
       failed: false,
       onAnswer: () => undefined,
@@ -106,7 +112,7 @@ export function useNewestList<T>(
     const show = (from: Read<T>, items: T[]) => {
       if (from.unread || from.failed) {
         setState((current) => (current.failed ? shownUnread(from, current.failure) : current));
-      } else setState(shown(items, from.count));
+      } else setState(shown(items, from));
     };
     // Shows the bigger read once it has at least as many as the one for fewer; until then, the
     // one for fewer, still live. One that failed is not, so any answer of the bigger replaces it.
@@ -124,15 +130,16 @@ export function useNewestList<T>(
         earlier = null;
       }
       if (read.latest === null) return;
-      answered.current = { count: wanted, hasMore: read.latest.length > wanted };
+      answered.current = { count: wanted, hasMore: hasMore(read) };
       show(read, read.latest);
     };
     read.onAnswer = update;
     if (earlier) earlier.onAnswer = update;
     let stopped = false;
     const stop = subscribe(
-      (items, news) => {
+      (items, news, more) => {
         read.latest = items;
+        read.more = more === true;
         read.unread = news === "unread";
         if (!read.unread) read.failed = false;
         read.onAnswer();

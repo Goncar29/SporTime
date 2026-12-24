@@ -24,6 +24,8 @@ export interface RetryableLiveList<T> extends LiveList<T> {
    * be only what this device holds or last knew. A store that does not say so counts as answering.
    */
   answered: boolean;
+  /** Older items are left though fewer than the read asks for are told (OnListData). */
+  more?: true;
 }
 
 type State<T> = Omit<RetryableLiveList<T>, "retry">;
@@ -50,7 +52,7 @@ export function useLiveList<T>(
     /** Known without an answer to this read: shown only with a failure, never as the list. */
     let known: T[] | null = null;
     return subscribe(
-      (items, news) => {
+      (items, news, more) => {
         if (news === "unread") {
           // An empty list nobody read would be a guess.
           const unread = items.length > 0 ? items : null;
@@ -59,13 +61,20 @@ export function useLiveList<T>(
           return;
         }
         failed.current = false;
-        setState({ items, failed: false, failure: null, answered: news !== "beforeAnswer" });
+        setState({
+          items,
+          failed: false,
+          failure: null,
+          answered: news !== "beforeAnswer",
+          ...(more && { more }),
+        });
       },
       (error: unknown) => {
         const failure = reportStoreFailure(operation, error);
         failed.current = true;
         const unread = known;
         setState((current) => ({
+          ...current,
           items: current.items ?? unread,
           failed: true,
           failure,

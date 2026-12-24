@@ -1,5 +1,5 @@
 import type { SubscribeToNewest } from "./liveList";
-import { withOutbox, type HeldWrites, type OutboxStore, type Pending } from "./outbox";
+import { withOutbox, type HeldWrites, type Outbox, type OutboxStore, type Pending } from "./outbox";
 
 /**
  * That an item is to be removed, as this device holds it until Firestore has it. Always said by
@@ -22,6 +22,11 @@ export interface HeldRemovals extends OutboxStore<Removal> {
    * one no longer held was always sent or replaced.
    */
   session?: () => string | null;
+  /**
+   * Calls `listener` with the id of each item another tab removes, also when that removal has been
+   * sent and dropped by the time this tab is told. Returns the unsubscribe function.
+   */
+  onRemovedElsewhere?: (listener: (id: string) => void) => () => void;
 }
 
 /** Exactly the marker of this item's removal, and nothing else. */
@@ -195,6 +200,12 @@ interface Options<T, Draft> {
   handed?: OutboxStore<HandedOver> | undefined;
   /** What the items are, for the developer's log. */
   what: string;
+  /** Only for items created under a new id each; the others are saved whole under a known one. */
+  created?: {
+    newId: () => string;
+    /** As the outbox's own option. */
+    saysBeforeAnswer?: boolean | undefined;
+  };
 }
 
 /** The server's answer to a change, kept apart so that nobody waits for it by accident. */
@@ -214,6 +225,21 @@ export interface RemovableItems<T, Draft> extends HeldWrites {
   held: () => Pending<Draft | Removal>[];
 }
 
+/** What createCreatedItems builds on. */
+export interface CreatedItemsCore<T, Draft> extends Omit<RemovableItems<T, Draft>, "save"> {
+  /** Creates an item. Resolves like the changes of the others. */
+  add: (draft: Draft) => Promise<Change>;
+  /** Asked only of items not being removed: a removal is held in it like a save. */
+  outbox: Pick<Outbox<T, Draft>, "revise" | "follow">;
+  /** Whether the item is being removed, here or in another tab. */
+  isRemoved: (id: string) => boolean;
+  /**
+   * How many times this page has known of a removal of the item, its own or another tab's, so that
+   * whoever waited can tell one that came and went meanwhile.
+   */
+  timesRemoved: (id: string) => number;
+}
+
 function answerLater(answer: Promise<void>): Change {
   // Read by whoever wants it, maybe much later; until then a refusal must not count as unhandled.
   answer.catch(() => undefined);
@@ -229,7 +255,27 @@ function answerLater(answer: Promise<void>): Change {
  * where a later change made in any tab replaces it, and never in a page's Firestore, where a
  * removal could no longer be taken back.
  */
-export function createRemovableItems<T extends { id: string }, Draft>({
+export function createRemovableItems<T extends { id: string }, Draft>(
+  options: Omit<Options<T, Draft>, "created">,
+): RemovableItems<T, Draft> {
+  const { subscribe, flushNow, save, remove, held } = createItems<T, Draft>(options);
+  return { subscribe, flushNow, save, remove, held };
+}
+
+/**
+ * The same removals for items created under a new id each and then edited where they are stored
+ * (durable-removals D4, D6). The saves go as through any outbox: a copy of one in Firestore's cache
+ * does mean that it was sent. An id is never used again, so nothing follows a removal but another
+ * one, and whatever waited here for the item is settled by it.
+ */
+export function createCreatedItemsCore<T extends { id: string }, Draft>(
+  options: Options<T, Draft> & Required<Pick<Options<T, Draft>, "created">>,
+): CreatedItemsCore<T, Draft> {
+  const { save: _save, ...items } = createItems<T, Draft>(options);
+  return items;
+}
+
+function createItems<T extends { id: string }, Draft>({
   store: saves,
   removals,
   parse,
@@ -240,7 +286,8 @@ export function createRemovableItems<T extends { id: string }, Draft>({
   onEarlierSaveRefused,
   handed = memoryStore(),
   what,
-}: Options<T, Draft>): RemovableItems<T, Draft> {
+  created,
+}: Options<T, Draft>): RemovableItems<T, Draft> & CreatedItemsCore<T, Draft> {
   type Held = Draft | Removal;
   const store: OutboxStore<Held> = removals
     ? withHeldRemovals(saves, removals)
@@ -277,6 +324,11 @@ export function createRemovableItems<T extends { id: string }, Draft>({
   const marks = createMarks(handed);
   /** The removals made on this page with the account ready, which never waited here. */
   const unwaited = new Set<string>();
+  /** How many times each item was known to be removed; only for created ones. */
+  const removedTimes = new Map<string, number>();
+  const countRemoval = (id: string) => {
+    if (created) removedTimes.set(id, (removedTimes.get(id) ?? 0) + 1);
+  };
   let ready = false;
   const nowReady = async () => {
     ready = await whenReady();
@@ -373,12 +425,16 @@ export function createRemovableItems<T extends { id: string }, Draft>({
     parse,
     removes: isRemoval,
     newestFirst,
+    saysBeforeAnswer: created?.saysBeforeAnswer ?? false,
     collection: {
       subscribe: collection.subscribe,
-      newId: () => {
-        throw new Error("These items are always saved under their own id");
-      },
+      newId:
+        created?.newId ??
+        (() => {
+          throw new Error("These items are always saved under their own id");
+        }),
       put(id, change) {
+        if (created && !isRemoval(id, change)) return collection.set(id, change);
         const { outdated } = collection;
         const waited = isRemoval(id, change) && !unwaited.has(id);
         if (outdated && waited && !(cleared.has(id) && same(id, cleared.get(id), change))) {
@@ -448,6 +504,7 @@ export function createRemovableItems<T extends { id: string }, Draft>({
           return true;
         }
         const held = heldDraft(id);
+        if (created && !isRemoval(id, held)) return collection.shows(id, held as Draft);
         if (held === undefined) return false;
         const sent = written.get(id);
         // Not sent yet, or it replaced another while that was handed over.
@@ -469,6 +526,17 @@ export function createRemovableItems<T extends { id: string }, Draft>({
     });
   }
 
+  /**
+   * Handed to Firestore's cache now, where a sign-out in another tab waits for the server. Settled
+   * before the account is ready, another tab took the change over, or a removal of the item
+   * replaced it: nothing is left to wait for.
+   */
+  const handedOver = async (answer: Promise<void>) => {
+    const flushed = flush();
+    const settled = answer.catch(() => undefined);
+    await Promise.race([flushed, settled.then(() => (ready ? flushed : undefined))]);
+  };
+
   /** Holds the change on this device, then hands it to Firestore. */
   const make = async (id: string, change: Held): Promise<Change> => {
     // A new version, even if it is the same as one the server has answered.
@@ -477,6 +545,11 @@ export function createRemovableItems<T extends { id: string }, Draft>({
     marks.forget(id);
     if (ready && isRemoval(id, change)) unwaited.add(id);
     else unwaited.delete(id);
+    if (created && !answers.has(id)) {
+      // Whoever waits for the save or an edit it replaces has nothing left to hear.
+      outbox.settle(id);
+      countRemoval(id);
+    }
     // A change of this item still held here sends this version instead, and answers for both.
     const earlier = answers.get(id);
     const answer = earlier && outbox.revise(id, change) ? earlier : outbox.add(change, id);
@@ -492,11 +565,7 @@ export function createRemovableItems<T extends { id: string }, Draft>({
       waitingHere.set(id, { removal: change, session: session() });
       following ??= store.subscribe?.(settleTakenOver);
     } else waitingHere.delete(id);
-    // Handed to Firestore's cache now, where a sign-out in another tab waits for the server.
-    const handedOver = flush();
-    const settled = answer.catch(() => undefined);
-    // Settled before the account is ready, another tab took it over: nothing is left to wait for.
-    await Promise.race([handedOver, settled.then(() => (ready ? handedOver : undefined))]);
+    await handedOver(answer);
     return made;
   };
 
@@ -513,7 +582,41 @@ export function createRemovableItems<T extends { id: string }, Draft>({
     return removed;
   };
 
+  /** Set while this page waits to send what another tab removed. */
+  let willSend = false;
+  /**
+   * Another tab removed an item: what this page waits to hear of it is superseded, and it sends the
+   * removal too, as that tab may be closed or stalled. After a while, as most are sent at once.
+   */
+  const hearRemoval = async (id: string) => {
+    // Removed here too, this page's own removal hears of it.
+    if (!answers.has(id)) {
+      countRemoval(id);
+      outbox.settle(id);
+    }
+    if (willSend || !retry) return;
+    willSend = true;
+    await retry.wait(FIRST_RETRY_MS);
+    willSend = false;
+    await flushAgain();
+  };
+  if (created && removals) {
+    removals.load().forEach(({ id }) => {
+      countRemoval(id);
+    });
+    removals.onRemovedElsewhere?.((id) => void hearRemoval(id));
+  }
+
   return {
+    outbox,
+    async add(draft) {
+      const answer = outbox.add(draft);
+      const made = answerLater(answer);
+      await handedOver(answer);
+      return made;
+    },
+    isRemoved: (id) => isRemoval(id, heldDraft(id)),
+    timesRemoved: (id) => removedTimes.get(id) ?? 0,
     subscribe: outbox.subscribe,
     async flushNow() {
       const left = await flush();

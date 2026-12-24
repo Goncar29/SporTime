@@ -8,7 +8,9 @@ import { FirebaseError } from "firebase/app";
  * answers from the cache, empty on a device that never synced, and says so in its metadata; a
  * confirmation that changes no document is only told to those who ask for metadata changes.
  * Contacts, blocked senders, the body log, the history, workouts and routines run over it too
- * (silent-data-loss D5), with the queries and updates they use.
+ * (silent-data-loss D5), with the queries, updates, batches, counts and transactions they use. As
+ * in Firestore, a document or a list asked of the server comes with this device's queued writes
+ * on top, while a count or a transaction knows only what the server has.
  *
  * Use it with `vi.mock("firebase/firestore", async () => (await import(...)).firestoreModule)`.
  */
@@ -22,6 +24,7 @@ interface Query {
   path: string;
   order?: { field: string; descending: boolean };
   most?: number;
+  filters?: ((data: Data) => boolean)[];
 }
 interface Mutation {
   path: string;
@@ -29,6 +32,8 @@ interface Mutation {
   data: Data | null;
   /** Only changes these fields of a document that exists; refused when the server has none. */
   update: boolean;
+  /** Every path of its batch, taken or refused together; none when it was written alone. */
+  batch?: string[];
   resolve: () => void;
   reject: (error: Error) => void;
 }
@@ -100,8 +105,9 @@ const ofCollection = (path: string, collection: string) =>
   path.startsWith(`${collection}/`) && !path.slice(collection.length + 1).includes("/");
 const idOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-function view(): Map<string, Data> {
-  const docs = new Map(cache);
+/** What was last known of the server, or what it has, with the writes still queued here. */
+function view(known: ReadonlyMap<string, Data> = cache): Map<string, Data> {
+  const docs = new Map(known);
   for (const { path, data, update } of queue) {
     if (data === null) docs.delete(path);
     else if (!update) docs.set(path, data);
@@ -152,9 +158,9 @@ const tellAll = () => {
 /** The server answers everything this device sent, in order, and what it listens to. */
 function sync() {
   if (!started || !online) return;
-  for (const { path, data, update, resolve, reject } of queue.splice(0)) {
+  for (const { path, data, update, batch, resolve, reject } of queue.splice(0)) {
     // The rules read the stored document first, so updating one that is gone is refused as well.
-    if (refused(path) || (update && !server.has(path))) {
+    if ((batch ?? [path]).some((each) => refused(each)) || (update && !server.has(path))) {
       reject(new FirebaseError("permission-denied", "refused"));
       continue;
     }
@@ -187,6 +193,19 @@ const syncLater = () => {
   }, 0);
 };
 
+/** Asked of the server, which nobody reaches offline; an answer that throws is a refusal. */
+const askServer = <T>(answer: () => T) =>
+  new Promise<T>((resolve, reject) => {
+    run(() => {
+      try {
+        if (!online) throw new FirebaseError("unavailable", "offline");
+        resolve(answer());
+      } catch (error) {
+        reject(error as Error);
+      }
+    });
+  });
+
 const write = ({ path }: Ref, data: Data | null, update = false) =>
   new Promise<void>((resolve, reject) => {
     run(() => {
@@ -205,7 +224,16 @@ export const firestoreModule = {
     const above = segments.slice(0, -1);
     return { path: [...(parent.path ? [parent.path] : []), ...above, id].join("/"), id };
   },
-  query: (from: Query, ...parts: Partial<Query>[]): Query => Object.assign({}, from, ...parts),
+  query: (from: Query, ...parts: Partial<Query>[]): Query =>
+    Object.assign({}, from, ...parts, {
+      filters: [from, ...parts].flatMap(({ filters = [] }) => filters),
+    }),
+  where: (field: string, operator: ">=" | "<", value: number): Partial<Query> => ({
+    filters: [
+      (data) =>
+        operator === "<" ? (data[field] as number) < value : (data[field] as number) >= value,
+    ],
+  }),
   orderBy: (field: string, direction = "asc"): Partial<Query> => ({
     order: { field, descending: direction === "desc" },
   }),
@@ -215,6 +243,73 @@ export const firestoreModule = {
   setDoc: (ref: Ref, data: Data) => write(ref, data),
   updateDoc: (ref: Ref, data: Data) => write(ref, data, true),
   deleteDoc: (ref: Ref) => write(ref, null),
+  /** Only deletions, which is what the app batches. */
+  writeBatch: () => {
+    const paths: string[] = [];
+    return {
+      delete({ path }: Ref) {
+        paths.push(path);
+      },
+      commit: () =>
+        new Promise<void>((resolve, reject) => {
+          run(() => {
+            paths.forEach((path, index) => {
+              const last = index === paths.length - 1;
+              const done = last ? { resolve, reject } : { resolve() {}, reject() {} };
+              queue.push({ path, data: null, update: false, batch: paths, ...done });
+            });
+            tellAll();
+            syncLater();
+          });
+        }),
+    };
+  },
+  /** One attempt. Another write of what it read, before it commits, has it refused. */
+  runTransaction: async <T>(
+    _db: unknown,
+    update: (transaction: {
+      get: (ref: Ref) => Promise<{ exists: () => boolean }>;
+      set: (ref: Ref, data: Data) => void;
+    }) => Promise<T>,
+  ) => {
+    const read = new Map<string, Data | undefined>();
+    const sets: [string, Data][] = [];
+    const result = await update({
+      get: ({ path }) =>
+        askServer(() => {
+          const data = server.get(path);
+          read.set(path, data);
+          return { exists: () => data !== undefined };
+        }),
+      set({ path }, data) {
+        sets.push([path, data]);
+      },
+    });
+    await askServer(() => {
+      if ([...read].some(([path, data]) => server.get(path) !== data)) {
+        throw new FirebaseError("failed-precondition", "changed since it was read");
+      }
+      if (sets.some(([path]) => refused(path))) {
+        throw new FirebaseError("permission-denied", "refused");
+      }
+      sets.forEach(([path, data]) => {
+        server.set(path, data);
+        takenAt.set(path, Date.now());
+        taken.push(path);
+      });
+      if (sets.length > 0) syncLater();
+    });
+    return result;
+  },
+  /** Knows nothing of the writes queued here. */
+  getCountFromServer: (query: Query) =>
+    askServer(() => {
+      const count = [...server].filter(
+        ([path, data]) =>
+          ofCollection(path, query.path) && (query.filters ?? []).every((passes) => passes(data)),
+      ).length;
+      return { data: () => ({ count }) };
+    }),
   getDocFromCache: (ref: Ref) =>
     new Promise((resolve, reject) => {
       run(() => {
@@ -228,7 +323,9 @@ export const firestoreModule = {
     new Promise((resolve, reject) => {
       run(() => {
         const answer = () => {
-          const data = withServerTimes(path, server.get(path));
+          const stored = view(server).get(path);
+          const isQueued = queue.some((each) => each.path === path);
+          const data = isQueued ? stored : withServerTimes(path, stored);
           if (online) resolve({ exists: () => data !== undefined, data: () => data });
           else reject(new FirebaseError("unavailable", "offline"));
         };
@@ -240,7 +337,7 @@ export const firestoreModule = {
   getDocsFromServer: (query: Query) =>
     new Promise((resolve, reject) => {
       run(() => {
-        const docs = [...server]
+        const docs = [...view(server)]
           .filter(([path]) => ofCollection(path, query.path))
           .sort(compare(query))
           .slice(0, query.most)

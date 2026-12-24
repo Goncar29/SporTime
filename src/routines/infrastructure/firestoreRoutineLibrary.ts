@@ -16,11 +16,14 @@ import {
   type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
-import { withOutbox, type HeldWrites, type OutboxStore } from "../../shared/application/outbox";
+import { createCreatedItems } from "../../shared/application/createdItems";
+import type { HeldRemovals } from "../../shared/application/heldRemovals";
+import type { HeldWrites, OutboxStore } from "../../shared/application/outbox";
 import { storeFailureCode } from "../../shared/domain/storeFailure";
 import { isInLocalCache } from "../../shared/firebase/localCache";
 import {
   browserConnectivity,
+  waitFor,
   type Connectivity,
 } from "../../shared/infrastructure/browserConnectivity";
 import type { ReceivedRoutines, RoutineLibrary } from "../application/ports";
@@ -28,6 +31,8 @@ import { parseRoutine, toStoredRoutine, type Routine, type RoutineDraft } from "
 
 interface Durability {
   store: OutboxStore<RoutineDraft>;
+  /** Routines removed on this device and not yet handed to Firestore, kept across page loads. */
+  removals?: HeldRemovals;
   whenReady: () => Promise<boolean>;
   /**
    * Runs a change until it is stored on this device, holding off a sign-out in another tab, or
@@ -40,16 +45,13 @@ interface Durability {
   connectivity?: Connectivity;
 }
 
-const waitFor = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
 /** How long to wait before asking an unreachable server again: doubling, at most 30 s. */
 const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 30_000;
 
 const runAtOnce = <T>(write: () => Promise<T>) => write();
+
+const never = () => new Promise<never>(() => undefined);
 
 /**
  * Why a received routine's transaction is tried again, for as long as it takes: the server could
@@ -66,12 +68,8 @@ const UNREACHED = new Set(["unavailable", "deadline-exceeded"]);
 const CONFLICTS = new Set(["aborted", "failed-precondition", "already-exists"]);
 const MOST_CONFLICTS = 5;
 
-/** The server's answer, kept apart so the guard does not wait for it. */
-function answerLater(answer: Promise<void>): { answer: Promise<void> } {
-  // Read after the guard ends; until then a refusal must not count as unhandled.
-  answer.catch(() => undefined);
-  return { answer };
-}
+const noLongerExists = (cause?: unknown) =>
+  Object.assign(new Error("The routine no longer exists"), { code: "not-found", cause });
 
 /**
  * The server checks the rules before it checks that the document exists, and the update rule
@@ -85,17 +83,19 @@ async function explainRefusal(ref: DocumentReference, error: unknown): Promise<u
   } catch {
     return error;
   }
-  return Object.assign(new Error("The routine no longer exists"), {
-    code: "not-found",
-    cause: error,
-  });
+  return noLongerExists(error);
 }
 
+/**
+ * A removal is held on this device until Firestore has it, like a save (durable-removals S3), and
+ * until then its routine is neither listed nor received again (D5).
+ */
 export function createFirestoreRoutineLibrary(
   db: Firestore,
   userId: string,
   {
     store,
+    removals,
     whenReady,
     guard = runAtOnce,
     wait = waitFor,
@@ -113,14 +113,20 @@ export function createFirestoreRoutineLibrary(
       (snapshot) => !snapshot.exists() || snapshot.data()?.receivedFrom !== undefined,
       () => true,
     );
-  /** Firestore answers in order, so once this read answers, the change before it is in the cache. */
-  const inLocalCache = (ref: DocumentReference) => getDocFromCache(ref).catch(() => undefined);
+  /** The last removal given to Firestore, which first reads its cache to know what goes with it. */
+  let removing: Promise<unknown> = Promise.resolve();
 
-  const outbox = withOutbox<Routine, RoutineDraft>({
+  const items = createCreatedItems<Routine, RoutineDraft>({
     store,
+    removals,
     whenReady,
+    guard,
+    retry: { wait, connectivity },
     parse: parseRoutine,
     newestFirst: (a, b) => b.createdAt - a.createdAt,
+    gone: noLongerExists,
+    explainRefusal: (id, error) => explainRefusal(doc(routines, id), error),
+    what: "routines",
     collection: {
       subscribe(onData, onError, newest) {
         // Asked for a number, it reads only that many (T38): from the server online, and from this
@@ -138,62 +144,52 @@ export function createFirestoreRoutineLibrary(
         );
       },
       newId: () => doc(routines).id,
-      async put(id, draft) {
+      asStored: toStoredRoutine,
+      async set(id, draft) {
         await setDoc(doc(routines, id), toStoredRoutine(draft));
       },
-      has: (id) => isInLocalCache(() => getDocFromCache(doc(routines, id))),
+      update(id, draft) {
+        const stored = toStoredRoutine(draft);
+        // It merges top-level fields, so notes or groups the edit cleared must be removed explicitly.
+        return updateDoc(doc(routines, id), {
+          ...stored,
+          notes: stored.notes ?? deleteField(),
+          groups: stored.groups ?? deleteField(),
+        });
+      },
+      async remove(id) {
+        const ref = doc(routines, id);
+        const received = mayBeReceived(ref);
+        removing = received;
+        if (!(await received)) {
+          await deleteDoc(ref);
+          return;
+        }
+        // Its copy may still be in the inbox (a delete that failed, a page closed in between):
+        // deleted with it, in one write, so receiving it again cannot bring it back (L64 A1).
+        // Deleting a copy that is already gone is fine.
+        const batch = writeBatch(db);
+        batch.delete(ref);
+        batch.delete(doc(inbox, id));
+        await batch.commit();
+      },
+      async isCached(id) {
+        await removing;
+        return isInLocalCache(() => getDocFromCache(doc(routines, id)));
+      },
+      stored: async (id) => (await getDocFromServer(doc(routines, id))).data(),
+      // Its copy would be received again, unless it was never a received one.
+      leavesSomething: async (id, versions) =>
+        (versions.length === 0 || versions.some(({ receivedFrom }) => receivedFrom)) &&
+        (await getDocFromServer(doc(inbox, id))).exists(),
     },
   });
 
   return {
-    subscribe: outbox.subscribe,
-    flushNow: outbox.flushNow,
-    async save(draft) {
-      const { answer } = await guard(async () => {
-        const saved = answerLater(outbox.add(draft));
-        // Handed to Firestore's cache now, where a sign-out in another tab waits for the server.
-        await outbox.flushNow();
-        return saved;
-      });
-      await answer;
-    },
-    async update({ id, ...draft }) {
-      const ref = doc(routines, id);
-      const updateStored = async () => {
-        const stored = toStoredRoutine(draft);
-        // An update, unlike setDoc, fails for a routine deleted elsewhere instead of bringing it back.
-        // It merges top-level fields, so notes or groups the edit cleared must be removed explicitly.
-        const updated = answerLater(
-          updateDoc(ref, {
-            ...stored,
-            notes: stored.notes ?? deleteField(),
-            groups: stored.groups ?? deleteField(),
-          }),
-        );
-        await inLocalCache(ref);
-        return updated;
-      };
-      let sent = await guard(async () => {
-        // Revised first, so a save still waiting in the outbox sends this version and never the old one.
-        const heldHere = outbox.revise(id, draft);
-        // Asked before any wait. Null when it was saved on this page: that save hears the answer.
-        const following = heldHere ? outbox.follow(id) : null;
-        // Once the outbox has handed it to Firestore, or it was never here, Firestore updates it.
-        if (heldHere && !(await isInLocalCache(() => getDocFromCache(ref)))) return { following };
-        return updateStored();
-      });
-      if ("following" in sent) {
-        // The outbox sends this version, and a refusal is of a save: nothing was deleted elsewhere.
-        if (!sent.following || (await sent.following)) return;
-        // Another tab handed Firestore the version before this one, so Firestore updates it.
-        sent = await guard(updateStored);
-      }
-      try {
-        await sent.answer;
-      } catch (error) {
-        throw await explainRefusal(ref, error);
-      }
-    },
+    subscribe: items.subscribe,
+    flushNow: items.flushNow,
+    save: items.add,
+    update: ({ id, ...draft }) => items.update(id, draft),
     async receive({ id, ...draft }) {
       const ref = doc(routines, id);
       const stored = toStoredRoutine(draft);
@@ -208,7 +204,7 @@ export function createFirestoreRoutineLibrary(
         runTransaction(
           db,
           async (transaction) => {
-            if ((await transaction.get(ref)).exists()) return;
+            if ((await transaction.get(ref)).exists() || items.wasRemoved(id)) return;
             transaction.set(ref, stored);
           },
           { maxAttempts: 1 },
@@ -225,7 +221,9 @@ export function createFirestoreRoutineLibrary(
           // Under the account's lock, like any change: a sign-out or deletion in another tab waits
           // for it, or refuses it before it runs.
           await guard(createIfAbsent);
-          return;
+          // Removed here, it never comes back from its copy, which goes with it (durable-removals
+          // D5): not received is not settled, so nobody deletes the copy before that.
+          return items.wasRemoved(id) ? await never() : undefined;
         } catch (error) {
           const code = storeFailureCode(error) ?? "";
           if (CONFLICTS.has(code)) {
@@ -246,28 +244,6 @@ export function createFirestoreRoutineLibrary(
         }
       }
     },
-    async remove(id) {
-      const ref = doc(routines, id);
-      const { answer } = await guard(async () => {
-        outbox.cancel(id);
-        let deleting: Promise<void>;
-        if (await mayBeReceived(ref)) {
-          // Its copy may still be in the inbox (a delete that failed, a page closed in between):
-          // deleted with it, in one write, so receiving it again cannot bring it back (L64 A1).
-          // Deleting a copy that is already gone is fine.
-          const batch = writeBatch(db);
-          batch.delete(ref);
-          batch.delete(doc(inbox, id));
-          deleting = batch.commit();
-        } else {
-          deleting = deleteDoc(ref);
-        }
-        // Also covers a write that was already on its way when it was cancelled.
-        const removed = answerLater(deleting);
-        await inLocalCache(ref);
-        return removed;
-      });
-      await answer;
-    },
+    remove: items.remove,
   };
 }

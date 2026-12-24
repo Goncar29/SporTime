@@ -21,9 +21,17 @@ Branch: fix/durable-removals, from main at b4ed40b (the version in production).
 
 ## Tasks
 
-- [ ] T1 (S2, S3, D1-D7) Durable removals in the three features. Route: worker, test-first; risk 1 and 3, own commit. Commit:
+- [x] T1 (S2, S3, D1-D7) Durable removals in the three features. Route: worker, test-first; risk 1 and 3, own commit. Commit: see L2
 - [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
 
 - L1 (2026-12-24): "continuemos", after "vamos por el pr aparte como dices". Known limits accepted in silent-data-loss.md (L5-L11) hold here too: the same change made again elsewhere cannot be told apart, and tabs of an older version know nothing of held removals.
+- L2 (2026-12-24): T1 by gentle-ai-worker, test-first; reviewed by the parent.
+  - Reproduced on b4ed40b: 92 of 140 new adapter and App tests failed, S2 in the three features, also in Chrome over the emulator.
+  - Design: `createdItems.ts` holds the create, edit and remove logic the three adapters shared, over the engine of heldRemovals.ts; removals under `workoutRemovals`, `routineRemovals` and `historyRemovals`. A removal keeps every version this page showed, held or edited, and one that waited is made only if the server still has one of them. An edit of an item being removed is refused as deleted. Another open tab sends a removal it hears of after about 1 s. Lists read as many more items as removals are held, so Show more and "last 100" stay right.
+  - Random sequences, 1,800 per column, for production, two new tabs, and a new tab next to a production one: removals that came back 17, 0 and 7; edits lost 13 in each; edits after a removal lost silently 14, 0 and 18; later edits elsewhere deleted 52, 51 and 52; changes never settled 20, 0 and 21; items lost without being removed, none. The 18 are edits made in the production tab within milliseconds of a removal.
+  - Accepted: an edit made elsewhere before the removal and not seen here keeps the item; a removal made with the account ready goes to Firestore's own queue, as before, and may delete a later edit from another device.
+  - Mutations: 47, all caught in the end. Contacts, blocked people and My body: 900 sequences alike before and after. No existing assertion changed.
+  - Checks: vp check clean; unit 2761/2761; e2e 76/76; emulator e2e 85/85.
+  - Not proven: a phone; a real production build next to this one; storage full.

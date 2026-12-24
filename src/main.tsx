@@ -202,7 +202,7 @@ async function createStoresFactory(
       signedInEmail,
       unmarkForClearing,
     },
-    { createLocalStorageOutboxStore },
+    { createLocalStorageWorkoutOutbox },
     { createFirestoreWorkoutLibrary },
     { createFirestoreHistoryLog },
     { createLocalStorageHistoryOutboxes },
@@ -210,6 +210,7 @@ async function createStoresFactory(
     { createFirestoreBodyLog },
     { createLocalStorageMuscleCorrectionOutbox },
     { createFirestoreMuscleCorrections },
+    { createLocalStorageRoutineOutbox },
     { createFirestoreRoutineLibrary },
     { createFirestoreDirectoryListing },
     { createLocalStorageContactOutbox },
@@ -231,7 +232,7 @@ async function createStoresFactory(
     { createOtherTabs },
   ] = await Promise.all([
     import("./shared/firebase/firestore"),
-    import("./shared/infrastructure/localStorageOutboxStore"),
+    import("./workouts/infrastructure/workoutOutboxStores"),
     import("./workouts/infrastructure/firestoreWorkoutLibrary"),
     import("./history/infrastructure/firestoreHistoryLog"),
     import("./history/infrastructure/historyOutboxStores"),
@@ -239,6 +240,7 @@ async function createStoresFactory(
     import("./body/infrastructure/firestoreBodyLog"),
     import("./history/infrastructure/muscleCorrectionOutboxStores"),
     import("./history/infrastructure/firestoreMuscleCorrections"),
+    import("./routines/infrastructure/routineOutboxStores"),
     import("./routines/infrastructure/firestoreRoutineLibrary"),
     import("./directory/infrastructure/firestoreDirectoryListing"),
     import("./contacts/infrastructure/contactOutboxStores"),
@@ -265,24 +267,21 @@ async function createStoresFactory(
     const existing = stores.get(userId);
     if (existing) return existing;
     const whenReady = () => accountReady(userId);
-    const workoutOutbox = createLocalStorageOutboxStore<SavedWorkoutDraft>(
-      `sportime.outbox.workouts.${userId}`,
-    );
-    // Timer sessions under the old key, routine sessions under their own, which a tab still on an
-    // older version never reads, so it cannot drop them (T12, S14).
-    const historyOutboxes = createLocalStorageHistoryOutboxes(userId);
-    const routineOutbox = createLocalStorageOutboxStore<RoutineDraft>(
-      `sportime.outbox.routines.${userId}`,
-    );
-    // Contacts, blocks and body log days (T2, S8), each with its removals under a key of their own,
-    // which an older version never reads, so it cannot drop them either, nor erase them: they end
-    // with the session they were made in (silent-data-loss D3). The refused days sit next to theirs
-    // (T5d), and nothing writes them any more once another tab ended the session (S2.4). Neither
-    // does that version erase the marks of the days handed over, which end the same way (T2c).
+    // Each list with its removals under a key of their own, which an older version never reads, so
+    // it cannot drop them, nor erase them: they end with the session they were made in
+    // (silent-data-loss D3, durable-removals D2).
     const sessionEnds = {
       ...signOutSignal,
       beingDeleted: () => otherTabsHere?.get() === "deletingAccount",
     };
+    const workoutOutbox = createLocalStorageWorkoutOutbox(userId, sessionEnds);
+    const routineOutbox = createLocalStorageRoutineOutbox(userId, sessionEnds);
+    // Timer sessions under the old key, routine sessions under their own, which a tab still on an
+    // older version never reads, so it cannot drop them (T12, S14).
+    const historyOutboxes = createLocalStorageHistoryOutboxes(userId, sessionEnds);
+    // Contacts, blocks and body log days (T2, S8). The refused days sit next to theirs (T5d), and
+    // nothing writes them any more once another tab ended the session (S2.4). An older version does
+    // not erase the marks of the days handed over either, which end like the removals (T2c).
     const contactOutbox = createLocalStorageContactOutbox(userId, sessionEnds);
     const blockedOutbox = createLocalStorageBlockedOutbox(userId, sessionEnds);
     const bodyOutbox = createLocalStorageBodyOutbox(userId, sessionEnds);
@@ -293,11 +292,11 @@ async function createStoresFactory(
       signOutSignal.signedOutSinceLoad,
     );
     const discardPendingWrites = () => {
-      workoutOutbox.save([]);
+      workoutOutbox.discard();
       historyOutboxes.discard();
       bodyOutbox.discard();
       muscleCorrectionOutbox.discard();
-      routineOutbox.save([]);
+      routineOutbox.discard();
       contactOutbox.discard();
       blockedOutbox.discard();
     };
@@ -319,7 +318,8 @@ async function createStoresFactory(
     // Each change is followed until the server answers: a sign-out elsewhere that drops one
     // must say so here.
     const workoutLibrary = createFirestoreWorkoutLibrary(firestore(), userId, {
-      store: workoutOutbox,
+      store: workoutOutbox.store,
+      removals: workoutOutbox.removals,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -334,6 +334,7 @@ async function createStoresFactory(
     const historyLog = createFirestoreHistoryLog(firestore(), userId, {
       store: historyOutboxes.store,
       routineStore: historyOutboxes.routineStore,
+      removals: historyOutboxes.removals,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -370,7 +371,8 @@ async function createStoresFactory(
       remove: (exercise: string) => otherTabs.confirming(correctionStore.remove(exercise)),
     };
     const routineLibrary = createFirestoreRoutineLibrary(firestore(), userId, {
-      store: routineOutbox,
+      store: routineOutbox.store,
+      removals: routineOutbox.removals,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -433,7 +435,8 @@ async function createStoresFactory(
         online: () => navigator.onLine,
       });
     // Copies contacts sent move into the routines through the routines' outbox, and leave the inbox
-    // only once the server holds them. Held by a sign-out in another tab like any change, but not
+    // only once the server holds them, and not while their removal is held here, which takes the copy
+    // with it (durable-removals D5). Held by a sign-out in another tab like any change, but not
     // followed by the lost-change check: one lost that way stays in the inbox, to be received again.
     const receiving = createInboxReceiver({
       inbox: createFirestoreInboxReader(firestore(), userId, { guard: otherTabs.guard }),

@@ -9,11 +9,14 @@ export interface RoutineLibrary {
   save(draft: RoutineDraft): Promise<void>;
   /**
    * Replaces a routine's name, notes and stages; its id and createdAt, and so its place in the
-   * list, stay. Settles when the server answers, so callers must not wait for it.
+   * list, stay. Settles when the server answers, so callers must not wait for it. Refused as
+   * `not-found` when it was deleted, or is being removed on this device.
    */
   update(routine: Routine): Promise<void>;
   /**
-   * Settles when the server answers, which never happens offline, so callers must not wait for it.
+   * The routine leaves the list right away, and is held on this device until sent, like a save. One
+   * changed elsewhere before that stays. Settles when the server answers, which never happens
+   * offline, so callers must not wait for it.
    * A routine received from a contact goes with its copy in the inbox, if any is left, so it
    * cannot be received again.
    */
@@ -40,7 +43,7 @@ export interface ReceivedRoutines {
    * write that creates it only if absent and is never held on this device to be sent later
    * (T29 W2): while the server cannot be reached, nothing is written.
    * Resolves only once the server holds that routine; rejects when it was refused.
-   * Never settles offline.
+   * Never settles offline, nor for a routine removed on this device: its copy goes with it.
    */
   receive(routine: Routine): Promise<void>;
 }
