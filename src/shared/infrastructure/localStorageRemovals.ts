@@ -10,6 +10,7 @@ import {
   isOutboxKey,
   outboxItemId,
   outboxItemKey,
+  parsePending,
 } from "./localStorageOutboxStore";
 
 /** What this device knows of the ends of its accounts' sessions, in any tab. */
@@ -59,7 +60,10 @@ function createSessionStore<Draft extends object>(
   key: string,
   { lastSignOut }: SessionEnds,
   isReadable: (id: string, raw: unknown) => raw is Draft,
-): OutboxStore<Draft> {
+): OutboxStore<Draft> & {
+  /** Calls `listener` with each write another tab makes, even if it is no longer held. */
+  onWriteElsewhere: (listener: (item: Pending<Draft>) => void) => () => void;
+} {
   const stored = createLocalStorageOutboxStore<Draft & OfSession>(key);
   const current = ({ id, draft }: Pending<unknown>): Pending<Draft>[] => {
     if (typeof draft !== "object" || draft === null) return [];
@@ -92,6 +96,18 @@ function createSessionStore<Draft extends object>(
       stored.remove?.(id);
     },
     subscribe: (listener) => onChangeElsewhere(key, listener),
+    onWriteElsewhere(listener) {
+      const onStorage = ({ key: name, newValue }: StorageEvent) => {
+        const id = name === null || newValue === null ? null : outboxItemId(key, name);
+        if (id === null) return;
+        const written = parsePending(newValue);
+        if (written?.id === id) current(written).forEach(listener);
+      };
+      window.addEventListener("storage", onStorage);
+      return () => {
+        window.removeEventListener("storage", onStorage);
+      };
+    },
   };
 }
 
@@ -157,21 +173,27 @@ function giveWayToSavesElsewhere<Draft>(
  * Items removed on this device and not yet handed to Firestore, under a key of their own: a tab
  * still running a version from before them reads the saves' key, cannot parse a removal there, and
  * would drop it (silent-data-loss D3). They end with the session they were made in, and when such a
- * tab saves the item again: sent later, they would remove what was saved since (D4).
+ * tab saves the item again: sent later, they would remove what was saved since (D4). With no
+ * `savesKey`, for items whose ids are never used again, no save comes after a removal, and word of
+ * one can only be an old one that arrives late (durable-removals D4).
  */
 export const createLocalStorageRemovals = (
   key: string,
-  savesKey: string,
+  savesKey: string | null,
   ends: SessionEnds = noSessionEnds,
 ): HeldRemovals => {
-  const store = giveWayToSavesElsewhere(createSessionStore<Removal>(key, ends, isRemoval), {
-    key,
-    savesKey,
-    itemOf: ({ id }) => id,
-  });
+  const removed = createSessionStore<Removal>(key, ends, isRemoval);
+  const store =
+    savesKey === null
+      ? removed
+      : giveWayToSavesElsewhere<Removal>(removed, { key, savesKey, itemOf: ({ id }) => id });
   let discards = 0;
   return {
     ...store,
+    onRemovedElsewhere: (listener) =>
+      removed.onWriteElsewhere(({ id }) => {
+        listener(id);
+      }),
     save(items) {
       if (items.length === 0) discards += 1;
       store.save(items);
@@ -216,6 +238,27 @@ export function createLocalStorageRemovableOutbox<Draft>(
   return {
     // Told after the removals, which may have given way to the save.
     store: { ...store, subscribe: (listener) => onChangeElsewhere(key, listener) },
+    removals,
+    discard() {
+      store.save([]);
+      removals.save([]);
+    },
+  };
+}
+
+/**
+ * The same for items created under a new id each, which is never used again (durable-removals D2,
+ * D4). The saves of other tabs are read when something changes here, as they always were.
+ */
+export function createLocalStorageCreatedOutbox<Draft>(
+  key: string,
+  removalsKey: string,
+  ends?: SessionEnds,
+): RemovableOutbox<Draft> {
+  const store = createLocalStorageOutboxStore<Draft>(key);
+  const removals = createLocalStorageRemovals(removalsKey, null, ends);
+  return {
+    store,
     removals,
     discard() {
       store.save([]);

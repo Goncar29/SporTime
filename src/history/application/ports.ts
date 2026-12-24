@@ -11,22 +11,27 @@ export interface HistoryLog {
   subscribe: SubscribeToList<HistoryEntry>;
   /** Settles when the server answers, which never happens offline, so callers must not wait for it. */
   add(draft: HistoryDraft): Promise<void>;
-  /** Settles when the server answers; the entry disappears from the list right away. */
+  /**
+   * Settles when the server answers; the entry disappears from the list right away, and is held on
+   * this device until sent, like a session. One changed elsewhere before that stays.
+   */
   remove(id: string): Promise<void>;
   /**
    * Replaces a routine session with its edited version (history-session-edit S1, S2), shown
    * right away; settles when the server answers, which never happens offline. Rejects a timer
-   * session, and a session that is not a routine session where it is stored.
+   * session, a session that is not a routine session where it is stored, and one deleted or being
+   * removed on this device.
    */
   update(entry: HistoryEntry): Promise<void>;
   /**
    * How many sessions finished from `from` up to, not including, `to` (T13, S15), asked of the
-   * server: fails offline. Read only, about one read per call.
+   * server: fails offline. Read only, about one read per call, and one more for each session of
+   * those days being removed on this device, which is not counted.
    */
   countFinishedBetween(from: number, to: number): Promise<number>;
   /**
    * Every session, newest first (T2, S4, D5): read from the server in pages, one read per
-   * session, plus those still held on this device. Fails offline, unlike `subscribe`.
+   * session, plus those still held on this device, without those being removed on it. Fails offline, unlike `subscribe`.
    */
   listAll(): Promise<HistoryEntry[]>;
 }

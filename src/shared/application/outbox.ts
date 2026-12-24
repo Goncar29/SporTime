@@ -61,7 +61,9 @@ export interface HeldWrites {
 export interface Outbox<T, Draft> extends HeldWrites {
   /**
    * The collection's items, with the writes still held here; `newest` is passed on to the
-   * collection, and every held write is shown whatever it asks for.
+   * collection, and every held write is shown whatever it asks for. One that removes an item the
+   * collection reads leaves its place to an older one: as many more are asked for as are held when
+   * the read starts, and `more` is said when that is not enough.
    *
    * The collection's listener stops for good after an error, so a failed read stays failed until
    * a new one answers: meanwhile what is held is told as "unread", and any change made here starts
@@ -75,8 +77,9 @@ export interface Outbox<T, Draft> extends HeldWrites {
   add: (draft: Draft, id?: string) => Promise<void>;
   cancel: (id: string) => void;
   /**
-   * Settles what was added here under `id` and still waits, without touching what is held: for a
-   * write that another tab took over, whose answer this one never hears.
+   * Settles what was added or edited here under `id` and still waits, without touching what is
+   * held: for a write that another tab took over, whose answer this one never hears, or that a
+   * later one replaced.
    */
   settle: (id: string) => void;
   /**
@@ -213,7 +216,13 @@ export function withOutbox<T extends { id: string }, Draft>({
       drop(id);
       return;
     }
-    if (await collection.has(id)) {
+    /** Whether a removal of the item has taken the place of this write. */
+    const removedSince = () => {
+      const now = held(id);
+      return !removes(id, draft) && now !== undefined && removes(id, now.draft);
+    };
+    // Asked after the wait: that the collection has the item is no answer to its removal.
+    if ((await collection.has(id)) && !removedSince()) {
       waiters.get(id)?.resolve();
       // Unless it was this very version, sent before, whose answer is still to come, or another
       // tab took it away meanwhile.
@@ -281,6 +290,8 @@ export function withOutbox<T extends { id: string }, Draft>({
       let unread = unanswered;
       /** Its read failed and no other was started since. */
       let failed = false;
+      /** How many items the read asked for; undefined for all of them. */
+      let asked: number | undefined;
       let stop: () => void = () => undefined;
 
       const refresh = () => {
@@ -288,7 +299,7 @@ export function withOutbox<T extends { id: string }, Draft>({
         const removed = new Set(
           held.filter(({ id, draft }) => removes(id, draft)).map(({ id }) => id),
         );
-        const known = (answered ?? []).filter(({ id }) => !removed.has(id));
+        const known = (answered ?? []).filter(({ id }) => !removed.has(id)).slice(0, newest);
         const pending = held
           .filter(({ id }) => !removed.has(id) && !known.some((item) => item.id === id))
           .flatMap(({ id, draft }) => parse(id, draft) ?? []);
@@ -296,12 +307,23 @@ export function withOutbox<T extends { id: string }, Draft>({
         if (answered === null && pending.length === 0 && !reported) return;
         reported = true;
         const items = [...pending, ...known].sort(newestFirst);
-        if (unread) onData(items, "unread");
-        else if (saysBeforeAnswer && answered === null) onData(items, "beforeAnswer");
+        const news = unread
+          ? "unread"
+          : saysBeforeAnswer && answered === null
+            ? "beforeAnswer"
+            : undefined;
+        const isCut = newest !== undefined && known.length < newest;
+        if (isCut && answered !== null && answered.length >= (asked ?? newest)) {
+          onData(items, news, true);
+        } else if (news) onData(items, news);
         else onData(items);
       };
 
       const read = () => {
+        asked =
+          newest === undefined
+            ? undefined
+            : newest + store.load().filter(({ id, draft }) => removes(id, draft)).length;
         stop = collection.subscribe(
           (items) => {
             answered = items;
@@ -315,7 +337,7 @@ export function withOutbox<T extends { id: string }, Draft>({
             unanswered = true;
             onError(error);
           },
-          newest,
+          asked,
         );
       };
 
@@ -370,6 +392,9 @@ export function withOutbox<T extends { id: string }, Draft>({
     },
     settle(id) {
       waiters.get(id)?.resolve();
+      endFollowing(id, ({ resolve }) => {
+        resolve(true);
+      });
     },
     revise(id, draft) {
       if (!held(id)) {

@@ -905,3 +905,91 @@ describe("withOutbox", () => {
     });
   });
 });
+
+describe("a held write that removes its item, from a list that reads only the newest (durable-removals S3)", () => {
+  type Change = Draft | "removed";
+  const setupRemovals = (removed: string[]) => {
+    const asked: (number | undefined)[] = [];
+    let answer: (items: Item[]) => void = () => undefined;
+    let held: Pending<Change>[] = removed.map((id) => ({ id, draft: "removed" }));
+    const outbox = withOutbox<Item, Change>({
+      collection: {
+        subscribe(onData, _onError, newest) {
+          asked.push(newest);
+          answer = onData;
+          return () => undefined;
+        },
+        newId: () => "new",
+        put: () => new Promise(() => undefined),
+        has: () => Promise.resolve(false),
+      },
+      store: {
+        load: () => held,
+        save(next) {
+          held = next;
+        },
+      },
+      parse,
+      removes: (_id, draft) => draft === "removed",
+      newestFirst: (a, b) => b.order - a.order,
+      whenReady: () => Promise.resolve(false),
+    });
+    const items = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ id: `s${String(index)}`, order: -index }));
+    return {
+      outbox,
+      asked,
+      /** The newest asked for, of so many stored. */
+      answer: (stored: number) => {
+        answer(items(Math.min(stored, asked.at(-1) ?? stored)));
+      },
+      items,
+    };
+  };
+
+  it("asks for as many more as are held, and tells no more than it was asked for", () => {
+    const { outbox, asked, answer, items } = setupRemovals(["s0", "elsewhere"]);
+    const onData = vi.fn();
+    outbox.subscribe(onData, vi.fn(), 3);
+    expect(asked).toEqual([5]);
+    answer(9);
+    // Enough are left, so their number tells: nothing else is said.
+    expect(onData.mock.lastCall).toEqual([items(4).slice(1)]);
+    outbox.cancel("s0");
+    expect(onData.mock.lastCall).toEqual([items(3)]);
+  });
+
+  it("says that older ones are left when too few are told, and only then", () => {
+    const { outbox, answer, items } = setupRemovals([]);
+    const onData = vi.fn();
+    outbox.subscribe(onData, vi.fn(), 3);
+    answer(3);
+    expect(onData.mock.lastCall).toEqual([items(3)]);
+    void outbox.add("removed", "s1");
+    expect(onData.mock.lastCall).toEqual([[items(3)[0], items(3)[2]], undefined, true]);
+    // The read had them all: none is left.
+    answer(2);
+    expect(onData.mock.lastCall).toEqual([[items(3)[0]]]);
+  });
+
+  it("says nothing of the kind to a list that reads them all", () => {
+    const { outbox, asked, answer, items } = setupRemovals(["s0"]);
+    const onData = vi.fn();
+    outbox.subscribe(onData, vi.fn());
+    answer(3);
+    expect(asked).toEqual([undefined]);
+    expect(onData.mock.lastCall).toEqual([items(3).slice(1)]);
+  });
+});
+
+it("settling what was edited here ends whoever follows it, leaving what is held (durable-removals D4)", async () => {
+  const { outbox, store } = setup({
+    store: memoryStore([{ id: "a", draft: { order: 1 } }]),
+    whenReady: () => new Promise(() => undefined),
+  });
+  outbox.revise("a", { order: 2 });
+  const following = outbox.follow("a");
+  outbox.settle("a");
+  await expect(following).resolves.toBe(true);
+  expect(store.load()).toEqual([{ id: "a", draft: { order: 2 } }]);
+});

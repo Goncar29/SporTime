@@ -17,6 +17,12 @@ function parse(text: string | null): unknown {
   }
 }
 
+/** A write as it is kept under its own key; null when it cannot be read. */
+export function parsePending(text: string | null): Pending<unknown> | null {
+  const value = parse(text);
+  return isPending(value) ? value : null;
+}
+
 /** The start and the end of the names a store under `key` keeps its writes by, around each id. */
 function itemKeyParts(key: string) {
   const lastDot = key.lastIndexOf(".");

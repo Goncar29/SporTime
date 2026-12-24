@@ -7,6 +7,7 @@ import type { RoutineSessionDraft } from "../domain/routineSession";
 import {
   createLocalStorageHistoryOutboxes,
   historyOutboxKey,
+  historyRemovalsKey,
   routeHistoryDrafts,
   routineSessionOutboxKey,
 } from "./historyOutboxStores";
@@ -47,6 +48,20 @@ describe("the history's two outboxes (T12, S14, JD-A-006/JD-B-001)", () => {
       { id: "t1", draft: timer },
       { id: "r1", draft: routine },
     ]);
+  });
+
+  it("keeps removals of either kind under a key of their own, erased with the rest (durable-removals D2)", () => {
+    expect(historyRemovalsKey("u1")).toBe("sportime.outbox.historyRemovals.u1");
+    const outboxes = createLocalStorageHistoryOutboxes("u1");
+    outboxes.store.put?.({ id: "t1", draft: timer });
+    outboxes.removals.put?.({ id: "t2", draft: { id: "t2", removed: true } });
+    expect(Object.keys(localStorage)).toContain("sportime.outbox.historyRemovals#t2.u1");
+    expect(routeHistoryDrafts(outboxes).load()).toEqual([{ id: "t1", draft: timer }]);
+    expect(createLocalStorageHistoryOutboxes("u1").removals.load()).toEqual([
+      { id: "t2", draft: { id: "t2", removed: true } },
+    ]);
+    outboxes.discard();
+    expect(localStorage.length).toBe(0);
   });
 
   it("removes and replaces each write in its own outbox", () => {

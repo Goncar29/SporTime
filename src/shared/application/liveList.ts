@@ -10,9 +10,16 @@
  */
 export type ListNews = "unread" | "beforeAnswer";
 
+/**
+ * What a list tells. `more` says that a read which asks only for the newest items left older ones
+ * out, though fewer than it asked for are told: some it read are being removed here, and are not
+ * told (durable-removals S3). Never said otherwise, as then their number tells.
+ */
+export type OnListData<T> = (items: T[], news?: ListNews, more?: true) => void;
+
 /** Reports the current items right away when known, then every change. Returns the unsubscribe function. */
 export type SubscribeToList<T> = (
-  onData: (items: T[], news?: ListNews) => void,
+  onData: OnListData<T>,
   onError: (error: Error) => void,
 ) => () => void;
 
@@ -22,7 +29,7 @@ export type SubscribeToList<T> = (
  * it, every item, as a SubscribeToList does.
  */
 export type SubscribeToNewest<T> = (
-  onData: (items: T[], news?: ListNews) => void,
+  onData: OnListData<T>,
   onError: (error: Error) => void,
   newest?: number,
 ) => () => void;

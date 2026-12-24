@@ -124,7 +124,7 @@ export function SavedWorkouts({
       ))}
 
       {workouts === null && <p className={styles.empty}>{t.loading}</p>}
-      {workouts?.length === 0 && <p className={styles.empty}>{t.noSavedWorkouts}</p>}
+      {workouts?.length === 0 && !onShowMore && <p className={styles.empty}>{t.noSavedWorkouts}</p>}
       {workouts && workouts.length > 0 && (
         <ul className={styles.list}>
           {workouts.map((workout) => (
@@ -171,7 +171,7 @@ export function SavedWorkouts({
           ))}
         </ul>
       )}
-      {workouts && workouts.length > 0 && onShowMore && (
+      {workouts && onShowMore && (
         <button type="button" className={styles.showMore} onClick={onShowMore}>
           {t.showMore}
         </button>

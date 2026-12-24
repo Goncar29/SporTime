@@ -2,7 +2,7 @@
 
 Objective: fix in the features already in production the data-loss flaws found while building muscle corrections (muscle-map.md, D12, L13-L15).
 Branch: fix/silent-data-loss, from main at 8bae6d9.
-Status (2026-12-24): T1-T2d done, on hosting:pruebas, PR open; see L13. Live hosting is untouched.
+Status (2026-12-24): done. PR #51 merged (b4ed40b) and deployed live; see L14. The follow-up is durable-removals.md.
 
 ## Specs
 
@@ -106,3 +106,4 @@ Status (2026-12-24): T1-T2d done, on hosting:pruebas, PR open; see L13. Live hos
 - L12 (2026-12-24): Native review of T2c and T2d together (2e1e3b7..3be7505; risk, resilience, reliability): approved, no blocking finding. T1, T2 and T2b had the parent's review and the independent verifies only: all of them together exceed the native review's size. Advisory, for later: with more than 100 held days handed over before the server answers, the refusals of the oldest are not told (two lenses); a fast device clock (L10); a contact's removal taken over by another offline tab counts as done (L11).
 - L13 (2026-12-24): On hosting:pruebas (index-D9Z2x5i5.js, same as the local build), Brave at 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firestore. 12 of 12 checks passed, with screenshots: a day of My body deleted while the calls to the server hang is hidden, held on the device, and stays deleted after closing and reopening the app and one more reload; a save after a held removal wins; "Sign out" with a removal held warns, and "Cerrar sesión igual" makes the other tab say "No se pudo guardar: se cerró la sesión en otra pestaña.". The test days were removed; the user's own data was not touched. Contacts and blocked people were not tried there, only in Chrome over the emulator. Not proven: a physical phone, a listener that fails in a real browser.
   - Left for the user to decide: the same flaw of S2.2 in saved workouts, routines and history (L5), as a separate change.
+- L14 (2026-12-24): The user merged #51 (b4ed40b) after green CI and asked for the release. hosting:live serves index-D9Z2x5i5.js, its 103 files identical to the build of main, and loads at 390x844 without errors. The user chose a separate PR for saved workouts, routines and history, before "Mis ejercicios".

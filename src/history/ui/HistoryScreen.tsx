@@ -102,7 +102,7 @@ function useCountedStreak(log: HistoryLog, edge: number | null): CountedStreak |
 
 export function HistoryScreen({ log, corrections, now, saveFailure = null }: HistoryScreenProps) {
   const { t, language } = useI18n();
-  const { items, failed, failure } = useLiveList(log.subscribe, "Loading the history");
+  const { items, failed, failure, more } = useLiveList(log.subscribe, "Loading the history");
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
   const [pending, setPending] = useState<HistoryEntry | null>(null);
   const [removeFailure, setRemoveFailure] = useState<StoreFailureKind | null>(null);
@@ -178,7 +178,8 @@ export function HistoryScreen({ log, corrections, now, saveFailure = null }: His
 
   const time = now();
   const loadedStreak = items ? weeklyStreak(items, time) : 0;
-  const full = items !== null && items.length >= HISTORY_WINDOW;
+  // Older ones may be left also while some being removed here take their place in the window.
+  const full = items !== null && (items.length >= HISTORY_WINDOW || more === true);
   const counted = useCountedStreak(log, items ? streakEdge(items, time, full) : null);
   const streak = loadedStreak + (counted?.extra ?? 0);
 

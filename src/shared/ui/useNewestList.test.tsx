@@ -263,3 +263,28 @@ describe("useNewestList (T38)", () => {
     });
   });
 });
+
+describe("a list told short, with older items left (durable-removals S3)", () => {
+  it("offers Show more, which reads a bigger page", () => {
+    const asked: (number | undefined)[] = [];
+    let tell: Parameters<SubscribeToNewest<string>>[0] = () => undefined;
+    const subscribe: SubscribeToNewest<string> = (onData, _onError, newest) => {
+      asked.push(newest);
+      tell = onData;
+      return () => undefined;
+    };
+    const { result } = renderHook(() => useNewestList(subscribe, "Loading things", 2));
+    act(() => {
+      tell(["a"], undefined, true);
+    });
+    expect(result.current).toMatchObject({ items: ["a"], hasMore: true, failed: false });
+    act(() => {
+      result.current.showMore();
+    });
+    expect(asked).toEqual([3, 5]);
+    act(() => {
+      tell(["a", "b"]);
+    });
+    expect(result.current).toMatchObject({ items: ["a", "b"], hasMore: false });
+  });
+});

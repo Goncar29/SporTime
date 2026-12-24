@@ -182,3 +182,20 @@ describe("useLiveList", () => {
     });
   });
 });
+
+it("passes on that older items are left, until told otherwise (durable-removals S3)", () => {
+  let tell: Parameters<SubscribeToList<string>>[0] = () => undefined;
+  const subscribe: SubscribeToList<string> = (onData) => {
+    tell = onData;
+    return () => undefined;
+  };
+  const { result } = renderHook(() => useLiveList(subscribe, "Loading things"));
+  act(() => {
+    tell(["a"], undefined, true);
+  });
+  expect(result.current).toMatchObject({ items: ["a"], more: true, answered: true });
+  act(() => {
+    tell(["a"]);
+  });
+  expect(result.current.more).toBeUndefined();
+});

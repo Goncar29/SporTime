@@ -1,5 +1,10 @@
+import type { HeldRemovals } from "../../shared/application/heldRemovals";
 import type { OutboxStore, Pending } from "../../shared/application/outbox";
 import { createLocalStorageOutboxStore } from "../../shared/infrastructure/localStorageOutboxStore";
+import {
+  createLocalStorageRemovals,
+  type SessionEnds,
+} from "../../shared/infrastructure/localStorageRemovals";
 import type { HistoryDraft } from "../domain/historyEntry";
 
 /** Timer sessions waiting to be sent, under the key every app version reads. */
@@ -12,24 +17,35 @@ export const historyOutboxKey = (userId: string) => `sportime.outbox.history.${u
 export const routineSessionOutboxKey = (userId: string) =>
   `sportime.outbox.routineSessions.${userId}`;
 
+/** Sessions of either kind removed here and not yet handed to Firestore (durable-removals D2). */
+export const historyRemovalsKey = (userId: string) => `sportime.outbox.historyRemovals.${userId}`;
+
 export interface HistoryOutboxes {
   /** Timer sessions, under the old key. */
   store: OutboxStore<HistoryDraft>;
   /** Routine sessions, under their own key. */
   routineStore: OutboxStore<HistoryDraft>;
-  /** Discards both, as a sign-out or the account's deletion does. */
+  /** Removals of either kind, under a key of their own, which older versions never read. */
+  removals: HeldRemovals;
+  /** Discards everything, as a sign-out or the account's deletion does. */
   discard: () => void;
 }
 
-export function createLocalStorageHistoryOutboxes(userId: string): HistoryOutboxes {
+export function createLocalStorageHistoryOutboxes(
+  userId: string,
+  ends?: SessionEnds,
+): HistoryOutboxes {
   const store = createLocalStorageOutboxStore<HistoryDraft>(historyOutboxKey(userId));
   const routineStore = createLocalStorageOutboxStore<HistoryDraft>(routineSessionOutboxKey(userId));
+  const removals = createLocalStorageRemovals(historyRemovalsKey(userId), null, ends);
   return {
     store,
     routineStore,
+    removals,
     discard() {
       store.save([]);
       routineStore.save([]);
+      removals.save([]);
     },
   };
 }

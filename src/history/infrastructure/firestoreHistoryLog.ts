@@ -18,9 +18,16 @@ import {
   type Firestore,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
-import { withOutbox, type HeldWrites, type OutboxStore } from "../../shared/application/outbox";
+import { createCreatedItems } from "../../shared/application/createdItems";
+import { isRemoval, type HeldRemovals } from "../../shared/application/heldRemovals";
+import type { HeldWrites, OutboxStore } from "../../shared/application/outbox";
 import { storeFailureCode } from "../../shared/domain/storeFailure";
 import { isInLocalCache } from "../../shared/firebase/localCache";
+import {
+  browserConnectivity,
+  waitFor,
+  type Connectivity,
+} from "../../shared/infrastructure/browserConnectivity";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import {
   isRoutineSession,
@@ -41,12 +48,18 @@ interface Durability {
    * store, which no other tab reads), both kinds share `store`.
    */
   routineStore?: OutboxStore<HistoryDraft>;
+  /** Sessions removed on this device and not yet handed to Firestore, kept across page loads. */
+  removals?: HeldRemovals;
   whenReady: () => Promise<boolean>;
   /**
    * Runs a change until it is stored on this device, holding off a sign-out in another tab, or
    * refuses it. Without one, changes run at once.
    */
   guard?: <T>(write: () => Promise<T>) => Promise<T>;
+  /** How long to wait before asking the server again about a removal that waited; tests skip it. */
+  wait?: (ms: number) => Promise<void>;
+  /** Whether the browser knows it is offline: then it asks again only once back online. */
+  connectivity?: Connectivity;
 }
 
 /** Sessions read per request when listing them all; the reads billed are one per session anyway. */
@@ -54,14 +67,13 @@ const LIST_PAGE = 500;
 
 const newestFirst = (a: HistoryEntry, b: HistoryEntry) => b.finishedAt - a.finishedAt;
 
-const runAtOnce = <T>(write: () => Promise<T>) => write();
+const noLongerExists = (cause?: unknown) =>
+  Object.assign(new Error("The session no longer exists"), { code: "not-found", cause });
 
-/** The server's answer, kept apart so the guard does not wait for it. */
-function answerLater(answer: Promise<void>): { answer: Promise<void> } {
-  // Read after the guard ends; until then a refusal must not count as unhandled.
-  answer.catch(() => undefined);
-  return { answer };
-}
+const asStored = (draft: HistoryDraft) =>
+  isRoutineSession(draft)
+    ? { ...toStoredRoutineSession(draft) }
+    : { ...draft, config: toStoredConfig(draft.config) };
 
 /**
  * The server checks the rules before it checks that the document exists, and the update rule
@@ -75,32 +87,46 @@ async function explainRefusal(ref: DocumentReference, error: unknown): Promise<u
   } catch {
     return error;
   }
-  return Object.assign(new Error("The session no longer exists"), {
-    code: "not-found",
-    cause: error,
-  });
+  return noLongerExists(error);
 }
 
+/**
+ * A removal is held on this device until Firestore has it, like a session (durable-removals S3),
+ * and until then its session is neither listed, counted nor exported.
+ */
 export function createFirestoreHistoryLog(
   db: Firestore,
   userId: string,
-  { store, routineStore, whenReady, guard = runAtOnce }: Durability,
+  {
+    store,
+    routineStore,
+    removals,
+    whenReady,
+    guard,
+    wait = waitFor,
+    connectivity = browserConnectivity,
+  }: Durability,
 ): HistoryLog & HeldWrites {
   const history = collection(db, "users", userId, "history");
 
-  // One outbox over both stores: it lists, sends and counts every held session, whatever its kind.
-  const held = routineStore ? routeHistoryDrafts({ store, routineStore }) : store;
-  const outbox = withOutbox<HistoryEntry, HistoryDraft>({
-    store: held,
+  const items = createCreatedItems<HistoryEntry, HistoryDraft>({
+    // One outbox over both stores: it lists, sends and counts every held session, whatever its kind.
+    store: routineStore ? routeHistoryDrafts({ store, routineStore }) : store,
+    removals,
     whenReady,
+    guard,
+    retry: { wait, connectivity },
     parse: parseHistoryEntry,
     newestFirst,
     // A training must not take the sessions held here for the whole history (T2b).
     saysBeforeAnswer: true,
+    gone: noLongerExists,
+    explainRefusal: (id, error) => explainRefusal(doc(history, id), error),
+    what: "finished sessions",
     collection: {
-      subscribe(onData, onError) {
+      subscribe(onData, onError, newest = HISTORY_WINDOW) {
         return onSnapshot(
-          query(history, orderBy("finishedAt", "desc"), limit(HISTORY_WINDOW)),
+          query(history, orderBy("finishedAt", "desc"), limit(newest)),
           (snapshot) => {
             onData(snapshot.docs.flatMap((item) => parseHistoryEntry(item.id, item.data()) ?? []));
           },
@@ -108,42 +134,23 @@ export function createFirestoreHistoryLog(
         );
       },
       newId: () => doc(history).id,
-      async put(id, draft) {
-        await setDoc(
-          doc(history, id),
-          isRoutineSession(draft)
-            ? toStoredRoutineSession(draft)
-            : { ...draft, config: toStoredConfig(draft.config) },
-        );
+      asStored,
+      async set(id, draft) {
+        await setDoc(doc(history, id), asStored(draft));
       },
-      has: (id) => isInLocalCache(() => getDocFromCache(doc(history, id))),
+      // Every field of the stored session, so it replaces the whole session (D3).
+      update: (id, draft) => updateDoc(doc(history, id), asStored(draft)),
+      remove: (id) => deleteDoc(doc(history, id)),
+      isCached: (id) => isInLocalCache(() => getDocFromCache(doc(history, id))),
+      stored: async (id) => (await getDocFromServer(doc(history, id))).data(),
     },
   });
 
   return {
-    subscribe: outbox.subscribe,
-    flushNow: outbox.flushNow,
-    async add(draft) {
-      const { answer } = await guard(async () => {
-        const added = answerLater(outbox.add(draft));
-        // Handed to Firestore's cache now, where a sign-out in another tab waits for the server.
-        await outbox.flushNow();
-        return added;
-      });
-      await answer;
-    },
-    async remove(id) {
-      const ref = doc(history, id);
-      const { answer } = await guard(async () => {
-        outbox.cancel(id);
-        // Also covers a write that was already on its way when it was cancelled.
-        const removed = answerLater(deleteDoc(ref));
-        // Firestore answers in order, so once this read answers, the removal is in the cache.
-        await getDocFromCache(ref).catch(() => undefined);
-        return removed;
-      });
-      await answer;
-    },
+    subscribe: (onData, onError) => items.subscribe(onData, onError, HISTORY_WINDOW),
+    flushNow: items.flushNow,
+    add: items.add,
+    remove: items.remove,
     async update(entry) {
       // Timer sessions never change (history-session-edit S2); the rules refuse it too.
       if (!isRoutineSession(entry)) {
@@ -155,47 +162,27 @@ export function createFirestoreHistoryLog(
         throw new Error(`An edited session needs a valid editedAt: ${entry.id}`);
       }
       const { id, ...draft } = entry;
-      const ref = doc(history, id);
-      const updateStored = async () => {
-        // Every field of the stored session, so it replaces the whole session (D3). An update,
-        // unlike setDoc, fails for a session deleted elsewhere instead of bringing it back.
-        const updated = answerLater(updateDoc(ref, { ...toStoredRoutineSession(draft) }));
-        // Firestore answers in order, so once this read answers, the edit is in the cache.
-        await getDocFromCache(ref).catch(() => undefined);
-        return updated;
-      };
-      let sent = await guard(async () => {
-        // Revised first, so a session still waiting in the outbox sends this version and never
-        // the old one (S9).
-        const heldHere = outbox.revise(id, draft);
-        // Asked before any wait. Null when it was saved on this page: that save hears the answer.
-        const following = heldHere ? outbox.follow(id) : null;
-        // Once the outbox has handed it to Firestore, or it was never here, Firestore updates it.
-        if (heldHere && !(await isInLocalCache(() => getDocFromCache(ref)))) return { following };
-        return updateStored();
-      });
-      if ("following" in sent) {
-        // The outbox sends this version, and a refusal is of a save: nothing was deleted elsewhere.
-        if (!sent.following || (await sent.following)) return;
-        // Another tab handed Firestore the version before this one, so Firestore updates it.
-        sent = await guard(updateStored);
-      }
-      try {
-        await sent.answer;
-      } catch (error) {
-        throw await explainRefusal(ref, error);
-      }
+      await items.update(id, draft);
     },
     async countFinishedBetween(from, to) {
       // A range on one field, so no composite index; one read per 1,000 counted.
       const snapshot = await getCountFromServer(
         query(history, where("finishedAt", ">=", from), where("finishedAt", "<", to)),
       );
-      return snapshot.data().count;
+      const { count } = snapshot.data();
+      // Sessions being removed here that the server still has are not counted, at one read each.
+      const removed = items
+        .removing()
+        .filter(({ versions }) =>
+          versions.some(({ finishedAt }) => finishedAt >= from && finishedAt < to),
+        );
+      if (count === 0 || removed.length === 0) return count;
+      const counted = await Promise.all(removed.map(({ isStored }) => isStored()));
+      return Math.max(0, count - counted.filter(Boolean).length);
     },
     async listAll() {
       // Read before and after the server: a session handed to Firestore meanwhile is still listed.
-      const heldBefore = held.load();
+      const heldBefore = items.held();
       const read: HistoryEntry[] = [];
       let last: QueryDocumentSnapshot | undefined;
       for (;;) {
@@ -214,14 +201,19 @@ export function createFirestoreHistoryLog(
         last = page.docs.at(-1);
       }
       // Like the live list: what the server has wins over the same session still held here.
-      const ids = new Set(read.map(({ id }) => id));
-      const pending = [...heldBefore, ...held.load()].flatMap(({ id, draft }) => {
+      const held = [...heldBefore, ...items.held()];
+      const removedIds = new Set(
+        held.flatMap(({ id, draft }) => (isRemoval(id, draft) ? [id] : [])),
+      );
+      const kept = read.filter(({ id }) => !removedIds.has(id));
+      const ids = new Set([...removedIds, ...kept.map(({ id }) => id)]);
+      const pending = held.flatMap(({ id, draft }) => {
         const entry = ids.has(id) ? null : parseHistoryEntry(id, draft);
         if (!entry) return [];
         ids.add(id);
         return [entry];
       });
-      return [...pending, ...read].sort(newestFirst);
+      return [...pending, ...kept].sort(newestFirst);
     },
   };
 }
