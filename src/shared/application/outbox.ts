@@ -75,6 +75,11 @@ export interface Outbox<T, Draft> extends HeldWrites {
   add: (draft: Draft, id?: string) => Promise<void>;
   cancel: (id: string) => void;
   /**
+   * Settles what was added here under `id` and still waits, without touching what is held: for a
+   * write that another tab took over, whose answer this one never hears.
+   */
+  settle: (id: string) => void;
+  /**
    * Replaces the draft of a write still held here, so an edit made before it reached the
    * collection is the version sent. False when this outbox does not hold that write.
    */
@@ -362,6 +367,9 @@ export function withOutbox<T extends { id: string }, Draft>({
         resolve(true);
       });
       drop(id);
+    },
+    settle(id) {
+      waiters.get(id)?.resolve();
     },
     revise(id, draft) {
       if (!held(id)) {

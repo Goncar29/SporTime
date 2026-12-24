@@ -69,6 +69,25 @@ let madeIds = 0;
 let taken: string[] = [];
 let snapshotsTold = 0;
 
+/** What `serverTimestamp` stands for, stored as it is; a document read from the server has its time. */
+const SERVER_TIME = "server time";
+class Timestamp {
+  constructor(private readonly ms: number) {}
+  toMillis() {
+    return this.ms;
+  }
+}
+/** When the server took each document's last write. */
+const takenAt = new Map<string, number>();
+const withServerTimes = (path: string, data: Data | undefined): Data | undefined =>
+  data &&
+  Object.fromEntries(
+    Object.entries(data).map(([field, value]) => [
+      field,
+      value === SERVER_TIME ? new Timestamp(takenAt.get(path) ?? 0) : value,
+    ]),
+  );
+
 /** What `deleteField` stands for in an update. */
 const DELETED = { deleted: true };
 /** A document once its named fields are updated. */
@@ -141,6 +160,7 @@ function sync() {
     }
     if (data === null) server.delete(path);
     else server.set(path, update ? updated(server.get(path), data) : data);
+    takenAt.set(path, Date.now());
     taken.push(data === null ? `-${path}` : path);
     resolve();
   }
@@ -177,6 +197,7 @@ const write = ({ path }: Ref, data: Data | null, update = false) =>
   });
 
 export const firestoreModule = {
+  Timestamp,
   collection: (_db: unknown, ...path: string[]) => ({ path: path.join("/") }),
   /** A document by its path from the database, or by its id in a collection, new without one. */
   doc: (parent: { path?: string }, ...segments: string[]): Ref => {
@@ -189,7 +210,7 @@ export const firestoreModule = {
     order: { field, descending: direction === "desc" },
   }),
   limit: (most: number): Partial<Query> => ({ most }),
-  serverTimestamp: () => "server time",
+  serverTimestamp: () => SERVER_TIME,
   deleteField: () => DELETED,
   setDoc: (ref: Ref, data: Data) => write(ref, data),
   updateDoc: (ref: Ref, data: Data) => write(ref, data, true),
@@ -207,7 +228,7 @@ export const firestoreModule = {
     new Promise((resolve, reject) => {
       run(() => {
         const answer = () => {
-          const data = server.get(path);
+          const data = withServerTimes(path, server.get(path));
           if (online) resolve({ exists: () => data !== undefined, data: () => data });
           else reject(new FirebaseError("unavailable", "offline"));
         };
@@ -258,6 +279,7 @@ export const device = {
   reset() {
     page += 1;
     server.clear();
+    takenAt.clear();
     cache = new Map();
     queue = [];
     listeners = new Set();
@@ -348,6 +370,7 @@ export const device = {
   },
   /** Another device's change, or what the server had all along. */
   serverSets(path: string, data: Data | null) {
+    takenAt.set(path, Date.now());
     if (data === null) server.delete(path);
     else server.set(path, data);
     syncLater();

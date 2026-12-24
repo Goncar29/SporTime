@@ -12,6 +12,8 @@ import {
   serverTimestamp,
   setDoc,
   startAfter,
+  Timestamp,
+  type DocumentData,
   type Firestore,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
@@ -19,6 +21,7 @@ import {
   createRemovableItems,
   isRemoval,
   type HandedOver,
+  type HeldRemovals,
   type Removal,
 } from "../../shared/application/heldRemovals";
 import type { HeldWrites, OutboxStore, Pending } from "../../shared/application/outbox";
@@ -40,7 +43,7 @@ interface Durability {
   /** Days saved on this device and not yet handed to Firestore. */
   store: OutboxStore<BodyEntry>;
   /** Days removed on this device and not yet handed to Firestore, kept across page loads. */
-  removals?: OutboxStore<Removal>;
+  removals?: HeldRemovals;
   /**
    * The marks of the days handed to Firestore, for every tab, so an old refusal of a day changed
    * since is not told. Without one, only this page's own changes count.
@@ -91,6 +94,10 @@ const parseDay = (id: string, raw: unknown): Held | null => {
   const entry = parseStoredBodyEntry(raw);
   return entry && entry.date === id ? { ...entry, id } : null;
 };
+
+/** When the server took a stored day; before any removal when it does not say. */
+const savedAt = ({ updatedAt }: DocumentData): number =>
+  updatedAt instanceof Timestamp ? updatedAt.toMillis() : -Infinity;
 
 const withoutId = ({ id: _id, ...entry }: Held): BodyEntry => entry;
 
@@ -207,10 +214,13 @@ export function createFirestoreBodyLog(
         return values(stored) === values(entry);
       },
       // Another device may have saved the day since. Its values tell; the same ones again do not.
-      async outdated(id, { was }) {
+      // Without values to compare, the day saved after the removal is another one, by this
+      // device's clock: running late, it may keep a day removed; running early, lose one saved
+      // since (T2d).
+      async outdated(id, { was, at }) {
         const stored = await getDocFromServer(doc(days, id));
         if (!stored.exists()) return true;
-        if (was === undefined) return false;
+        if (was === undefined) return at !== undefined && savedAt(stored.data()) > at;
         const values = (raw: unknown) => JSON.stringify(parseStoredBodyEntry(raw));
         const removed: unknown[] = Array.isArray(was) ? was : [];
         return !removed.some((version) => values(version) === values(stored.data()));

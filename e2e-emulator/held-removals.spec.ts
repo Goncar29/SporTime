@@ -3,6 +3,7 @@ import {
   clearEmulatorData,
   eventually,
   googleButton,
+  idTokenFor,
   markPage,
   openBody,
   openContacts,
@@ -13,11 +14,13 @@ import {
   restoreNetwork,
   saveBodyDay,
   signInAs,
+  signOut,
   stallNetwork,
   startButton,
   stored,
   storedBody,
   uniqueName,
+  writeAs,
   writeStored,
 } from "./helpers";
 
@@ -277,4 +280,81 @@ test("a day held from an earlier visit leaves a mark while the server has not an
   await eventually(() => storedBody(uid)).toHaveLength(1);
   await expect.poll(() => heldHere(page)).toEqual([]);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a removal that another tab sent is not told as lost when that tab signs out (T2d)", async ({
+  page,
+  context,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("body-sent"));
+  await openBody(page, "en");
+  await saveBodyDay(page, DAY, { "Weight (kg)": "82" });
+  await eventually(() => storedBody(uid)).toHaveLength(1);
+  const other = await context.newPage();
+  await other.goto("/");
+  await openBody(other, "en");
+  await expect(entries(other)).toHaveCount(1);
+
+  // Only the first tab's start-up stalls, and there the day is replaced and then deleted.
+  await page.route(/127\.0\.0\.1:(8080|9099)/, () => undefined);
+  await page.reload();
+  await openBody(page, "en");
+  await saveBodyDay(page, DAY, { "Weight (kg)": "80" });
+  await page.getByRole("button", { name: "Delete the entry for Mar 1, 2025" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect.poll(() => heldHere(page)).toHaveLength(1);
+
+  // Any change in the other tab sends what is held.
+  await saveBodyDay(other, LATER, { "Weight (kg)": "85" });
+  await eventually(() => storedBody(uid)).toEqual([{ id: LATER, date: LATER, weightG: 85_000 }]);
+  await expect.poll(() => heldHere(page)).toEqual([]);
+
+  let toldAsLost = false;
+  const lost = page.getByText(/^Couldn't save/).waitFor({ timeout: 15_000 });
+  const watched = lost.then(
+    () => (toldAsLost = true),
+    () => undefined,
+  );
+  await signOut(other);
+  await expect(googleButton(page)).toBeVisible({ timeout: 30_000 });
+  await watched;
+  expect(toldAsLost).toBe(false);
+});
+
+test("a day removed before Firestore told of it goes only if the server had it by then (T2d)", async ({
+  page,
+  context,
+}) => {
+  const name = uniqueName("body-clock");
+  const uid = await signInAs(await openedPage(page), name);
+  await openBody(page, "en");
+  await saveBodyDay(page, DAY, { "Weight (kg)": "82" });
+  await eventually(() => storedBody(uid)).toHaveLength(1);
+  await eventually(() => queuedWrites(page)).toBe(0);
+  await goOffline(page);
+  await page.evaluate(
+    ({ who, days }) => {
+      const since = localStorage.getItem("sportime.signedOut") ?? "";
+      for (const id of days) {
+        const draft = { id, removed: true, at: Date.now(), since };
+        const key = `sportime.outbox.bodyRemovals#${id}.${who}`;
+        localStorage.setItem(key, JSON.stringify({ id, draft }));
+      }
+    },
+    { who: uid, days: [DAY, LATER] },
+  );
+  // Another device saves the second one now, after it was removed here.
+  const { idToken } = await idTokenFor(name);
+  const status = await writeAs(idToken, `users/${uid}/bodyLog/${LATER}`, {
+    date: { stringValue: LATER },
+    weightG: { integerValue: "85000" },
+  });
+  expect(status).toBe(200);
+  await page.reload();
+  await openBody(page, "en");
+  await expect(page.getByText(/^No entries yet/)).toBeVisible();
+  await context.setOffline(false);
+  await eventually(() => storedBody(uid)).toEqual([{ id: LATER, date: LATER, weightG: 85_000 }]);
+  await expect(entries(page)).toHaveText([/Weight 85 kg/]);
+  await expect.poll(() => heldHere(page)).toEqual([]);
 });

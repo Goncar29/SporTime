@@ -44,6 +44,10 @@ const settle = async () => {
 /** Nothing asks the server again by itself, or a page closed here would, in a later test. */
 const never = () => new Promise<void>(() => undefined);
 
+/** Another tab is deleting the account, as main.tsx knows from its lock. */
+let deleting = false;
+const ends = () => ({ ...createSignOutSignal(), beingDeleted: () => deleting });
+
 type WhenReady = () => Promise<boolean>;
 interface Opened extends HeldWrites {
   outbox: RemovableOutbox<unknown>;
@@ -77,7 +81,7 @@ const features: Record<string, Feature> = {
     saved: BOB,
     keys: { saves: contactOutboxKey("u1"), removals: contactRemovalsKey("u1") },
     open(whenReady) {
-      const outbox = createLocalStorageContactOutbox("u1", createSignOutSignal());
+      const outbox = createLocalStorageContactOutbox("u1", ends());
       const contacts = createFirestoreContactStore({} as never, "u1", { ...outbox, whenReady });
       return {
         ...contacts,
@@ -95,7 +99,7 @@ const features: Record<string, Feature> = {
     saved: { name: "Bob", email: "bob@example.com" },
     keys: { saves: blockedOutboxKey("u1"), removals: blockedRemovalsKey("u1") },
     open(whenReady) {
-      const outbox = createLocalStorageBlockedOutbox("u1", createSignOutSignal());
+      const outbox = createLocalStorageBlockedOutbox("u1", ends());
       const blocked = createFirestoreBlockedSenders({} as never, "u1", {
         ...outbox,
         whenReady,
@@ -117,7 +121,7 @@ const features: Record<string, Feature> = {
     saved: { ...HEAVIER, updatedAt: "server time" },
     keys: { saves: bodyOutboxKey("u1"), removals: bodyRemovalsKey("u1") },
     open(whenReady) {
-      const outbox = createLocalStorageBodyOutbox("u1", createSignOutSignal());
+      const outbox = createLocalStorageBodyOutbox("u1", ends());
       const log = createFirestoreBodyLog({} as never, "u1", {
         ...outbox,
         whenReady,
@@ -163,6 +167,7 @@ function outcomeOf(change: Promise<void>) {
 
 beforeEach(() => {
   localStorage.clear();
+  deleting = false;
   device.reset();
   device.serverSets("directory/bob@example.com", BOB);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -673,6 +678,113 @@ describe.each(Object.entries(features))("a removal held here, in %s", (_name, fe
     });
   });
 
+  describe("no longer held where it was made (T2d)", () => {
+    /** One removed in a tab that is not ready yet. */
+    const removedHere = async () => {
+      device.serverSets(path, stored);
+      await settle();
+      const { whenReady, open } = gate();
+      const tab = openTab(whenReady);
+      const removed = outcomeOf(tab.remove());
+      await settle();
+      expect(removed()).toBe("waiting");
+      return { ...tab, removed, open };
+    };
+
+    it("settles once another tab sent it, when this one is ready or the browser tells it", async () => {
+      for (const how of ["ready", "told"] as const) {
+        device.reset();
+        const { removed, open } = await removedHere();
+        openTab();
+        await settle();
+        expect(device.stored(path)).toBeUndefined();
+        expect(removed()).toBe("waiting");
+        if (how === "ready") open();
+        else tellOtherTabs(removalKey);
+        await settle();
+        expect(removed(), how).toBe("done");
+      }
+    });
+
+    it("waits while it is still held, whatever is flushed or told", async () => {
+      device.serverSets(path, stored);
+      const tab = openTab(() => Promise.resolve(false));
+      const removed = outcomeOf(tab.remove());
+      await expect(tab.flushNow()).resolves.toBe(1);
+      tellOtherTabs(removalKey);
+      await settle();
+      expect(removed()).toBe("waiting");
+    });
+
+    it("settles, and the save it followed too, once another tab saved the item again", async () => {
+      const { whenReady } = gate();
+      const [here, there] = [openTab(whenReady), openTab(whenReady)];
+      const outcomes = [outcomeOf(here.save())];
+      await settle();
+      outcomes.push(outcomeOf(here.remove()));
+      await settle();
+      there.outbox.removals.remove?.(id);
+      there.outbox.store.put?.({ id, draft: held });
+      tellOtherTabs(saveKey);
+      await settle();
+      expect(outcomes.map((outcome) => outcome())).toEqual(["done", "done"]);
+      // What replaced it is still held.
+      expect(onDevice()).toEqual([saveKey]);
+    });
+
+    it("waits for the server once this tab sent it, though it is no longer held", async () => {
+      device.serverSets(path, stored);
+      const tab = openTab();
+      await settle();
+      device.goOffline();
+      const removed = outcomeOf(tab.remove());
+      await settle();
+      expect(onDevice()).toEqual([]);
+      tellOtherTabs(removalKey);
+      await tab.flushNow();
+      await settle();
+      expect(removed()).toBe("waiting");
+      device.goOnline();
+      await settle();
+      expect(removed()).toBe("done");
+    });
+
+    it("never settles once the session ended elsewhere or the data was discarded, so it is told as lost", async () => {
+      for (const how of ["signed out", "deleting", "discarded here"] as const) {
+        device.reset();
+        const tab = await removedHere();
+        deleting = how === "deleting";
+        const other = openTab(gate().whenReady);
+        // A sign-out says so before it erases; a deletion erases before it says so.
+        if (how === "signed out") createSignOutSignal().announce();
+        (how === "discarded here" ? tab : other).outbox.discard();
+        tellOtherTabs(removalKey);
+        await settle();
+        // Nor later, when a deletion failed.
+        deleting = false;
+        tellOtherTabs(removalKey);
+        tab.open();
+        await tab.flushNow();
+        await settle();
+        expect(tab.removed(), how).toBe("waiting");
+        expect(device.stored(path)).toEqual(stored);
+        localStorage.clear();
+      }
+    });
+
+    it("settles during a sign-out elsewhere that sent it before signing out", async () => {
+      const { removed } = await removedHere();
+      const other = openTab();
+      await other.flushNow();
+      await settle();
+      expect(device.stored(path)).toBeUndefined();
+      tellOtherTabs(removalKey);
+      await settle();
+      expect(removed()).toBe("done");
+      createSignOutSignal().announce();
+    });
+  });
+
   it("never comes from a held value that cannot be read, which is dropped", async () => {
     device.serverSets(path, stored);
     const marker = { id, removed: true, since: "" };
@@ -687,6 +799,8 @@ describe.each(Object.entries(features))("a removal held here, in %s", (_name, fe
       { removed: true, since: "" },
       { ...marker, id: "someone-else" },
       { ...marker, more: 1 },
+      { ...marker, at: "yesterday" },
+      { ...marker, at: null },
       { ...marker, since: "another session" },
       "removed",
       null,

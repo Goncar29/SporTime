@@ -28,6 +28,7 @@ Status (2026-12-23): resumed at T2; see L4. Nothing of this branch is deployed a
 - [x] T2 (S2.2-S2.4, D3, D4) Durable removals in contacts, blocked people and My body; My body's late refusals and writes after a discard. Audit removals in saved workouts, routines and history. Route: worker after T1, test-first; risk 1, own commit. Commit: see L5
 - [x] T2b (from L3) An edit of an item still held from an earlier visit is followed until it is sent, so "Sign out anyway" in another tab says it was lost (workouts, routines, history); items held here before the first answer never count as the whole history for a record. Route: worker after T2, test-first. Commit: see L7
 - [x] T2c (S2.2, S2.3, D4, from L6) Fix what the independent verify found in T2: a false refused-day notice, and a held removal that deletes a later save. Route: worker after T2b, test-first; risk 1, own commit. Commit: see L8
+- [x] T2d (S2.2, D4, from L9) A held removal never deletes a day saved later elsewhere, also when nothing was known of it; a removal another tab sent settles; nothing held, nothing to wait for. Route: worker, test-first; risk 1, own commit. Commit: see L10
 - [ ] T3 Reviews, independent verify, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
@@ -90,3 +91,14 @@ Status (2026-12-23): resumed at T2; see L4. Nothing of this branch is deployed a
   - One precondition of bodyLogDurability.test.ts changed, agreed with the parent: it now expects exactly one mark per day handed over instead of an empty storage.
   - Mutations: 43, all caught in the end. Checks: vp check clean; unit 2579/2579; e2e 76/76; emulator e2e 76/76.
   - Still undecidable: the same values saved again on another device; a contact added again elsewhere while its removal is held (contacts never ask the server); a removal made in a production tab may still leave a false notice.
+- L9 (2026-12-23): Second independent verify (gentle-ai-verify, at bd75b4c). S2.1, S2.3-S2.5, T2b and the records hold; two new tabs lost no block and no save in 950 random sequences, where 8bae6d9 loses 21; the retries stop after a sign-out, a discard or an account switch. Findings:
+  1. Loses data, not in 8bae6d9: a day saved and removed during a stalled start, or held from an earlier visit and removed then; another device saves that day; reopened, this one deletes it, because Firestore had told nothing and the removal knows no version to compare. Fix in T2d: the removal keeps when it was made, and when no version was known it is dropped if the server's `updatedAt` is later.
+  2. Block and unblock someone during a stalled start while another device blocks them with the same name and email: the unblock wins. Accepted, as in L5: a block stores no date and D1 forbids changing the documents.
+  3. A removal another tab sent never settles in the tab that made it, so a later sign-out elsewhere says "Couldn't save" falsely. Fix in T2d.
+  4. Within milliseconds, a late event of an earlier save erases a removal: the item stays. Accepted, safe direction.
+  5. `flushNow` waits for a question even with nothing held. Fix in T2d.
+- L10 (2026-12-23): T2d by gentle-ai-worker, test-first (12 tests failed first); reviewed by the parent.
+  - A removal keeps when it was made; with no version known, a day whose `updatedAt` is later stays. A removal another tab sent or replaced settles; one discarded by a sign-out or a deletion elsewhere does not, which is how the user is told.
+  - Another device saving other values while a stalled page is closed: 154 of 194 days lost at bd75b4c, 0 of 194 now, 0 in 8bae6d9. The same values: 45, 16 and 0 of 45. Two new tabs lose no save; in the runs without pauses 20 of 900 removals come back (8bae6d9: 38 removals and 12 saves). A device clock running early can still delete a later save, only when no version was known.
+  - Mutations: 21, all caught in the end. Checks: vp check clean; unit 2602/2602; e2e 76/76; emulator e2e 78/78. No existing assertion changed.
+  - Tried and reverted by the parent: dropping an unblock that does not know which block it undoes. The Blocked screen only lists blocks this device knows, so a user cannot make one, and seven S2.2 tests rely on it. The worker's random runs, which unblock blindly, lose renamed blocks that way (46 of 124).

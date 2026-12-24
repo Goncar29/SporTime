@@ -1,4 +1,9 @@
-import { isRemoval, type HandedOver, type Removal } from "../application/heldRemovals";
+import {
+  isRemoval,
+  type HandedOver,
+  type HeldRemovals,
+  type Removal,
+} from "../application/heldRemovals";
 import type { OutboxStore, Pending } from "../application/outbox";
 import {
   createLocalStorageOutboxStore,
@@ -13,6 +18,11 @@ export interface SessionEnds {
   signedOutSinceLoad: () => boolean;
   /** Changes with every sign-out or deletion in any tab. */
   lastSignOut: () => string;
+  /**
+   * Whether another tab is deleting the account now, which discards what is held before it says
+   * that the session ended; a sign-out says so first. Without it, that is not known.
+   */
+  beingDeleted?: () => boolean;
 }
 
 export const noSessionEnds: SessionEnds = {
@@ -153,12 +163,22 @@ export const createLocalStorageRemovals = (
   key: string,
   savesKey: string,
   ends: SessionEnds = noSessionEnds,
-): OutboxStore<Removal> =>
-  giveWayToSavesElsewhere(createSessionStore<Removal>(key, ends, isRemoval), {
+): HeldRemovals => {
+  const store = giveWayToSavesElsewhere(createSessionStore<Removal>(key, ends, isRemoval), {
     key,
     savesKey,
     itemOf: ({ id }) => id,
   });
+  let discards = 0;
+  return {
+    ...store,
+    save(items) {
+      if (items.length === 0) discards += 1;
+      store.save(items);
+    },
+    session: () => (ends.beingDeleted?.() ? null : `${String(discards)} ${ends.lastSignOut()}`),
+  };
+};
 
 const isHandedOver = (_id: string, raw: unknown): raw is HandedOver =>
   typeof (raw as Partial<HandedOver>).item === "string" &&
@@ -180,7 +200,7 @@ export interface RemovableOutbox<Draft> {
   /** Saves, under the key every app version reads. */
   store: OutboxStore<Draft>;
   /** Removals, under their own key. */
-  removals: OutboxStore<Removal>;
+  removals: HeldRemovals;
   /** Discards both, as a sign-out or the account's deletion does. */
   discard: () => void;
 }

@@ -519,6 +519,78 @@ describe("a removal that waited here asks the server first (T2c, D4)", () => {
     }
   });
 
+  describe("when Firestore had told nothing of the day (T2d)", () => {
+    /** What the server has of a day, saved now. */
+    const savedNow = (weightG: number) => ({ ...entry(DAY, weightG), updatedAt: "server time" });
+    /** Saved and removed on a page whose start-up stalls, and closed. */
+    const savedAndRemoved = async () => {
+      device.reload({ stalled: true });
+      const { log } = openTab();
+      void log.save(entry(DAY));
+      void log.remove(DAY);
+      await settle();
+      expect(onDevice()).toEqual([REMOVAL]);
+    };
+
+    it("removes no save another device made since", async () => {
+      await savedAndRemoved();
+      device.serverSets(path(DAY), savedNow(85_000));
+      const { list } = reopen();
+      await settle();
+      expect(device.taken()).toEqual([]);
+      expect(device.stored(path(DAY))).toEqual(savedNow(85_000));
+      expect(list()).toEqual([entry(DAY, 85_000)]);
+      expect(onDevice()).toEqual([]);
+    });
+
+    it("removes the day saved before it, or without a time that can be read", async () => {
+      for (const updatedAt of ["server time", undefined, "yesterday", null, 5, {}]) {
+        device.reset();
+        device.serverSets(path(DAY), { ...entry(DAY, 85_000), updatedAt });
+        await settle();
+        await savedAndRemoved();
+        reopen();
+        await settle();
+        expect(device.taken(), JSON.stringify(updatedAt)).toEqual([`-${path(DAY)}`]);
+        expect(onDevice()).toEqual([]);
+      }
+    });
+
+    it("counts from its first removal when removed again while it waits", async () => {
+      await savedAndRemoved();
+      device.serverSets(path(DAY), savedNow(85_000));
+      await settle();
+      device.reload({ stalled: true });
+      void openTab().log.remove(DAY);
+      await settle();
+      reopen();
+      await settle();
+      expect(device.taken()).toEqual([]);
+      expect(device.stored(path(DAY))).toEqual(savedNow(85_000));
+    });
+  });
+
+  it("goes by the values and not by the clock when the day was known, however wrong it is (T2d)", async () => {
+    const real = Date.now;
+    for (const off of [-86_400_000, 86_400_000]) {
+      device.reset();
+      device.serverSets(path(DAY), { ...entry(DAY), updatedAt: "server time" });
+      const { log } = openTab({ whenReady: () => new Promise(() => undefined) });
+      log.subscribe(
+        () => undefined,
+        () => undefined,
+      );
+      await settle();
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => real() + off);
+      void log.remove(DAY);
+      await settle();
+      clock.mockRestore();
+      reopen();
+      await settle();
+      expect(device.taken(), String(off)).toEqual([`-${path(DAY)}`]);
+    }
+  });
+
   it("removed twice while it waits, still removes only the day it was made for", async () => {
     await removedAndClosed();
     device.reload({ stalled: true });
@@ -647,6 +719,25 @@ describe("a removal that waited here asks the server first (T2c, D4)", () => {
     device.goOnline();
     await settle();
     expect(device.taken()).toEqual([`-${path(DAY)}`]);
+  });
+});
+
+describe("flushing with nothing held (T2d)", () => {
+  it("waits for no question still open about a removal that is gone", async () => {
+    device.serverSets(path(DAY), entry(DAY));
+    device.reload({ stalled: true });
+    void openTab().log.remove(DAY);
+    await settle();
+    device.holdServerReads();
+    device.reload();
+    const { log, outbox } = openTab();
+    await settle();
+    outbox.removals.remove?.(DAY);
+    let left: number | null = null;
+    void log.flushNow().then((count) => (left = count));
+    await settle();
+    expect(left).toBe(0);
+    expect(device.answerServerReads()).toBe(1);
   });
 });
 

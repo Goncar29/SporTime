@@ -10,6 +10,18 @@ export interface Removal {
   removed: true;
   /** The item removed, as this device knew it; none when it did not. */
   was?: unknown;
+  /** When it was removed, by this device's clock (T2d). */
+  at?: number;
+}
+
+/** Where removals are held, which also tells whether they may have been discarded. */
+export interface HeldRemovals extends OutboxStore<Removal> {
+  /**
+   * What the removals held now belong to: it changes when they are discarded or the account's
+   * session ends, in any tab. Null while they may be discarded before anyone is told. Without it,
+   * one no longer held was always sent or replaced.
+   */
+  session?: () => string | null;
 }
 
 /** Exactly the marker of this item's removal, and nothing else. */
@@ -18,7 +30,8 @@ export const isRemoval = (id: string, raw: unknown): raw is Removal =>
   raw !== null &&
   (raw as Partial<Removal>).removed === true &&
   (raw as Partial<Removal>).id === id &&
-  Object.keys(raw).every((key) => key === "id" || key === "removed" || key === "was");
+  ["undefined", "number"].includes(typeof (raw as Partial<Removal>).at) &&
+  Object.keys(raw).every((key) => ["id", "removed", "was", "at"].includes(key));
 
 function putIn<Draft>(store: OutboxStore<Draft>, item: Pending<Draft>) {
   if (store.put) store.put(item);
@@ -148,7 +161,7 @@ interface Options<T, Draft> {
    * Items removed on this device and not yet handed to Firestore. Without a place for them a
    * removal is only in this page's memory, wherever it waits, so Firestore is given it at once.
    */
-  removals?: OutboxStore<Removal> | undefined;
+  removals?: HeldRemovals | undefined;
   parse: (id: string, draft: unknown) => T | null;
   newestFirst: (a: T, b: T) => number;
   whenReady: () => Promise<boolean>;
@@ -272,6 +285,34 @@ export function createRemovableItems<T extends { id: string }, Draft>({
   // Asked only where a removal that waited is treated apart.
   if (removals && collection.outdated) void nowReady().catch(() => undefined);
 
+  /** The removals made here and not handed to Firestore by this page, each with its session. */
+  const waitingHere = new Map<string, { removal: Removal; session: string | null }>();
+  const session = () => (removals?.session ? removals.session() : "");
+  /**
+   * Another tab may send a removal made here, or replace it with a later change, and then nobody
+   * here hears an answer: it settles, as it is not lost. One that was discarded never does, which
+   * is how the user is told (T2d).
+   */
+  const settleTakenOver = () => {
+    waitingHere.forEach(({ removal, session: madeIn }, id) => {
+      if (isHeld(id, removal)) return;
+      waitingHere.delete(id);
+      if (madeIn !== null && session() === madeIn) outbox.settle(id);
+    });
+    if (waitingHere.size === 0) stopFollowing();
+  };
+  let following: (() => void) | undefined;
+  const stopFollowing = () => {
+    following?.();
+    following = undefined;
+  };
+  /** Hands over what is held, and looks at what no longer is. */
+  const flush = async () => {
+    const left = await outbox.flushNow();
+    settleTakenOver();
+    return left;
+  };
+
   /** The removals that waited and the server said may still be made, until they are sent. */
   const cleared = new Map<string, Removal>();
   /** The questions the server has not answered; they never reject. */
@@ -346,6 +387,7 @@ export function createRemovableItems<T extends { id: string }, Draft>({
           return new Promise<void>(() => undefined);
         }
         cleared.delete(id);
+        waitingHere.delete(id);
         const version = versionOf(id);
         const isEarlierSave = version === 0 && !isRemoval(id, change);
         const mark = onEarlierSaveRefused && isEarlierSave ? marks.leave(id) : null;
@@ -422,7 +464,7 @@ export function createRemovableItems<T extends { id: string }, Draft>({
 
   /** A flush nobody waits for. */
   async function flushAgain() {
-    await outbox.flushNow().catch((error: unknown) => {
+    await flush().catch((error: unknown) => {
       console.error(`Sending held ${what} failed`, error);
     });
   }
@@ -446,8 +488,15 @@ export function createRemovableItems<T extends { id: string }, Draft>({
       };
       answer.then(forget, forget);
     }
+    if (isRemoval(id, change)) {
+      waitingHere.set(id, { removal: change, session: session() });
+      following ??= store.subscribe?.(settleTakenOver);
+    } else waitingHere.delete(id);
     // Handed to Firestore's cache now, where a sign-out in another tab waits for the server.
-    await outbox.flushNow();
+    const handedOver = flush();
+    const settled = answer.catch(() => undefined);
+    // Settled before the account is ready, another tab took it over: nothing is left to wait for.
+    await Promise.race([handedOver, settled.then(() => (ready ? handedOver : undefined))]);
     return made;
   };
 
@@ -467,15 +516,18 @@ export function createRemovableItems<T extends { id: string }, Draft>({
   return {
     subscribe: outbox.subscribe,
     async flushNow() {
-      const left = await outbox.flushNow();
-      if (questions.size === 0) return left;
+      const left = await flush();
+      if (left === 0 || questions.size === 0) return left;
       await Promise.all(questions.values());
-      return outbox.flushNow();
+      return flush();
     },
     save: make,
     remove(id, was) {
       if (!removals) return removeNow(id);
-      return make(id, was === undefined ? { id, removed: true } : { id, removed: true, was });
+      // Removed again while it waits, it still counts from the first time.
+      const earlier = heldDraft(id);
+      const at = isRemoval(id, earlier) && earlier.at !== undefined ? earlier.at : Date.now();
+      return make(id, { id, removed: true, ...(was !== undefined && { was }), at });
     },
     held: () => store.load(),
   };

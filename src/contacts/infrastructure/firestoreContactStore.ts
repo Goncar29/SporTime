@@ -8,7 +8,7 @@ import {
   setDoc,
   type Firestore,
 } from "firebase/firestore";
-import { createRemovableItems, type Removal } from "../../shared/application/heldRemovals";
+import { createRemovableItems, type HeldRemovals } from "../../shared/application/heldRemovals";
 import type { HeldWrites, OutboxStore } from "../../shared/application/outbox";
 import { storeFailureKind } from "../../shared/domain/storeFailure";
 import { isInLocalCache } from "../../shared/firebase/localCache";
@@ -25,7 +25,7 @@ import {
 interface Durability {
   store: OutboxStore<Contact>;
   /** Contacts removed on this device and not yet handed to Firestore, kept across page loads. */
-  removals?: OutboxStore<Removal>;
+  removals?: HeldRemovals;
   whenReady: () => Promise<boolean>;
   /**
    * Runs a change until it is stored on this device, holding off a sign-out in another tab, or

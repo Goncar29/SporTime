@@ -279,9 +279,13 @@ async function createStoresFactory(
     // with the session they were made in (silent-data-loss D3). The refused days sit next to theirs
     // (T5d), and nothing writes them any more once another tab ended the session (S2.4). Neither
     // does that version erase the marks of the days handed over, which end the same way (T2c).
-    const contactOutbox = createLocalStorageContactOutbox(userId, signOutSignal);
-    const blockedOutbox = createLocalStorageBlockedOutbox(userId, signOutSignal);
-    const bodyOutbox = createLocalStorageBodyOutbox(userId, signOutSignal);
+    const sessionEnds = {
+      ...signOutSignal,
+      beingDeleted: () => otherTabsHere?.get() === "deletingAccount",
+    };
+    const contactOutbox = createLocalStorageContactOutbox(userId, sessionEnds);
+    const blockedOutbox = createLocalStorageBlockedOutbox(userId, sessionEnds);
+    const bodyOutbox = createLocalStorageBodyOutbox(userId, sessionEnds);
     // Muscle corrections (muscle-map D8), each under its exercise's key, and the refused ones,
     // which nothing writes any more once another tab ended the account's session (D12 d).
     const muscleCorrectionOutbox = createLocalStorageMuscleCorrectionOutbox(
