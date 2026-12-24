@@ -95,6 +95,8 @@ export function createFirestoreHistoryLog(
     whenReady,
     parse: parseHistoryEntry,
     newestFirst,
+    // A training must not take the sessions held here for the whole history (T2b).
+    saysBeforeAnswer: true,
     collection: {
       subscribe(onData, onError) {
         return onSnapshot(
@@ -154,20 +156,30 @@ export function createFirestoreHistoryLog(
       }
       const { id, ...draft } = entry;
       const ref = doc(history, id);
-      const sent = await guard(async () => {
-        // Revised first, so a session still waiting in the outbox sends this version and never
-        // the old one (S9).
-        const heldHere = outbox.revise(id, draft);
-        // Once the outbox has handed it to Firestore, or it was never here, Firestore updates it.
-        if (heldHere && !(await isInLocalCache(() => getDocFromCache(ref)))) return null;
+      const updateStored = async () => {
         // Every field of the stored session, so it replaces the whole session (D3). An update,
         // unlike setDoc, fails for a session deleted elsewhere instead of bringing it back.
         const updated = answerLater(updateDoc(ref, { ...toStoredRoutineSession(draft) }));
         // Firestore answers in order, so once this read answers, the edit is in the cache.
         await getDocFromCache(ref).catch(() => undefined);
         return updated;
+      };
+      let sent = await guard(async () => {
+        // Revised first, so a session still waiting in the outbox sends this version and never
+        // the old one (S9).
+        const heldHere = outbox.revise(id, draft);
+        // Asked before any wait. Null when it was saved on this page: that save hears the answer.
+        const following = heldHere ? outbox.follow(id) : null;
+        // Once the outbox has handed it to Firestore, or it was never here, Firestore updates it.
+        if (heldHere && !(await isInLocalCache(() => getDocFromCache(ref)))) return { following };
+        return updateStored();
       });
-      if (!sent) return;
+      if ("following" in sent) {
+        // The outbox sends this version, and a refusal is of a save: nothing was deleted elsewhere.
+        if (!sent.following || (await sent.following)) return;
+        // Another tab handed Firestore the version before this one, so Firestore updates it.
+        sent = await guard(updateStored);
+      }
       try {
         await sent.answer;
       } catch (error) {

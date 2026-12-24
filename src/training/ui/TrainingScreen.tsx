@@ -134,7 +134,9 @@ export function TrainingScreen({
     },
     [],
   );
-  const { items: entries } = useLiveList(history, "Loading the history");
+  // Until the history has answered, and after its read failed, `entries` may be only what this
+  // device holds: enough for last time's sets, never to say what the record is (T2b).
+  const { items: entries, answered: historyKnown } = useLiveList(history, "Loading the history");
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1, useGrouping: false });
 
   const current = training.exercises[training.current];
@@ -170,7 +172,7 @@ export function TrainingScreen({
   const recordsFor = (name: string | undefined) =>
     recordsOf([...historySets(entries ?? [], name), ...trainedSets(name)]);
   // Until the history arrives, this training's own sets would pass for the records.
-  const records = current && entries !== null ? recordsFor(current.exercise.name) : {};
+  const records = current && historyKnown ? recordsFor(current.exercise.name) : {};
 
   const formatWeight = ({ weight, unit }: WeightRecord) => `${number.format(weight)} ${unit}`;
   /** The record to beat (S3), only the parts that exist. */
@@ -270,7 +272,7 @@ export function TrainingScreen({
     const set = typedSet();
     if (!current || set === null) return;
     // Compared with the records before this set is logged (S4); the first time beats none (D4).
-    const kinds = entries === null ? [] : beatenRecords(recordsFor(current.exercise.name), set);
+    const kinds = historyKnown ? beatenRecords(recordsFor(current.exercise.name), set) : [];
     setCelebrated(kinds.length > 0 ? { kinds, records: recordsOf([set]) } : null);
     // In a group (routine-groups S4, S5) the next exercise follows by itself, and only a round
     // that closes rests, the group's rest; outside one, the exercise's own rest, as before.

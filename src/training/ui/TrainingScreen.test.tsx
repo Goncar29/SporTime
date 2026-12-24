@@ -5,6 +5,7 @@ import type { LoggedSet } from "../../history/domain/routineSession";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import type { PlateSettingsStore } from "../../plates/application/ports";
 import type { Routine } from "../../routines/domain/routine";
+import type { SubscribeToList } from "../../shared/application/liveList";
 import {
   createTimerController,
   type TimerController,
@@ -29,6 +30,8 @@ interface SetupOptions {
   languages?: string[];
   /** The history never arrives, as while it is still loading. */
   loading?: boolean;
+  /** Who the history is read from instead of `entries`, for a test that answers it itself. */
+  history?: SubscribeToList<HistoryEntry>;
   /** Where the bar and plates are kept; without it there is no plate calculator. */
   plateStore?: PlateSettingsStore;
 }
@@ -39,6 +42,10 @@ function setup({
   entries = [],
   languages = ["en-US"],
   loading = false,
+  history = (onData) => {
+    if (!loading) onData(entries);
+    return () => undefined;
+  },
   plateStore,
 }: SetupOptions = {}) {
   let now = 0;
@@ -64,10 +71,7 @@ function setup({
       <TrainingScreen
         training={startTraining(trained, 0)}
         now={() => now}
-        history={(onData) => {
-          if (!loading) onData(entries);
-          return () => undefined;
-        }}
+        history={history}
         startRest={startRest}
         onFinish={vi.fn()}
         onExit={vi.fn()}
@@ -315,6 +319,77 @@ describe("celebrating a new record (S4)", () => {
     doSet("11");
     expect(screen.queryByText(/^Record:/)).not.toBeInTheDocument();
     expect(celebration()).not.toBeInTheDocument();
+  });
+
+  describe("while the whole history is not known (silent-data-loss T2b)", () => {
+    /** A history the test answers or fails, as the outbox tells it. */
+    function heldHistory() {
+      const [onData, onError] = [vi.fn(), vi.fn()];
+      type Told = Parameters<Parameters<SubscribeToList<HistoryEntry>>[0]>;
+      return {
+        history: ((answer, fail) => {
+          onData.mockImplementation(answer);
+          onError.mockImplementation(fail);
+          return () => undefined;
+        }) satisfies SubscribeToList<HistoryEntry>,
+        tell: (...told: Told) => {
+          act(() => {
+            onData(...told);
+          });
+        },
+        fail: () => {
+          vi.spyOn(console, "error").mockImplementation(() => undefined);
+          act(() => {
+            onError(new Error("boom"));
+          });
+        },
+      };
+    }
+    /** A session held on this device, of less than what the history has. */
+    const held = [session([{ name: "Pull-ups", sets: [{ reps: 3 }] }])];
+
+    it("shows no record from what is held here before the first answer, though it suggests it", () => {
+      const { history, tell } = heldHistory();
+      setup({ trained: pullUps, history });
+      tell(held, "beforeAnswer");
+      expect(screen.getByText("Last time: 3")).toBeInTheDocument();
+      expect(screen.getByLabelText("Reps")).toHaveValue("3");
+      expect(screen.queryByText(/^Record:/)).not.toBeInTheDocument();
+      tell([...held, ...pullUpHistory]);
+      expect(screen.getByText("Record: 15 reps")).toBeInTheDocument();
+    });
+
+    it("celebrates none before the first answer, and as usual once the history answers", () => {
+      const { history, tell } = heldHistory();
+      setup({ trained: pullUps, history });
+      tell(held, "beforeAnswer");
+      doSet("10");
+      expect(celebration()).not.toBeInTheDocument();
+      tell([...held, ...pullUpHistory]);
+      doSet("14");
+      expect(celebration()).not.toBeInTheDocument();
+      doSet("16");
+      expect(celebration()).toHaveTextContent("New record! Most reps: 16");
+    });
+
+    it("neither shows nor celebrates one after a failed read, until a read answers", () => {
+      const { history, tell, fail } = heldHistory();
+      setup({ trained: pullUps, history });
+      tell(held, "beforeAnswer");
+      fail();
+      doSet("10");
+      expect(celebration()).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Record:/)).not.toBeInTheDocument();
+      // A change made meanwhile is told, and is no answer either.
+      tell(held, "unread");
+      doSet("11");
+      expect(celebration()).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Record:/)).not.toBeInTheDocument();
+      tell([...held, ...pullUpHistory]);
+      expect(screen.getByText("Record: 15 reps")).toBeInTheDocument();
+      doSet("16");
+      expect(celebration()).toHaveTextContent("New record! Most reps: 16");
+    });
   });
 
   it("celebrates nothing the first time an exercise is done, then counts that set (D4)", () => {

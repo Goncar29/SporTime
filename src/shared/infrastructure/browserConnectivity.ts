@@ -22,3 +22,8 @@ export const browserConnectivity: Connectivity = {
           window.addEventListener("online", () => resolve(), { once: true });
         }),
 };
+
+export const waitFor = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });

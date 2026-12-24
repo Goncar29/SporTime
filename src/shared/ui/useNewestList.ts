@@ -39,6 +39,10 @@ interface Read<T> {
   subscribe: SubscribeToNewest<T>;
   count: number;
   latest: T[] | null;
+  /** `latest` is no answer: only what is known here since a read failed (ListNews). */
+  unread: boolean;
+  /** The read failed and has not answered since. */
+  failed: boolean;
   /** Called on every answer; repointed when a bigger read takes it over. */
   onAnswer: () => void;
   stop: () => void;
@@ -49,6 +53,16 @@ const shown = <T>(items: T[], count: number): Shown<T> => ({
   failed: false,
   failure: null,
   hasMore: items.length > count,
+});
+
+/** What is known without an answer, shown only with a failure, as useLiveList does. */
+const shownUnread = <T>(
+  { latest, count }: Pick<Read<T>, "latest" | "count">,
+  failure: Shown<T>["failure"],
+): Shown<T> => ({
+  ...(latest === null || latest.length === 0 ? loading<T>() : shown(latest, count)),
+  failed: true,
+  failure,
 });
 
 /**
@@ -84,15 +98,26 @@ export function useNewestList<T>(
       subscribe,
       count: wanted,
       latest: null,
+      unread: false,
+      failed: false,
       onAnswer: () => undefined,
       stop: () => undefined,
     };
+    const show = (from: Read<T>, items: T[]) => {
+      if (from.unread || from.failed) {
+        setState((current) => (current.failed ? shownUnread(from, current.failure) : current));
+      } else setState(shown(items, from.count));
+    };
     // Shows the bigger read once it has at least as many as the one for fewer; until then, the
-    // one for fewer, still live.
+    // one for fewer, still live. One that failed is not, so any answer of the bigger replaces it.
     const update = () => {
       if (earlier) {
-        if (read.latest === null || read.latest.length < (earlier.latest?.length ?? 0)) {
-          if (earlier.latest) setState(shown(earlier.latest, earlier.count));
+        const behind =
+          read.latest === null ||
+          read.unread ||
+          (!earlier.failed && read.latest.length < (earlier.latest?.length ?? 0));
+        if (behind) {
+          if (earlier.latest) show(earlier, earlier.latest);
           return;
         }
         earlier.stop();
@@ -100,19 +125,26 @@ export function useNewestList<T>(
       }
       if (read.latest === null) return;
       answered.current = { count: wanted, hasMore: read.latest.length > wanted };
-      setState(shown(read.latest, wanted));
+      show(read, read.latest);
     };
     read.onAnswer = update;
     if (earlier) earlier.onAnswer = update;
     let stopped = false;
     const stop = subscribe(
-      (items) => {
+      (items, news) => {
         read.latest = items;
+        read.unread = news === "unread";
+        if (!read.unread) read.failed = false;
         read.onAnswer();
       },
       (error: unknown) => {
         const failure = reportStoreFailure(operation, error);
-        setState((current) => ({ ...current, failed: true, failure }));
+        read.failed = true;
+        setState((current) =>
+          current.items === null
+            ? shownUnread(read, failure)
+            : { ...current, failed: true, failure },
+        );
       },
       wanted + 1,
     );

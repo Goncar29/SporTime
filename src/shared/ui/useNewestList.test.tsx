@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { SubscribeToNewest } from "../application/liveList";
 import { withOutbox, type Pending } from "../application/outbox";
 import { useNewestList } from "./useNewestList";
@@ -17,13 +17,14 @@ function heldSaveOutbox() {
   const reads: {
     newest: number | undefined;
     answer: (items: Dated[]) => void;
+    fail: (error: Error) => void;
     stopped: boolean;
   }[] = [];
-  const held: Pending<{ createdAt: number }>[] = [{ id: "held", draft: { createdAt: 1000 } }];
+  let held: Pending<{ createdAt: number }>[] = [{ id: "held", draft: { createdAt: 1000 } }];
   const outbox = withOutbox<Dated, { createdAt: number }>({
     collection: {
-      subscribe(onData, _onError, newest) {
-        const read = { newest, answer: onData, stopped: false };
+      subscribe(onData, onError, newest) {
+        const read = { newest, answer: onData, fail: onError, stopped: false };
         reads.push(read);
         return () => {
           read.stopped = true;
@@ -33,7 +34,12 @@ function heldSaveOutbox() {
       put: () => new Promise(() => undefined),
       has: () => Promise.resolve(false),
     },
-    store: { load: () => held, save: () => undefined },
+    store: {
+      load: () => held,
+      save: (items) => {
+        held = items;
+      },
+    },
     parse: (id, draft) => ({ id, ...(draft as { createdAt: number }) }),
     newestFirst: (a, b) => b.createdAt - a.createdAt,
     // Never ready, so the save stays held on the device.
@@ -42,7 +48,14 @@ function heldSaveOutbox() {
   const stored = (count: number) =>
     Array.from({ length: count }, (_, index) => ({ id: `s${index + 1}`, createdAt: 100 - index }));
   return {
+    outbox,
     subscribe: outbox.subscribe,
+    /** The latest read fails, and stops for good. */
+    fail: () => {
+      act(() => {
+        reads.at(-1)!.fail(new Error("boom"));
+      });
+    },
     reads,
     /** The latest read answers with the newest it asked for, out of `total` stored. */
     answer: (total: number) => {
@@ -195,6 +208,58 @@ describe("useNewestList (T38)", () => {
       failed: true,
       failure: "unknown",
       hasMore: false,
+    });
+  });
+
+  describe("after its read failed (silent-data-loss D2)", () => {
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+    });
+
+    it("shows a save held here with what it had, still failed, until a read answers", () => {
+      const store = heldSaveOutbox();
+      const { result } = renderHook(() => useNewestList(store.subscribe, "Loading things"));
+      store.answer(3);
+      store.fail();
+      act(() => {
+        void store.outbox.add({ createdAt: 2000 }, "later");
+      });
+      expect(store.reads).toHaveLength(2);
+      expect(ids(result.current.items)).toEqual(["later", "held", ...storedIds(3)]);
+      expect(result.current).toMatchObject({ failed: true, failure: "unknown" });
+      store.answer(4);
+      expect(ids(result.current.items)).toEqual(["later", "held", ...storedIds(4)]);
+      expect(result.current).toMatchObject({ failed: false, failure: null });
+    });
+
+    it("stays failed when Show more reads again, until that read answers, even with fewer", () => {
+      const store = heldSaveOutbox();
+      const { result } = renderHook(() => useNewestList(store.subscribe, "Loading things"));
+      store.answer(50);
+      const shown = ["held", ...storedIds(19)];
+      store.fail();
+      act(() => {
+        result.current.showMore();
+      });
+      expect(store.reads).toHaveLength(2);
+      expect(ids(result.current.items)).toEqual(shown);
+      expect(result.current).toMatchObject({ failed: true, hasMore: true });
+      // Others were deleted meanwhile, which the failed read never told.
+      store.answer(10);
+      expect(ids(result.current.items)).toEqual(["held", ...storedIds(10)]);
+      expect(result.current).toMatchObject({ failed: false, hasMore: false });
+    });
+
+    it("shows a save held here only with the failure when the new subscription fails too", () => {
+      const store = heldSaveOutbox();
+      const first = renderHook(() => useNewestList(store.subscribe, "Loading things"));
+      store.fail();
+      first.unmount();
+      const { result } = renderHook(() => useNewestList(store.subscribe, "Loading things"));
+      expect(result.current).toMatchObject({ items: null, failed: false });
+      store.fail();
+      expect(ids(result.current.items)).toEqual(["held"]);
+      expect(result.current).toMatchObject({ failed: true, hasMore: false });
     });
   });
 });

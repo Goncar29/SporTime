@@ -16,6 +16,8 @@ export interface OutboxStore<Draft> {
   put?: (item: Pending<Draft>) => void;
   /** Drops one write without rewriting the others. */
   remove?: (id: string) => void;
+  /** Calls `listener` when another tab changes what is held. Returns the unsubscribe function. */
+  subscribe?: (listener: () => void) => () => void;
 }
 
 export interface DurableCollection<T, Draft> {
@@ -32,7 +34,17 @@ interface Options<T, Draft> {
   collection: DurableCollection<T, Draft>;
   store: OutboxStore<Draft>;
   parse: (id: string, draft: unknown) => T | null;
+  /**
+   * Whether a held draft removes its item: it is sent like any other, and until then the item is
+   * told to nobody. Without it, every draft is an item.
+   */
+  removes?: (id: string, draft: unknown) => boolean;
   newestFirst: (a: T, b: T) => number;
+  /**
+   * Says "beforeAnswer" with what is told before the collection's first answer, for a list that
+   * must not take it for the whole one.
+   */
+  saysBeforeAnswer?: boolean;
   /** Resolves true once the collection can accept writes for this account. */
   whenReady: () => Promise<boolean>;
 }
@@ -50,6 +62,10 @@ export interface Outbox<T, Draft> extends HeldWrites {
   /**
    * The collection's items, with the writes still held here; `newest` is passed on to the
    * collection, and every held write is shown whatever it asks for.
+   *
+   * The collection's listener stops for good after an error, so a failed read stays failed until
+   * a new one answers: meanwhile what is held is told as "unread", and any change made here starts
+   * the new read (silent-data-loss D2).
    */
   subscribe: SubscribeToNewest<T>;
   /**
@@ -59,15 +75,47 @@ export interface Outbox<T, Draft> extends HeldWrites {
   add: (draft: Draft, id?: string) => Promise<void>;
   cancel: (id: string) => void;
   /**
+   * Settles what was added here under `id` and still waits, without touching what is held: for a
+   * write that another tab took over, whose answer this one never hears.
+   */
+  settle: (id: string) => void;
+  /**
    * Replaces the draft of a write still held here, so an edit made before it reached the
    * collection is the version sent. False when this outbox does not hold that write.
    */
   revise: (id: string, draft: Draft) => boolean;
+  /**
+   * The server's answer to an edit of a write held from an earlier visit, which nobody on this
+   * page waits for otherwise (silent-data-loss T2b). Called right after `revise`, before any wait.
+   * Every edit of it until then shares the answer to the last one, and rejects when that is
+   * refused. Resolves true once answered, or once the write is removed here; false when the write
+   * was dropped because the collection had the item already, without this edit, which is then the
+   * caller's to make. It never settles once another tab took the write away: that one may have
+   * sent it or discarded it. Null for a write added on this page, whose `add` hears the answer.
+   */
+  follow: (id: string) => Promise<boolean> | null;
+}
+
+/** One subscription to the outbox. */
+interface Listener {
+  /** Tells it what is known now. */
+  refresh: () => void;
+  /** Reads the collection again, only if its read failed and none was started since. */
+  readAgain: () => void;
 }
 
 interface Waiter {
   resolve: () => void;
   reject: (error: unknown) => void;
+}
+
+/** The edits of one held write waiting for the server's answer. */
+interface Following {
+  settled: Promise<boolean>;
+  resolve: (answered: boolean) => void;
+  reject: (error: unknown) => void;
+  /** The answer they wait for: null until the last of them is sent. */
+  answer: Promise<void> | null;
 }
 
 /**
@@ -80,17 +128,31 @@ export function withOutbox<T extends { id: string }, Draft>({
   collection,
   store,
   parse,
+  removes = () => false,
   newestFirst,
+  saysBeforeAnswer = false,
   whenReady,
 }: Options<T, Draft>): Outbox<T, Draft> {
-  const refreshers = new Set<() => void>();
+  const listeners = new Set<Listener>();
+  /** The last read failed and none has answered since, so nobody told now knows the whole list. */
+  let unanswered = false;
+  /** Saves made here that wait for the server, each until it is answered. */
   const waiters = new Map<string, Waiter>();
+  /** Edits made here of writes held from before, each until it is answered. */
+  const followed = new Map<string, Following>();
   let queue = Promise.resolve();
 
-  const changed = () => {
-    refreshers.forEach((refresh) => {
-      refresh();
+  const readAgain = () => {
+    listeners.forEach((listener) => {
+      listener.readAgain();
     });
+  };
+
+  const changed = () => {
+    listeners.forEach((listener) => {
+      listener.refresh();
+    });
+    readAgain();
   };
 
   const hold = (item: Pending<Draft>) => {
@@ -115,13 +177,51 @@ export function withOutbox<T extends { id: string }, Draft>({
   const held = (id: string) => store.load().find((item) => item.id === id);
   const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
+  /** Ends following a write: a later edit of it hears its own answer. */
+  const endFollowing = (id: string, end: (following: Following) => void) => {
+    const following = followed.get(id);
+    if (!following) return;
+    followed.delete(id);
+    end(following);
+  };
+
+  /** The edits of a write now wait for this answer, which is to the version they left. */
+  const waitFor = (id: string, answer: Promise<void>) => {
+    const following = followed.get(id);
+    if (!following || following.answer === answer) return;
+    following.answer = answer;
+    const end = (how: (following: Following) => void) => {
+      // Edited again meanwhile, it waits for the answer to that edit instead.
+      if (followed.get(id)?.answer === answer) endFollowing(id, how);
+    };
+    answer.then(
+      () => {
+        end(({ resolve }) => {
+          resolve(true);
+        });
+      },
+      (error: unknown) => {
+        end(({ reject }) => {
+          reject(error);
+        });
+      },
+    );
+  };
+
   const send = async ({ id, draft }: Pending<Draft>) => {
-    if (parse(id, draft) === null) {
+    if (!removes(id, draft) && parse(id, draft) === null) {
       drop(id);
       return;
     }
     if (await collection.has(id)) {
       waiters.get(id)?.resolve();
+      // Unless it was this very version, sent before, whose answer is still to come, or another
+      // tab took it away meanwhile.
+      if (held(id) && followed.get(id)?.answer === null) {
+        endFollowing(id, ({ resolve }) => {
+          resolve(false);
+        });
+      }
       drop(id);
       return;
     }
@@ -130,19 +230,26 @@ export function withOutbox<T extends { id: string }, Draft>({
     while (latest) {
       const waiter = waiters.get(id);
       const sent = latest.draft;
-      collection.put(id, sent).then(
+      const answer = collection.put(id, sent);
+      answer.then(
         () => waiter?.resolve(),
         (error: unknown) => {
           if (waiter) waiter.reject(error);
           // Left behind by an earlier page load, so nobody is waiting to hear about it.
-          else console.error("A pending write was refused", error);
+          else if (followed.get(id)?.answer !== answer) {
+            console.error("A pending write was refused", error);
+          }
         },
       );
+      waitFor(id, answer);
       // The cache answers in order, so a hit means the write above is stored locally.
-      if (!(await collection.has(id))) return;
+      const cached = await collection.has(id);
       latest = held(id);
-      if (!latest) return;
-      if (sameDraft(latest.draft, sent)) {
+      const unchanged = latest !== undefined && sameDraft(latest.draft, sent);
+      // An edit made meanwhile that changed nothing is not sent again: that answer is its own.
+      if (unchanged) waitFor(id, answer);
+      if (!cached || !latest) return;
+      if (unchanged) {
         drop(id);
         return;
       }
@@ -171,39 +278,84 @@ export function withOutbox<T extends { id: string }, Draft>({
     subscribe(onData, onError, newest) {
       let answered: T[] | null = null;
       let reported = false;
+      let unread = unanswered;
+      /** Its read failed and no other was started since. */
+      let failed = false;
+      let stop: () => void = () => undefined;
 
       const refresh = () => {
-        const known = answered ?? [];
-        const pending = store
-          .load()
-          .filter(({ id }) => !known.some((item) => item.id === id))
+        const held = store.load();
+        const removed = new Set(
+          held.filter(({ id, draft }) => removes(id, draft)).map(({ id }) => id),
+        );
+        const known = (answered ?? []).filter(({ id }) => !removed.has(id));
+        const pending = held
+          .filter(({ id }) => !removed.has(id) && !known.some((item) => item.id === id))
           .flatMap(({ id, draft }) => parse(id, draft) ?? []);
         // Without an answer, an empty list would be a guess.
         if (answered === null && pending.length === 0 && !reported) return;
         reported = true;
-        onData([...pending, ...known].sort(newestFirst));
+        const items = [...pending, ...known].sort(newestFirst);
+        if (unread) onData(items, "unread");
+        else if (saysBeforeAnswer && answered === null) onData(items, "beforeAnswer");
+        else onData(items);
       };
 
-      refreshers.add(refresh);
-      refresh();
-      const stop = collection.subscribe(
-        (items) => {
-          answered = items;
-          refresh();
+      const read = () => {
+        stop = collection.subscribe(
+          (items) => {
+            answered = items;
+            unread = false;
+            unanswered = false;
+            refresh();
+          },
+          (error) => {
+            failed = true;
+            unread = true;
+            unanswered = true;
+            onError(error);
+          },
+          newest,
+        );
+      };
+
+      const listener: Listener = {
+        refresh,
+        readAgain() {
+          if (!failed) return;
+          failed = false;
+          stop();
+          read();
         },
-        onError,
-        newest,
-      );
+      };
+      listeners.add(listener);
+      const stopElsewhere = store.subscribe?.(refresh);
+      refresh();
+      read();
 
       return () => {
-        refreshers.delete(refresh);
+        listeners.delete(listener);
+        stopElsewhere?.();
         stop();
       };
     },
     add(draft, givenId) {
       const id = givenId ?? collection.newId();
       const settled = new Promise<void>((resolve, reject) => {
-        waiters.set(id, { resolve, reject });
+        const answered = () => {
+          if (waiters.get(id) === waiter) waiters.delete(id);
+        };
+        const waiter: Waiter = {
+          resolve() {
+            answered();
+            resolve();
+          },
+          reject(error) {
+            answered();
+            reject(error);
+          },
+        };
+        waiters.set(id, waiter);
       });
       hold({ id, draft });
       void flush();
@@ -211,12 +363,41 @@ export function withOutbox<T extends { id: string }, Draft>({
     },
     cancel(id) {
       waiters.get(id)?.resolve();
+      endFollowing(id, ({ resolve }) => {
+        resolve(true);
+      });
       drop(id);
     },
+    settle(id) {
+      waiters.get(id)?.resolve();
+    },
     revise(id, draft) {
-      if (!held(id)) return false;
+      if (!held(id)) {
+        // Not held, so nothing changes here; the edit goes straight to the collection.
+        readAgain();
+        return false;
+      }
       hold({ id, draft });
       return true;
+    },
+    follow(id) {
+      if (waiters.has(id)) return null;
+      const following = followed.get(id);
+      if (following) {
+        // What was sent until now is not this edit.
+        following.answer = null;
+        return following.settled;
+      }
+      let resolve: Following["resolve"] = () => undefined;
+      let reject: Following["reject"] = () => undefined;
+      const settled = new Promise<boolean>((resolveIt, rejectIt) => {
+        resolve = resolveIt;
+        reject = rejectIt;
+      });
+      // Whoever asked may no longer wait for it.
+      settled.catch(() => undefined);
+      followed.set(id, { settled, resolve, reject, answer: null });
+      return settled;
     },
     async flushNow() {
       await flush();

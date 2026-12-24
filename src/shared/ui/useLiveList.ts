@@ -4,8 +4,9 @@ import type { StoreFailureKind } from "../domain/storeFailure";
 import { reportStoreFailure } from "./storeFailure";
 
 export interface LiveList<T> {
-  /** Null until the first answer arrives. */
+  /** Null until the first answer arrives; after a failure, what is still known, null if nothing. */
   items: T[] | null;
+  /** The read failed, until a new one answers: `items` may then miss some. */
   failed: boolean;
   /** Why the last read failed, when it did. */
   failure: StoreFailureKind | null;
@@ -18,36 +19,61 @@ export interface RetryableLiveList<T> extends LiveList<T> {
    * A list that has not failed is left as it is.
    */
   retry: () => void;
+  /**
+   * The read has answered, and has not failed since: `items` is the whole list. Otherwise it may
+   * be only what this device holds or last knew. A store that does not say so counts as answering.
+   */
+  answered: boolean;
 }
 
+type State<T> = Omit<RetryableLiveList<T>, "retry">;
+
 /** Nothing read yet. */
-const loading = <T>(): LiveList<T> => ({ items: null, failed: false, failure: null });
+const loading = <T>(): State<T> => ({
+  items: null,
+  failed: false,
+  failure: null,
+  answered: false,
+});
 
 /** `operation` names the read in the developer's log, such as "Loading the history". */
 export function useLiveList<T>(
   subscribe: SubscribeToList<T>,
   operation: string,
 ): RetryableLiveList<T> {
-  const [state, setState] = useState<LiveList<T>>(loading);
+  const [state, setState] = useState<State<T>>(loading);
   const [attempt, setAttempt] = useState(0);
   // Read by retry, which keeps one identity, instead of the state it would otherwise depend on.
   const failed = useRef(false);
 
-  useEffect(
-    () =>
-      subscribe(
-        (items) => {
-          failed.current = false;
-          setState({ items, failed: false, failure: null });
-        },
-        (error: unknown) => {
-          const failure = reportStoreFailure(operation, error);
-          failed.current = true;
-          setState((current) => ({ ...current, failed: true, failure }));
-        },
-      ),
-    [subscribe, operation, attempt],
-  );
+  useEffect(() => {
+    /** Known without an answer to this read: shown only with a failure, never as the list. */
+    let known: T[] | null = null;
+    return subscribe(
+      (items, news) => {
+        if (news === "unread") {
+          // An empty list nobody read would be a guess.
+          const unread = items.length > 0 ? items : null;
+          known = unread;
+          setState((current) => (current.failed ? { ...current, items: unread } : current));
+          return;
+        }
+        failed.current = false;
+        setState({ items, failed: false, failure: null, answered: news !== "beforeAnswer" });
+      },
+      (error: unknown) => {
+        const failure = reportStoreFailure(operation, error);
+        failed.current = true;
+        const unread = known;
+        setState((current) => ({
+          items: current.items ?? unread,
+          failed: true,
+          failure,
+          answered: false,
+        }));
+      },
+    );
+  }, [subscribe, operation, attempt]);
 
   const retry = useCallback(() => {
     if (!failed.current) return;
