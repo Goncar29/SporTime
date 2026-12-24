@@ -242,6 +242,8 @@ export function createCreatedItems<T extends { id: string }, Draft>({
       try {
         await sent.answer;
       } catch (error) {
+        // Refused because it was removed here or in another tab, which is what the user asked for.
+        if (removedMeanwhile()) return;
         throw await explainRefusal(id, error);
       }
     },

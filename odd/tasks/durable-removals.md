@@ -35,3 +35,8 @@ Branch: fix/durable-removals, from main at b4ed40b (the version in production).
   - Mutations: 47, all caught in the end. Contacts, blocked people and My body: 900 sequences alike before and after. No existing assertion changed.
   - Checks: vp check clean; unit 2761/2761; e2e 76/76; emulator e2e 85/85.
   - Not proven: a phone; a real production build next to this one; storage full.
+- L3 (2026-12-24): Independent verify (gentle-ai-verify, at 9441760, own probes): fit for release; S1-S3 hold and no item was lost that nobody removed. In 4,200 random two-tab sequences removed items came back 22 times (production: 341), later edits elsewhere were deleted 2 times by a removal that waited (51), and no edit after a removal was lost silently (44). Findings, all low or cosmetic:
+  1. An edit still in a stalled page's Firestore when its item is removed there was told as failed once another tab had sent the removal. Fixed by the parent, test first, in the three features. Left: if a third party changed the item meanwhile, that old edit still overwrites the change and the item stays.
+  2. A held save edited within milliseconds of its hand-over, then removed on a later stalled visit, can return in its older version. Accepted, not worse than before.
+  3. Show more may appear once with nothing left. Accepted.
+  4. The inbox copy of a received routine stays until the next page load when its removal gives way. Accepted.

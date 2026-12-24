@@ -4,7 +4,7 @@ import { signOut } from "../account/application/signOut";
 import { createFakeLockManager } from "../account/infrastructure/fakeLockManager";
 import { createLocalAccountData } from "../account/infrastructure/localAccountData";
 import { createSignOutSignal } from "../account/infrastructure/signOutSignal";
-import { device } from "../history/infrastructure/testing/deviceFirestore";
+import { device, firestoreModule } from "../history/infrastructure/testing/deviceFirestore";
 import { createLocalStorageOutboxStore } from "../shared/infrastructure/localStorageOutboxStore";
 import { useNewestList } from "../shared/ui/useNewestList";
 import {
@@ -689,6 +689,34 @@ describe.each(every)("a removal held here, in %s", (_name, feature) => {
 describe.each(editable)("an edit and a removal held here, in %s", (_name, feature) => {
   const { path, removalKey, openTab, reload, hold, onServer, stalledOver, notReadyOver } =
     forFeature(feature);
+
+  it("one still waiting in this page's Firestore when its item is removed is not told as failed (D4)", async () => {
+    device.serverSets(path, feature.stored("1"));
+    const { whenReady } = gate();
+    const other = openTab();
+    await settle();
+    hold("1");
+    // Its Firestore keeps the edit until its start-up ends, while the other tab's works.
+    const stalled = openTab({ whenReady });
+    let send: () => void = () => undefined;
+    const { updateDoc } = firestoreModule;
+    vi.spyOn(firestoreModule, "updateDoc").mockImplementationOnce(
+      (...args) =>
+        new Promise<void>((resolve, reject) => {
+          send = () => void updateDoc(...args).then(resolve, reject);
+        }),
+    );
+    await other.flushNow();
+    const edited = outcomeOf(stalled.edit("x", "2"));
+    void stalled.remove("x");
+    await settle();
+    tellOtherTabs(removalKey);
+    await settle();
+    send();
+    await settle();
+    expect(onServer()).toBeUndefined();
+    expect(edited()).toBe("done");
+  });
 
   it("the edit made before it does not keep the item, though the server only has the edit (D4)", async () => {
     // Shown by Firestore, held here, and held here next to an older one on the server.
