@@ -22,7 +22,7 @@ Branch: fix/durable-removals, from main at b4ed40b (the version in production).
 ## Tasks
 
 - [x] T1 (S2, S3, D1-D7) Durable removals in the three features. Route: worker, test-first; risk 1 and 3, own commit. Commit: see L2
-- [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+- [x] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence: see L3-L5
 
 ## Log
 
@@ -41,3 +41,5 @@ Branch: fix/durable-removals, from main at b4ed40b (the version in production).
   3. Show more may appear once with nothing left. Accepted.
   4. The inbox copy of a received routine stays until the next page load when its removal gives way. Accepted.
 - L4 (2026-12-24): Native review (risk, resilience, reliability): approved, no blocking finding. The whole range exceeds its size, so it reviewed a review-only commit with exactly this branch's production code at 186dd74 (21 files) and none of its tests; hence its advisory that the candidate has no tests. The others, all narrow, for later: the streak count can be one too high while a held removal is being sent (as in production); an export made just after reconnecting can leave out a session whose removal is then dropped because it was changed elsewhere; L3 finding 4.
+- L5 (2026-12-24): On hosting:pruebas (index-DfmTWCKR.js, same as the local build), Brave at 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firestore: 19 of 19 checks. For each feature, an item made on a page whose calls hang, sent by another tab and removed on that page is hidden at once, held on the device, and gone for good after closing, reopening and reloading; the user's own 1 workout, 4 routines and 9 sessions were the same before and after. Signing out with a removal held warns, and the other tab says it was lost. Full suites on 186dd74: unit 2764, e2e 76/76, emulator e2e 85/85. Not proven: a phone.
+  - Noted for later: an edit in the same situation is still lost if the app is closed, as in production (the 13 of L2).
