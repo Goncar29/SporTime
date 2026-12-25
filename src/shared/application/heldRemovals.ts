@@ -379,13 +379,18 @@ function createItems<T extends { id: string }, Draft>({
   const questions = createServerQuestions(retry, () => flushAgain());
   /** Asks about a removal that waited. The next flush sends it, if it may be. */
   const ask = (id: string, removal: Removal, outdated: NonNullable<typeof collection.outdated>) => {
-    questions.ask(id, async () => {
-      const isOutdated = await outdated(id, removal);
-      // Read again after the wait: a later change may have replaced it.
-      if (!isHeld(id, removal)) return;
-      if (isOutdated) outbox.cancel(id);
-      else cleared.set(id, removal);
-    });
+    questions.ask(
+      id,
+      async () => {
+        const isOutdated = await outdated(id, removal);
+        // Read again after the wait: a later change may have replaced it.
+        if (!isHeld(id, removal)) return;
+        if (isOutdated) outbox.cancel(id);
+        else cleared.set(id, removal);
+      },
+      // Refused for good: given to Firestore as before, whose answer is told like any (T1c).
+      () => cleared.set(id, removal),
+    );
   };
 
   const outbox = withOutbox<T, Held>({

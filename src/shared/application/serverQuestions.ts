@@ -1,3 +1,5 @@
+import { storeFailureKind } from "../domain/storeFailure";
+
 /** How to wait before asking the server again; without it, only the next flush asks. */
 export interface Retry {
   wait: (ms: number) => Promise<void>;
@@ -7,13 +9,17 @@ export interface Retry {
 export const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 30_000;
 
+/** Anything Firestore says but a lost connection, which asking again would only repeat. */
+const isRefusedForGood = (error: unknown) => storeFailureKind(error) !== "offline";
+
 export interface ServerQuestions {
   /**
    * Asks the server about the item, unless a question about it still waits: a save made meanwhile, a
    * guard or a sign-out never waits behind it. `question` also does what the answer says, and
-   * rejects when the server cannot be asked now: it is then asked again after a while.
+   * rejects when the server cannot be asked now: it is then asked again after a while, unless the
+   * server refused it for good, which only `refused` hears.
    */
-  ask: (id: string, question: () => Promise<void>) => void;
+  ask: (id: string, question: () => Promise<void>, refused: (error: unknown) => void) => void;
   /** Settles once every question now open is answered or failed; null with none. */
   answered: () => Promise<unknown> | null;
 }
@@ -46,7 +52,7 @@ export function createServerQuestions(
     await flushAgain();
   };
   return {
-    ask(id, question) {
+    ask(id, question, refused) {
       if (questions.has(id)) return;
       const asked = question()
         .then(
@@ -59,7 +65,9 @@ export function createServerQuestions(
             if (retryIn === FIRST_RETRY_MS) {
               console.error("A pending write could not be stored", error);
             }
-            return false;
+            if (!isRefusedForGood(error)) return false;
+            refused(error);
+            return true;
           },
         )
         .then((answered) => {

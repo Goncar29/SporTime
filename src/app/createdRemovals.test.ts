@@ -1,4 +1,5 @@
 import { renderHook, act } from "@testing-library/react";
+import { FirebaseError } from "firebase/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { signOut } from "../account/application/signOut";
 import { createFakeLockManager } from "../account/infrastructure/fakeLockManager";
@@ -594,6 +595,33 @@ describe.each(every)("a removal held here, in %s", (_name, feature) => {
     tab.open();
     await settle();
     expect(outcomes.map((each) => each())).toEqual(["done", "done"]);
+  });
+
+  it("whose question the server refuses for good is given to Firestore as before, and its answer told (T1c)", async () => {
+    for (const refused of [false, true]) {
+      localStorage.clear();
+      device.reset();
+      pages += 1;
+      const tab = stalledOver();
+      const removed = outcomeOf(tab.remove("x"));
+      await settle();
+      const asked = vi
+        .spyOn(firestoreModule, "getDocFromServer")
+        .mockRejectedValue(new FirebaseError("permission-denied", "refused"));
+      if (refused) device.refuse(() => true);
+      device.start();
+      await settle();
+      const times = asked.mock.calls.length;
+      await settle();
+      const said = String(refused);
+      expect(asked.mock.calls.length, said).toBe(times);
+      expect(removed(), said).toBe(refused ? "permission-denied" : "done");
+      expect([onServer(), tab.names(), onDevice()], said).toEqual(
+        refused ? ["1", ["1"], []] : [undefined, [], []],
+      );
+      asked.mockRestore();
+      device.refuse(() => false);
+    }
   });
 
   it("refused by the server, says so, shows the item again and is not sent again", async () => {

@@ -25,7 +25,7 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
 
 - [x] T1 (S2-S4, D1-D7) Durable edits in the three features, with the notice. Route: worker, test-first; risk 1 and 3, own commit. Commit: see L2
 - [x] T1b (S4, D4, D5, D8, from L3) Fix findings A-E of the verify. Route: the same worker, test-first; risk 1, own commit. Commit: see L4
-- [ ] T1c (S4, from L6) Look into the review's three code findings, test first, and fix those that reproduce. Commit:
+- [x] T1c (S4, from L6) Look into the review's three code findings, test first, and fix those that reproduce. Commit: see L8
 - [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
@@ -59,3 +59,11 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
   - R4, heldEdits.ts:196: an edit the device could not store is settled as if another tab had taken it.
     Its fourth advisory, that there are no tests, is due to the split.
 - L7 (2026-12-25): PAUSED by the user: "guarda en engram seguiremos en otro momento". hosting:pruebas serves this branch (index-DJAIh7QN.js). Live is untouched (3db0feb). No PR yet. Resume at T1c, then T2: a short verify of T1c, pruebas again, evidence at phone size with the user signed in, PR.
+- L8 (2026-12-25): T1c by gentle-ai-worker, test-first; reviewed by the parent. Each advisory of L6 had a failing test through the real adapters first.
+  - R3-001, reproduced in the three features: an item put back as it was before the account was ready, and changed on another device meanwhile, was dropped as made. The parent's suggestion alone would not fix it, since `was` held the version shown; `hold` now leaves the edited version out of `was`, so the cache shortcut is taken only once some tab gave it to Firestore.
+  - Questions refused for good, reproduced for edits and removals (asked again forever, nothing settled): any error but a lost connection is not asked again. An edit then ends as refused, to its caller or as the S4 notice; a removal goes to Firestore, as in production, and its answer is told. Lost connections are still retried.
+  - An edit not stored: storage full or blocked does not reproduce (the store keeps it in memory, localStorageOutboxStore.ts:118); after a sign-out in another tab it did, and the edit was told as made without being sent. It now goes to Firestore at once, as in production.
+  - Mutations: 10, all caught. 200 random sequences per feature: edits lost silently with two new tabs 10 before, 0 now; next to a production tab 5 and 4; false notices and unsettled changes unchanged. No test changed, 22 added.
+  - Checks: vp check clean; unit 3022/3022; e2e 76/76; emulator e2e 96/96.
+  - To look at in the next verify: `resource-exhausted` (quota) now counts as refused for good, though it may pass; and a removal whose read is refused for good may delete a change made elsewhere, as production does.
+- L9 (2026-12-25): PAUSED: the user restarts the PC. Next, in order: a short independent verify of T1c (L8), deploy to hosting:pruebas again and check the bundle, evidence at phone size with the user signed in on a temporary Brave profile, PR; after the user's merge, deploy live and compare every file; then muscle-map.md T4b ("Mis ejercicios").

@@ -1,4 +1,5 @@
 import { renderHook, act } from "@testing-library/react";
+import { FirebaseError } from "firebase/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { signOut } from "../account/application/signOut";
 import { createFakeLockManager } from "../account/infrastructure/fakeLockManager";
@@ -1869,6 +1870,157 @@ describe.each(every)("what is known of an edit already made, in %s (D4, S4)", (_
       expect([first, second, last], how).toEqual(["done", "done", "not-found"]);
       expect(tab.unmade(), how).toEqual([]);
       expect(onServer(), how).toBeUndefined();
+    }
+  });
+});
+
+describe.each(every)("an edit held here, as the review found it, in %s (T1c)", (_name, feature) => {
+  const { path, openTab, reload, onServer, reset, stalledOver, notReadyOver, writes } =
+    forFeature(feature);
+  /** What is held of edits, apart from the notices. */
+  const editsHeld = () => onDevice().filter((key) => !key.includes("unmade"));
+
+  it("put back as it was, or saved unchanged, never hides a change elsewhere the cache has not seen (D4, S4)", async () => {
+    for (const names of [["1"], ["2", "1"]]) {
+      for (const closed of [false, true]) {
+        reset();
+        const said = `${names.join(",")} ${String(closed)}`;
+        device.serverSets(path, feature.storedEdited("1"));
+        const { whenReady, open } = gate();
+        const tab = openTab({ whenReady });
+        await settle();
+        const outcomes = names.map((name) => outcomeOf(tab.edit("x", name)));
+        await settle();
+        // Another device changes it, and this one's cache does not know yet.
+        network.goOffline();
+        device.serverSets(path, feature.stored("9"));
+        open();
+        await settle();
+        expect(outcomes.at(-1)!(), said).toBe("waiting");
+        const last = closed ? reload() : tab;
+        network.goOnline();
+        await settle();
+        expect([onServer(), last.names()], said).toEqual(["9", ["9"]]);
+        expect(last.unmade(), said).toEqual(closed ? [{ id: "x", name: "1", why: "changed" }] : []);
+        if (!closed) expect(outcomes.at(-1)!(), said).toBe("changed-elsewhere");
+        expect([editsHeld(), writes()], said).toEqual([[], 0]);
+      }
+    }
+  });
+
+  it("put back as it was, with nothing changed elsewhere, is made without a write (D4)", async () => {
+    device.serverSets(path, feature.storedEdited("1"));
+    const { whenReady, open } = gate();
+    const tab = openTab({ whenReady });
+    await settle();
+    const outcomes = ["2", "1"].map((name) => outcomeOf(tab.edit("x", name)));
+    await settle();
+    open();
+    await settle();
+    expect(outcomes.map((each) => each())).toEqual(["done", "done"]);
+    expect([onServer(), tab.unmade(), editsHeld(), writes()]).toEqual(["1", [], [], 0]);
+  });
+
+  it("whose question the server refuses for good ends as refused, once, and is not asked again (S4)", async () => {
+    for (const code of ["permission-denied", "unauthenticated", "failed-precondition"]) {
+      for (const closed of [false, true]) {
+        reset();
+        const said = `${code} ${String(closed)}`;
+        const tab = stalledOver();
+        const edited = outcomeOf(tab.edit("x", "2"));
+        await settle();
+        const asked = vi
+          .spyOn(firestoreModule, "getDocFromServer")
+          .mockRejectedValue(new FirebaseError(code as never, "refused"));
+        const last = closed ? reload() : tab;
+        device.start();
+        await settle();
+        const times = asked.mock.calls.length;
+        await settle();
+        expect(asked.mock.calls.length, said).toBe(times);
+        expect(last.unmade(), said).toEqual(closed ? [{ id: "x", name: "1", why: "refused" }] : []);
+        if (!closed) expect(edited(), said).toBe(code);
+        expect([onServer(), last.names(), editsHeld(), writes()], said).toEqual([
+          "1",
+          ["1"],
+          [],
+          0,
+        ]);
+        await expect(last.flushNow(), said).resolves.toBe(0);
+        asked.mockRestore();
+      }
+    }
+  });
+
+  it("whose question is refused for good once a later edit replaced it, is not told; the later is (S4)", async () => {
+    const tab = stalledOver();
+    void tab.edit("x", "2");
+    await settle();
+    let refuse: (error: Error) => void = () => undefined;
+    const refusal = new FirebaseError("permission-denied", "refused");
+    const asked = vi.spyOn(firestoreModule, "getDocFromServer").mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse = reject;
+        }),
+    );
+    device.start();
+    await settle();
+    const later = outcomeOf(tab.edit("x", "3"));
+    await settle();
+    asked.mockRejectedValue(refusal);
+    refuse(refusal);
+    await settle();
+    expect([later(), tab.unmade(), onServer(), editsHeld()]).toEqual([
+      "permission-denied",
+      [],
+      "1",
+      [],
+    ]);
+  });
+
+  it("whose question is lost with the connection is asked again until it is answered (S3)", async () => {
+    const tab = stalledOver();
+    const edited = outcomeOf(tab.edit("x", "2"));
+    await settle();
+    const asked = vi
+      .spyOn(firestoreModule, "getDocFromServer")
+      .mockRejectedValue(new FirebaseError("unavailable", "offline"));
+    device.start();
+    await settle();
+    expect(asked.mock.calls.length).toBeGreaterThan(1);
+    expect([edited(), onServer(), tab.names(), editsHeld()]).toEqual([
+      "waiting",
+      "1",
+      ["2"],
+      [heldKey(feature.keys.edits, "x")],
+    ]);
+    asked.mockRestore();
+    await settle();
+    expect([edited(), onServer(), tab.unmade(), editsHeld()]).toEqual(["done", "2", [], []]);
+  });
+
+  it("that this device could not keep is never said to be made before the server has it (S3)", async () => {
+    for (const how of ["storage full", "storage blocked", "signed out elsewhere"] as const) {
+      reset();
+      const tab = await notReadyOver();
+      const full = () => {
+        throw new DOMException("full", "QuotaExceededError");
+      };
+      if (how !== "signed out elsewhere") {
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(full);
+      }
+      if (how === "storage blocked")
+        vi.spyOn(Storage.prototype, "getItem").mockImplementation(full);
+      if (how === "signed out elsewhere") createSignOutSignal().announce();
+      const edited = outcomeOf(tab.edit("x", "2"));
+      await settle();
+      expect(edited() === "done", how).toBe(onServer() === "2");
+      tab.open();
+      await settle();
+      expect([edited(), onServer()], how).toEqual(["done", "2"]);
+      vi.restoreAllMocks();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
     }
   });
 });

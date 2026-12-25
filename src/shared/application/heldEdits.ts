@@ -249,19 +249,28 @@ export function createHeldEdits<Draft>({
     forget(edit);
   };
 
+  /**
+   * Still held as it was when asked about: no later change replaced it, and no tab sent it or is
+   * giving it to Firestore right now, which has it asked about once more.
+   */
+  const isAsAsked = ({ id, was, mark }: Edit) => {
+    const held = of(id);
+    return held?.mark === mark && held.was.length === was.length;
+  };
+
   /** Makes one that waited, if it may still be made. Rejects when the server cannot be asked. */
   const make = async (edit: Edit<Draft>) => {
-    const { id, edited, was, mark } = edit;
-    // Given to Firestore already, by a tab that closed right then.
-    if (isSame(id, await collection.cached(id).catch(() => undefined), edited)) {
+    const { id, edited, was } = edit;
+    // Given to Firestore already, by a tab that closed right then: only then is it among `was`.
+    // Otherwise the cache may not know of a change elsewhere yet (T1c).
+    const given = was.some((version) => isSame(id, version, edited));
+    if (given && isSame(id, await collection.cached(id).catch(() => undefined), edited)) {
       made(edit);
       return;
     }
     const now = await collection.stored(id);
-    // Read again after the wait: a later change may have replaced it, or another tab sent it, or is
-    // giving it to Firestore right now, and then it is asked about once more.
-    const held = of(id);
-    if (held?.mark !== mark || held.was.length !== was.length) return;
+    // Read again after the wait.
+    if (!isAsAsked(edit)) return;
     if (now === undefined) notMade(edit, "gone", gone());
     else if (isSame(id, now, edited)) made(edit);
     else if (was.some((version) => isSame(id, now, version))) await give(edit);
@@ -277,7 +286,15 @@ export function createHeldEdits<Draft>({
       // A removal beats it, though a page closed before it could drop it (D5); and one that nobody
       // can read is no edit, like a held save.
       if (isRemoved(id) || !isSame(id, edit.edited, edit.edited)) forget(edit);
-      else if (!heldApart.has(edit.mark) || flushing > 0) questions.ask(id, () => make(edit));
+      else if (!heldApart.has(edit.mark) || flushing > 0) {
+        questions.ask(
+          id,
+          () => make(edit),
+          (error) => {
+            if (isAsAsked(edit)) notMade(edit, "refused", error);
+          },
+        );
+      }
     });
     settleTakenOver();
   };
@@ -334,7 +351,15 @@ export function createHeldEdits<Draft>({
       };
     },
     hold(id, edited, was) {
-      const answer = hear(id, put(id, edited, was));
+      // The edited version is among `was` only once some tab may have given it to Firestore.
+      const mark = put(
+        id,
+        edited,
+        was.filter((version) => !isSame(id, version, edited)),
+      );
+      // Not kept, as after a sign-out elsewhere: given to Firestore at once, as before (T1c).
+      if (of(id)?.mark !== mark) return (async () => collection.update(id, edited))();
+      const answer = hear(id, mark);
       changed();
       void flushAgain();
       return answer;
