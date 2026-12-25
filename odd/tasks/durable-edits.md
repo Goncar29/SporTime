@@ -25,6 +25,7 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
 
 - [x] T1 (S2-S4, D1-D7) Durable edits in the three features, with the notice. Route: worker, test-first; risk 1 and 3, own commit. Commit: see L2
 - [x] T1b (S4, D4, D5, D8, from L3) Fix findings A-E of the verify. Route: the same worker, test-first; risk 1, own commit. Commit: see L4
+- [ ] T1c (S4, from L6) Look into the review's three code findings, test first, and fix those that reproduce. Commit:
 - [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
@@ -52,3 +53,9 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
   - Random sequences, usual and mostly stalled. Edits lost silently: production 15 and 710, two new tabs 0 and 3 (the limit of D8), a new tab next to a production one 9 and 345. False notices: production 0 and 0, two new tabs 0 and 0, next to a production tab 12 and 66: an edit made there while the new tab is stalled looks like another device's. One tab, 1,800 sequences: none lost, none false.
   - Mutations: 41, all caught. Checks: vp check clean; unit 3000/3000; e2e 76/76; emulator e2e 96/96. No assertion of 3db0feb changed.
 - L5 (2026-12-25): Second independent verify, at 97f7066: fit for release; A-E are gone, 160 of 160 two-tab runs right in each feature, 3,240 pairs of the ordinary case like production, and closing the page at 135 points while sending never lost the edit. In 1,800 mixed sequences with two new tabs no last edit was lost silently (production 18); 12 were when the item was deleted elsewhere (52), the limit of D8. Changes elsewhere overwritten: 254 against 235, mostly by edits made with the account ready, as before. Accepted, all low and within milliseconds or one round trip: an edit made in a stalled tab before it hears of one in another tab is refused, and told; a page closed between giving an edit and dropping it may give a false notice, or send it again over an exact change back; a waiting edit can overwrite a change made between the server's answer and the write; a waiting edit refused during a sign-out is not told, as in production.
+- L6 (2026-12-25): Native review (risk, resilience, reliability) of exactly this branch's production code at 97f7066, without the tests as the whole exceeds its size: approved, no blocking finding. Three advisories about the code, not yet reproduced (T1c):
+  - R3-001, heldEdits.ts:256: a held edit counts as made when the local cache equals it, without asking the server. An item put back as it was (A, B, A) before the account is ready, and changed elsewhere meanwhile, would drop the edit without a word. Suggested: take that shortcut only when the edited version is already in `was`, where `give` puts it.
+  - R4, serverQuestions.ts:57: a question the server refuses for good (permission-denied) is asked again forever and the user is never told.
+  - R4, heldEdits.ts:196: an edit the device could not store is settled as if another tab had taken it.
+    Its fourth advisory, that there are no tests, is due to the split.
+- L7 (2026-12-25): PAUSED by the user: "guarda en engram seguiremos en otro momento". hosting:pruebas serves this branch (index-DJAIh7QN.js). Live is untouched (3db0feb). No PR yet. Resume at T1c, then T2: a short verify of T1c, pruebas again, evidence at phone size with the user signed in, PR.
