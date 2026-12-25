@@ -154,10 +154,8 @@ export function createFirestoreHistoryLog(
       update: (id, draft) => updateDoc(doc(history, id), asStored(draft)),
       remove: (id) => deleteDoc(doc(history, id)),
       isCached: (id) => isInLocalCache(() => getDocFromCache(doc(history, id))),
-      async stored(id) {
-        const item = await getDocFromServer(doc(history, id));
-        return { data: item.data(), queued: item.metadata.hasPendingWrites };
-      },
+      cached: async (id) => (await getDocFromCache(doc(history, id))).data(),
+      stored: async (id) => (await getDocFromServer(doc(history, id))).data(),
     },
   });
 

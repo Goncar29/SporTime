@@ -129,10 +129,8 @@ export function createFirestoreWorkoutLibrary(
       update: (id, draft) => updateDoc(doc(workouts, id), asStored(draft)),
       remove: (id) => deleteDoc(doc(workouts, id)),
       isCached: (id) => isInLocalCache(() => getDocFromCache(doc(workouts, id))),
-      async stored(id) {
-        const item = await getDocFromServer(doc(workouts, id));
-        return { data: item.data(), queued: item.metadata.hasPendingWrites };
-      },
+      cached: async (id) => (await getDocFromCache(doc(workouts, id))).data(),
+      stored: async (id) => (await getDocFromServer(doc(workouts, id))).data(),
     },
   });
 

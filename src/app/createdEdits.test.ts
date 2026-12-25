@@ -311,14 +311,14 @@ describe.each(every)("an edit held here, in %s (S2, S3)", (_name, feature) => {
   it("still shows while Firestore is slow to take it, whatever is told meanwhile (S3)", async () => {
     const tab = await notReadyOver();
     const waits = () => new Promise<never>(() => undefined);
-    const spies = [
-      vi.spyOn(firestoreModule, "updateDoc").mockImplementation(waits),
-      vi.spyOn(firestoreModule, "getDocFromCache").mockImplementation(waits),
-    ];
+    const update = vi.spyOn(firestoreModule, "updateDoc").mockImplementation(() => {
+      vi.spyOn(firestoreModule, "getDocFromCache").mockImplementation(waits);
+      return waits();
+    });
     void tab.edit("x", "2");
     tab.open();
     await settle();
-    expect(spies[0]).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledOnce();
     tellOtherTabs(editKey);
     expect(tab.names()).toEqual(["2"]);
   });
@@ -456,11 +456,14 @@ describe.each(every)("an edit held here, in %s (S2, S3)", (_name, feature) => {
   });
 
   it("left next to its save by a page closed in between, is not taken for one of an item gone", async () => {
+    // Another tab had sent it.
+    device.serverSets(path, feature.stored("1"));
+    await settle();
     hold("1");
     void reload({ stalled: true }).edit("x", "2");
     await settle();
     const { draft } = JSON.parse(localStorage.getItem(saveKey)!) as { draft: object };
-    const edit = { id: "x", edited: draft, was: [feature.draft("1")], mark: "m", given: false };
+    const edit = { id: "x", edited: draft, was: [feature.draft("1")], mark: "m" };
     localStorage.setItem(editKey, JSON.stringify({ id: "x", draft: { ...edit, since: "" } }));
     const tab = reload();
     await settle();
@@ -528,7 +531,6 @@ describe.each(every)("an edit held here, in %s (S2, S3)", (_name, feature) => {
       edited: feature.draft("2"),
       was: [feature.draft("1")],
       mark: "m",
-      given: false,
     };
     for (const draft of [
       { ...made, since: "another session" },
@@ -537,7 +539,7 @@ describe.each(every)("an edit held here, in %s (S2, S3)", (_name, feature) => {
       { ...made, edited: "2", since: "" },
       { ...made, edited: {}, since: "" },
       { ...made, was: "1", since: "" },
-      { ...made, given: undefined, since: "" },
+
       { ...made, more: true, since: "" },
       "edited",
       null,
@@ -640,7 +642,6 @@ describe.each(every)("an edit held here, in %s (S2, S3)", (_name, feature) => {
           edited: feature.draft("2"),
           was,
           mark: "m",
-          given: false,
           since: "",
         };
         localStorage.setItem(editKey, JSON.stringify({ id: "x", draft }));
@@ -722,64 +723,28 @@ describe.each(every)("an edit held here, in %s (S2, S3)", (_name, feature) => {
       }
     });
 
-    it("that another tab gave to Firestore while the server was asked, is left to that tab", async () => {
-      void stalledOver().edit("x", "2");
-      await settle();
-      device.holdServerReads();
-      const tab = reload();
-      await settle();
-      const held = localStorage.getItem(editKey)!;
-      localStorage.setItem(editKey, held.replace('"given":false', '"given":true'));
-      tellOtherTabs(editKey);
-      device.answerServerReads();
-      await settle();
-      expect(writes()).toBe(0);
-      expect(tab.unmade()).toEqual([]);
-      expect(onDevice()).toEqual([editKey]);
-    });
-
-    it("refused long after Firestore took it, with the app closed meanwhile, is told too", async () => {
-      for (const [why, ready] of [
-        ["gone", true],
-        ["refused", true],
-        ["gone", false],
-      ] as const) {
+    it("made on an earlier visit and refused long after Firestore took it, is told while the app is open", async () => {
+      for (const why of ["gone", "refused"] as const) {
         reset();
-        const said = `${why} ${String(ready)}`;
+        // This device's Firestore has the version before.
         device.serverSets(path, feature.stored("1"));
-        const tab = ready ? openTab() : await notReadyOver();
         await settle();
-        if (ready) {
+        void stalledOver().edit("x", "2");
+        await settle();
+        const { updateDoc } = firestoreModule;
+        vi.spyOn(firestoreModule, "updateDoc").mockImplementationOnce((...args) => {
+          const answer = updateDoc(...args);
           network.goOffline();
-          void tab.edit("x", "2");
-        } else {
-          // Given to Firestore once the server was asked, and then the connection is lost.
-          device.holdServerReads();
-          void tab.edit("x", "2");
-          await settle();
-          (tab as unknown as { open: () => void }).open();
-          await settle();
-          device.answerServerReads();
-          for (let turn = 0; turn < 6; turn += 1) await Promise.resolve();
-          network.goOffline();
-        }
+          return answer;
+        });
+        const tab = reload();
         await settle();
-        const offline = reload();
-        await settle();
-        if (ready) expect(offline.names(), said).toEqual(["2"]);
-        expect(offline.unmade(), said).toEqual([]);
+        expect([tab.names(), tab.unmade(), onDevice()], why).toEqual([["2"], [], []]);
         if (why === "gone") device.serverSets(path, null);
         else device.refuse(() => true);
         network.goOnline();
         await settle();
-        expect(onServer(), said).toBe(why === "gone" ? undefined : "1");
-        expect(offline.unmade(), said).toEqual([{ id: "x", name: "1", why }]);
-        // Once.
-        offline.dismiss("x");
-        const later = reload();
-        await settle();
-        expect(later.unmade(), said).toEqual([]);
-        expect(onDevice(), said).toEqual([]);
+        expect(tab.unmade(), why).toEqual([{ id: "x", name: "1", why }]);
       }
     });
 
@@ -1020,9 +985,13 @@ describe.each(every)("an edit held here, in %s (S2, S3)", (_name, feature) => {
         const start = gate();
         const stalled = openStalledTab({ whenReady: start.whenReady });
         localStorage.removeItem(saveKey);
+        // The browser tells the other tab of what this one writes, though it erases it at once.
+        const written = vi.spyOn(Storage.prototype, "setItem");
         const edited = ready.edit("x", "2");
-        // The browser tells the other tab of what this one held for a moment.
-        tellOtherTabs(editKey);
+        written.mock.calls.forEach(([key, newValue]) => {
+          window.dispatchEvent(new StorageEvent("storage", { key, newValue }));
+        });
+        written.mockRestore();
         await edited;
         await settle();
         expect(onServer()).toBe("2");
@@ -1043,7 +1012,10 @@ describe.each(every)("an edit held here, in %s (S2, S3)", (_name, feature) => {
       void ready.edit("x", "2");
       await settle();
       const start = gate();
-      const last = outcomeOf(openStalledTab({ whenReady: start.whenReady }).edit("x", "3"));
+      const tab = openTab({ whenReady: start.whenReady });
+      await settle();
+      expect(tab.names()).toEqual(["2"]);
+      const last = outcomeOf(tab.edit("x", "3"));
       network.goOnline();
       await settle();
       expect(onServer()).toBe("2");
@@ -1301,7 +1273,6 @@ describe.each(["saved workouts", "routines"])("a page of %s with an edit held (S
       edited,
       was: [{ ...feature.draft(id), createdAt }],
       mark: "m",
-      given: false,
       since: "",
     };
     localStorage.setItem(heldKey(feature.keys.edits, id), JSON.stringify({ id, draft }));
@@ -1582,5 +1553,322 @@ describe("the history with an edit held (S3)", () => {
     const names = later.names()!;
     expect(names).toHaveLength(100);
     expect([names[0], names.at(-1)]).toEqual(["s001", "s100"]);
+  });
+});
+
+describe.each(every)("what is known of an edit already made, in %s (D4, S4)", (_name, feature) => {
+  const { path, saveKey, openTab, openStalledTab, reload, hold, onServer } = forFeature(feature);
+  /** An edit made offline, sent by a page closed before it could hear of it. */
+  const sentUnheard = async () => {
+    device.serverSets(path, feature.stored("1"));
+    const tab = openTab();
+    await settle();
+    network.goOffline();
+    void tab.edit("x", "2");
+    await settle();
+    reload();
+    network.goOnline();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    device.reload({ stalled: true });
+    pages += 1;
+    device.start();
+    await settle();
+    expect(onServer()).toBe("2");
+  };
+
+  it("is not made again over a later change back to the version before it (D4)", async () => {
+    await sentUnheard();
+    device.serverSets(path, feature.stored("1"));
+    reload();
+    await settle();
+    expect(onServer()).toBe("1");
+  });
+
+  it("is not told as lost when the item is deleted afterwards (S4)", async () => {
+    await sentUnheard();
+    device.serverSets(path, null);
+    const tab = reload();
+    await settle();
+    expect(tab.unmade()).toEqual([]);
+  });
+
+  it("whose save was sent and not yet dropped does not stop the next edit (D4, D5)", async () => {
+    device.serverSets(path, feature.stored("2"));
+    openTab();
+    await settle();
+    localStorage.setItem(
+      saveKey,
+      JSON.stringify({ id: "x", draft: feature.draft("2"), was: [feature.draft("1")] }),
+    );
+    network.goOffline();
+    const tab = reload();
+    await settle();
+    const edited = outcomeOf(tab.edit("x", "3"));
+    await settle();
+    network.goOnline();
+    await settle();
+    expect([edited(), onServer()]).toEqual(["done", "3"]);
+  });
+
+  it("the last of two edits of a held save hears that it was not made (S4)", async () => {
+    device.serverSets(path, feature.stored("1"));
+    openTab();
+    await settle();
+    hold("1");
+    const tab = reload({ stalled: true });
+    const first = outcomeOf(tab.edit("x", "2"));
+    await settle();
+    const last = outcomeOf(tab.edit("x", "3"));
+    await settle();
+    device.serverSets(path, feature.stored("9"));
+    device.start();
+    await settle();
+    expect([first(), last(), onServer()]).toEqual(["done", "changed-elsewhere", "9"]);
+  });
+
+  it("made with the account ready, or once Firestore has it, leaves nothing on the device (D8)", async () => {
+    device.serverSets(path, feature.stored("1"));
+    const tab = openTab();
+    await settle();
+    network.goOffline();
+    void tab.edit("x", "2");
+    await settle();
+    expect(onDevice()).toEqual([]);
+    network.goOnline();
+    await settle();
+
+    // One that waited, given to Firestore right before the connection is lost.
+    device.serverSets(path, feature.stored("2"));
+    hold("2");
+    const stalled = reload({ stalled: true });
+    localStorage.removeItem(saveKey);
+    const edited = outcomeOf(stalled.edit("x", "3"));
+    await settle();
+    const { updateDoc } = firestoreModule;
+    vi.spyOn(firestoreModule, "updateDoc").mockImplementationOnce((...args) => {
+      const answer = updateDoc(...args);
+      network.goOffline();
+      return answer;
+    });
+    device.start();
+    await settle();
+    expect([edited(), onServer(), onDevice()]).toEqual(["waiting", "2", []]);
+    expect(stalled.names()).toEqual(["3"]);
+    network.goOnline();
+    await settle();
+    expect([edited(), onServer()]).toEqual(["done", "3"]);
+  });
+
+  it("a sign-out with nothing waiting neither asks the server nor warns (E)", async () => {
+    device.serverSets(path, feature.stored("1"));
+    const first = openTab();
+    await settle();
+    network.goOffline();
+    void first.edit("x", "2");
+    await settle();
+    const tab = reload();
+    const asked = vi.spyOn(firestoreModule, "getDocFromServer");
+    asked.mockImplementation(() => new Promise(() => undefined));
+    network.goOnline();
+    await settle();
+    await expect(accountDataOf(tab).sendPending()).resolves.toBe("sent");
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("any version made here, by whatever tab sent it, never stops a later edit (D4, D5)", async () => {
+    const { getDocFromCache } = firestoreModule;
+    for (const offline of [false, true]) {
+      for (let run = 0; run < 32; run += 1) {
+        localStorage.clear();
+        device.reset();
+        network = createNetwork();
+        pages += 1;
+        const said = `${String(offline)} ${String(run)}`;
+        const stalled = reload({ stalled: true });
+        void stalled.add("1");
+        const [, id] = /#(.*)\.u1$/.exec(onDevice()[0]!)!;
+        void stalled.edit(id!, "2");
+        await settle();
+        if (offline) network.goOffline();
+        // Its cache answers each time after a different while, so the tabs overtake each other.
+        let reads = 0;
+        const slow = vi
+          .spyOn(firestoreModule, "getDocFromCache")
+          .mockImplementation(async (ref) => {
+            for (let turn = (run >> (reads++ % 5)) % 4; turn > 0; turn -= 1) {
+              await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+            return getDocFromCache(ref);
+          });
+        const tab = reload();
+        const other = openTab();
+        for (let turn = 0; turn < run % 7; turn += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        const edited = outcomeOf(tab.edit(id!, "3"));
+        await settle();
+        network.goOnline();
+        await settle();
+        tellOtherTabs(heldKey(feature.keys.saves, id!), heldKey(feature.keys.edits, id!));
+        await settle();
+        slow.mockRestore();
+        expect([edited(), onServer(id!)], said).toEqual(["done", "3"]);
+        expect([tab.unmade(), other.unmade(), onDevice()], said).toEqual([[], [], []]);
+      }
+    }
+  }, 60_000);
+
+  it("a version another tab holds while this one is stalled does not stop a later edit here (D5)", async () => {
+    device.serverSets(path, feature.stored("1"));
+    await settle();
+    hold("1");
+    const start = gate();
+    const tab = openStalledTab({ whenReady: start.whenReady });
+    const save = JSON.stringify({ id: "x", draft: feature.draft("2"), was: [feature.draft("1")] });
+    localStorage.setItem(saveKey, save);
+    tellOtherTabs(saveKey);
+    // A third one sends that, and drops it.
+    localStorage.removeItem(saveKey);
+    device.serverSets(path, feature.stored("2"));
+    const edited = outcomeOf(tab.edit("x", "3"));
+    await settle();
+    start.open();
+    await settle();
+    expect([edited(), onServer()]).toEqual(["done", "3"]);
+  });
+
+  it("nothing listed on a stalled page goes from it when one is edited, here or in another tab (S3)", async () => {
+    device.serverSets(path, feature.stored("1"));
+    const ready = openTab();
+    await settle();
+    hold("1");
+    hold("5", "y");
+    const stalled = openStalledTab();
+    // Another tab sent both since.
+    localStorage.removeItem(saveKey);
+    localStorage.removeItem(heldKey(feature.keys.saves, "y"));
+    void ready.edit("x", "2");
+    tellOtherTabs(heldKey(feature.keys.edits, "x"));
+    await settle();
+    expect(stalled.names()?.toSorted()).toEqual(["1", "5"]);
+    void stalled.edit("x", "3");
+    expect(stalled.names()?.toSorted()).toEqual(["3", "5"]);
+    void stalled.edit("y", "6");
+    expect(stalled.names()?.toSorted()).toEqual(["3", "6"]);
+    void stalled.remove("x");
+    expect(stalled.names()).toEqual(["6"]);
+  });
+
+  it("of a save edited on two visits before another tab's version of it was known, is made (D4)", async () => {
+    device.serverSets(path, feature.stored("1"));
+    await settle();
+    hold("1");
+    const first = reload({ stalled: true });
+    void first.edit("x", "2");
+    expect(first.names()).toEqual(["2"]);
+    await settle();
+    void reload({ stalled: true }).edit("x", "3");
+    await settle();
+    const tab = reload();
+    await settle();
+    expect([onServer(), tab.unmade(), onDevice()]).toEqual(["3", [], []]);
+  });
+
+  it("whose save Firestore had taken as edited is not held again, nor asked about, offline (D8, E)", async () => {
+    device.serverSets(path, feature.storedEdited("2"));
+    openTab();
+    await settle();
+    // As the edit left it: the page closed right before it could drop it.
+    hold("1");
+    void reload({ stalled: true }).edit("x", "2");
+    await settle();
+    network.goOffline();
+    const asked = vi.spyOn(firestoreModule, "getDocFromServer");
+    const tab = reload();
+    await settle();
+    expect(onDevice()).toEqual([]);
+    await expect(tab.flushNow()).resolves.toBe(0);
+    expect(asked).not.toHaveBeenCalled();
+    expect(tab.names()).toEqual(["2"]);
+  });
+
+  it("of a held save that Firestore took is not said to be made before the server answers", async () => {
+    hold("1");
+    network.goOffline();
+    const tab = openTab();
+    const edited = outcomeOf(tab.edit("x", "2"));
+    await settle();
+    expect(onDevice()).toEqual([]);
+    await expect(tab.flushNow()).resolves.toBe(0);
+    await settle();
+    expect(edited()).toBe("waiting");
+    network.goOnline();
+    await settle();
+    expect([edited(), onServer()]).toEqual(["done", "2"]);
+  });
+
+  it("a sign-out with nothing waiting does not wait for a stalled start-up either (E)", async () => {
+    await expect(openTab({ whenReady: gate().whenReady }).flushNow()).resolves.toBe(0);
+  });
+
+  it("the last edit of a held save, made in another tab, is not told to whoever made the first (S4)", async () => {
+    for (const finds of ["the first", "the last"] as const) {
+      localStorage.clear();
+      device.reset();
+      pages += 1;
+      device.serverSets(path, feature.stored("1"));
+      await settle();
+      hold("1");
+      const [a, b] = [gate(), gate()];
+      const first = openTab({ whenReady: a.whenReady });
+      const last = openTab({ whenReady: b.whenReady });
+      const outcomes = [outcomeOf(first.edit("x", "2")), outcomeOf(last.edit("x", "3"))];
+      await settle();
+      device.serverSets(path, feature.stored("9"));
+      (finds === "the first" ? a : b).open();
+      await settle();
+      tellOtherTabs(saveKey, heldKey(feature.keys.edits, "x"));
+      a.open();
+      b.open();
+      await settle();
+      expect(onServer(), finds).toBe("9");
+      // Its own caller hears it, or every tab shows the notice.
+      const isHeard = finds === "the last";
+      const ends = ["done", isHeard ? "changed-elsewhere" : "done"];
+      expect(
+        outcomes.map((each) => each()),
+        finds,
+      ).toEqual(ends);
+      expect(first.unmade(), finds).toHaveLength(isHeard ? 0 : 1);
+      expect(
+        onDevice().filter((key) => !key.includes("unmade")),
+        finds,
+      ).toEqual([]);
+    }
+  });
+
+  it("only the last of several edits is told when none could be made, however they were sent (S4)", async () => {
+    for (const how of ["at once", "held", "in a held save"] as const) {
+      localStorage.clear();
+      device.reset();
+      network = createNetwork();
+      pages += 1;
+      device.serverSets(path, feature.stored("1"));
+      const start = gate();
+      if (how === "in a held save") hold("1");
+      const tab = openTab(how === "at once" ? {} : { whenReady: start.whenReady });
+      await settle();
+      network.goOffline();
+      const outcomes = ["2", "3", "4"].map((name) => outcomeOf(tab.edit("x", name)));
+      await settle();
+      device.serverSets(path, null);
+      start.open();
+      network.goOnline();
+      await settle();
+      const [first, second, last] = outcomes.map((each) => each());
+      expect([first, second, last], how).toEqual(["done", "done", "not-found"]);
+      expect(tab.unmade(), how).toEqual([]);
+      expect(onServer(), how).toBeUndefined();
+    }
   });
 });

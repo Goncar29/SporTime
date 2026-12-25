@@ -10,14 +10,10 @@ const LAST_RETRY_MS = 30_000;
 export interface ServerQuestions {
   /**
    * Asks the server about the item, unless a question about it still waits: a save made meanwhile, a
-   * guard or a sign-out never waits behind it. `onAnswer` returns false when the answer does not
-   * tell yet, and it is asked again after a while, as when the server cannot be reached.
+   * guard or a sign-out never waits behind it. `question` also does what the answer says, and
+   * rejects when the server cannot be asked now: it is then asked again after a while.
    */
-  ask: <Answer>(
-    id: string,
-    question: () => Promise<Answer>,
-    onAnswer: (answer: Answer) => boolean,
-  ) => void;
+  ask: (id: string, question: () => Promise<void>) => void;
   /** Settles once every question now open is answered or failed; null with none. */
   answered: () => Promise<unknown> | null;
 }
@@ -50,14 +46,13 @@ export function createServerQuestions(
     await flushAgain();
   };
   return {
-    ask(id, question, onAnswer) {
+    ask(id, question) {
       if (questions.has(id)) return;
       const asked = question()
         .then(
-          (answer) => {
-            const tells = onAnswer(answer);
-            if (tells) retryIn = FIRST_RETRY_MS;
-            return tells;
+          () => {
+            retryIn = FIRST_RETRY_MS;
+            return true;
           },
           (error: unknown) => {
             // Once for each time the server is out of reach, not for each try.

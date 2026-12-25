@@ -266,32 +266,7 @@ async function goOffline(page: Page) {
   await page.context().setOffline(true);
 }
 
-test("one edited offline, which Firestore's own queue then finds deleted elsewhere, is told on the next visit (S4, D3)", async ({
-  page,
-  context,
-}) => {
-  const uid = await signInAs(await openedPage(page), uniqueName("late"));
-  await put(`users/${uid}/routines/x`, kinds.routines.stored("Legs"));
-  await kinds.routines.open(page);
-  await kinds.routines.tells(page, false);
-  await goOffline(page);
-  await kinds.routines.edit(page);
-  await kinds.routines.tells(page, true);
-  await expect.poll(() => queuedWrites(page)).toBe(1);
-  await erase(`users/${uid}/routines/x`);
-  const later = await reopened(page, context, "routines");
-  await kinds.routines.tells(later, true);
-  await context.setOffline(false);
-  await expect(later.getByRole("alert")).toHaveText(
-    "We couldn't save your changes to \u2068Legs\u2069: it was deleted elsewhere.",
-    { timeout: 60_000 },
-  );
-  await expect(rows(later)).toHaveCount(0);
-  expect(await onServer(uid, "routines")).toBeNull();
-  await expect.poll(() => queuedWrites(later)).toBe(0);
-});
-
-test("one edited offline and closed before the server answered is sent once back, and nothing is told (S4)", async ({
+test("one edited offline is Firestore's alone: nothing of it is kept, told or made again later (D8)", async ({
   page,
   context,
 }) => {
@@ -302,13 +277,65 @@ test("one edited offline and closed before the server answered is sent once back
   await goOffline(page);
   await kinds.workouts.edit(page);
   await expect.poll(() => queuedWrites(page)).toBe(1);
-  const later = await reopened(page, context, "workouts");
-  await kinds.workouts.tells(later, true);
+  expect(await heldHere(page, uid)).toEqual([]);
+  // It is sent by a visit that ends right then.
+  await page.close();
+  const sender = await context.newPage();
+  await sender.goto("/");
+  await expect(startButton(sender)).toBeVisible();
   await context.setOffline(false);
   await eventually(() => onServer(uid, "workouts")).toBe("Arms");
-  await expect.poll(() => heldHere(later, uid), { timeout: 60_000 }).toEqual([]);
+  // Until then Firestore itself would send it again on the next visit, as in any version.
+  await expect.poll(() => queuedWrites(sender)).toBe(0);
+  await sender.close();
+  // Another device goes back to the version before, which stays.
+  await put(`users/${uid}/workouts/x`, kinds.workouts.stored("Legs"));
+  const later = await context.newPage();
+  await later.goto("/");
+  await kinds.workouts.open(later);
+  await kinds.workouts.tells(later, false);
+  await later.waitForTimeout(4_000);
+  expect(await onServer(uid, "workouts")).toBe("Legs");
+  await erase(`users/${uid}/workouts/x`);
+  await expect(rows(later)).toHaveCount(0);
+  await later.reload();
+  await kinds.workouts.open(later);
+  await later.waitForTimeout(3_000);
   await expect(later.getByRole("alert")).toHaveCount(0);
 });
+
+for (const kind of ["workouts", "routines"] as const) {
+  test(`one of ${kind} edited while held, sent by a page closed before it dropped it, is edited again (D4, D5)`, async ({
+    page,
+    context,
+  }) => {
+    const { outbox, draft, stored: document, open } = kinds[kind];
+    const uid = await signInAs(await openedPage(page), uniqueName("again"));
+    await put(`users/${uid}/${kind}/x`, document("Legs"));
+    await open(page);
+    await expect(rows(page)).toHaveText([/Legs/]);
+    await goOffline(page);
+    // As that page left it: Legs replaced Before while it was held.
+    await page.evaluate(
+      ([name, held]) => {
+        localStorage.setItem(name, JSON.stringify(held));
+      },
+      [
+        `sportime.outbox.${outbox}#x.${uid}`,
+        { id: "x", draft, was: [{ ...draft, name: "Before" }] },
+      ] as const,
+    );
+    const later = await reopened(page, context, kind);
+    await kinds[kind].edit(later);
+    await kinds[kind].tells(later, true);
+    await context.setOffline(false);
+    await eventually(() => onServer(uid, kind)).toBe("Arms");
+    await later.waitForTimeout(3_000);
+    await expect(later.getByRole("alert")).toHaveCount(0);
+    await kinds[kind].tells(later, true);
+    expect(await heldHere(later, uid)).toEqual([]);
+  });
+}
 
 test("an edit held here is sent by another tab whose start-up ended, and a later sign-out finds nothing lost (S3)", async ({
   page,

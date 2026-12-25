@@ -326,8 +326,7 @@ export const firestoreModule = {
           const stored = view(server).get(path);
           const isQueued = queue.some((each) => each.path === path);
           const data = isQueued ? stored : withServerTimes(path, stored);
-          const metadata = { fromCache: false, hasPendingWrites: isQueued };
-          if (online) resolve({ exists: () => data !== undefined, data: () => data, metadata });
+          if (online) resolve({ exists: () => data !== undefined, data: () => data });
           else reject(new FirebaseError("unavailable", "offline"));
         };
         if (slowReads) slowReads.push(answer);

@@ -4,7 +4,7 @@ import { createLocalStorageOutboxStore } from "../../shared/infrastructure/local
 import {
   createLocalStorageEdits,
   createLocalStorageRemovals,
-  onChangeElsewhere,
+  onSaveElsewhere,
   type CreatedOutbox,
   type SessionEnds,
 } from "../../shared/infrastructure/localStorageRemovals";
@@ -23,7 +23,7 @@ export const routineSessionOutboxKey = (userId: string) =>
 /** Sessions of either kind removed here and not yet handed to Firestore (durable-removals D2). */
 export const historyRemovalsKey = (userId: string) => `sportime.outbox.historyRemovals.${userId}`;
 
-/** Routine sessions edited here, until the server answers each edit (durable-edits D2). */
+/** Routine sessions edited here, until Firestore's cache has each edit (durable-edits D2). */
 export const historyEditsKey = (userId: string) => `sportime.outbox.historyEdits.${userId}`;
 
 /** The edits of those that could not be made, until the user is told (durable-edits S4). */
@@ -63,7 +63,7 @@ export function createLocalStorageHistoryOutboxes(
     edits,
     unmade,
     // Only routine sessions are edited.
-    onSaveElsewhere: (listener) => onChangeElsewhere(routineSessionOutboxKey(userId), listener),
+    onSaveElsewhere: (listener) => onSaveElsewhere(routineSessionOutboxKey(userId), listener),
     discard() {
       store.save([]);
       routineStore.save([]);

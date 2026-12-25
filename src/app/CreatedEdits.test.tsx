@@ -324,6 +324,70 @@ it("a workout's edit that could not be made is told on the Timer too, where it w
   expect(alerts()).toEqual([]);
 });
 
+it.each([true, false])(
+  "two edits of a held session changed elsewhere since are told once, History left: %s (S4)",
+  async (left) => {
+    device.serverSets(at("history", "x"), session(50));
+    openApp();
+    await settle();
+    createLocalStorageOutboxStore("sportime.outbox.routineSessions.u1").put?.({
+      id: "x",
+      draft: session(50),
+    });
+    await reopen({ stalled: true });
+    await screens.history.open();
+    await screens.history.edit();
+    press(/^Open .*Legs/);
+    await saveSession("65");
+    press("Back");
+    if (left) await now(() => tab(/^Profile/));
+    device.serverSets(at("history", "x"), session(70));
+    device.start();
+    await settle();
+    if (left) await screens.history.open();
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toContain("changed elsewhere meanwhile");
+    expect(device.stored(at("history", "x"))).toEqual(session(70));
+  },
+);
+
+it("two edits of a session, one before History was left and one after, are told once (S4)", async () => {
+  device.serverSets(at("history", "x"), session(50));
+  openApp();
+  await settle();
+  await screens.history.open();
+  device.goOffline();
+  await screens.history.edit();
+  await now(() => tab(/^Profile/));
+  await screens.history.open();
+  press(/^Open .*Legs/);
+  await saveSession("65");
+  press("Back");
+  device.serverSets(at("history", "x"), null);
+  device.goOnline();
+  await settle();
+  expect(alerts()).toHaveLength(1);
+});
+
+it("two edits of a session never sent, refused after History was left and opened again, are told once (S4)", async () => {
+  createLocalStorageOutboxStore("sportime.outbox.routineSessions.u1").put?.({
+    id: "x",
+    draft: session(50),
+  });
+  await reopen({ stalled: true });
+  await screens.history.open();
+  await screens.history.edit();
+  await now(() => tab(/^Profile/));
+  await screens.history.open();
+  press(/^Open .*Legs/);
+  await saveSession("65");
+  press("Back");
+  device.refuse(() => true);
+  device.start();
+  await settle();
+  expect(alerts()).toHaveLength(1);
+});
+
 it("a workout's edit refused while another one runs is told once back on the Timer (S4)", async () => {
   await stalledOver("workouts");
   await screens.workouts.edit();

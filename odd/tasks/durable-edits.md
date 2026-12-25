@@ -18,11 +18,13 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
 - D4. An edit that waited asks the server first. It is sent if the server still has a version this device knew when the edit was made. If the item was changed elsewhere since, that change stays and the edit is told as not applied: neither side is lost in silence. An edit made with the account ready goes to Firestore at once, as today.
 - D5. Of two edits of one item on this device, in any tab, the last wins. A removal made here beats every edit held before it, and an edit of an item being removed is refused, as today. This also closes the rest of finding 1 in durable-removals.md L3: an edit waiting in a stalled page can no longer overwrite a change made elsewhere.
 - D6. One mechanism with src/shared/application/createdItems.ts and heldRemovals.ts. Contacts, blocked people, My body and muscle corrections do not change behavior.
+- D8. Once Firestore's own cache has an edit, this device keeps nothing of it: its queue carries it, as for every other write and as in production. So an edit made with the account ready leaves no record. A refusal that comes after the page closed is then not told, as in production: an accepted limit of S4, because the record that would tell it made older edits come back over newer ones (L3, A).
 - D7. Every flaw is reproduced first, through the real adapters over deviceFirestore.ts, then in Chrome over the emulator.
 
 ## Tasks
 
 - [x] T1 (S2-S4, D1-D7) Durable edits in the three features, with the notice. Route: worker, test-first; risk 1 and 3, own commit. Commit: see L2
+- [x] T1b (S4, D4, D5, D8, from L3) Fix findings A-E of the verify. Route: the same worker, test-first; risk 1, own commit. Commit: see L4
 - [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
@@ -36,3 +38,16 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
   - Open: an edit made just before closing and then deleted elsewhere may be told as not saved; a change elsewhere between the server's answer and the write can be overwritten; a production tab that signs out drops held edits, and only a new tab still open says so.
   - Mutations: 63, one survivor whose check others repeat. Checks: vp check clean; unit 2954/2954; e2e 76/76; emulator e2e 95/95. No existing assertion changed.
   - Not proven: a phone; a real production build next to this one; storage full.
+- L3 (2026-12-24): Independent verify (gentle-ai-verify, at 73c3b05): not fit for release. The ordinary case holds: 4,320 paired sequences like production. D3 holds, and no change is left unsettled. Worse than production, reproduced in the three features:
+  - A (medium): the record left by an edit already given to Firestore resends it over a newer change, when that change returns the item to a version known here.
+  - B (medium): a save edited while held reaches Firestore, and a second tab or a page closed in between still finds it held; the next edit is refused as "changed elsewhere", though nobody else changed it.
+  - C (medium, narrow): two edits in a row of a held session, already on the server and changed elsewhere: History ignores the refusal of the first as superseded, and the second counts as done. Nothing is told.
+  - D (low): with the record of A, an item the user deletes in another tab is told as an edit lost.
+  - E (low): with that record and a server that never answers, a sign-out warns with nothing unsent.
+  - Also in production: signing out erases a notice not seen. Accepted.
+    A, D and E come from the record of edits made with the account ready, which D4 did not ask for. The parent removes it: D8.
+- L4 (2026-12-24): T1b by gentle-ai-worker, test-first; reviewed by the parent. The verifier's 12 tests failed first and pass now, and E, D8 and C on the History screen had their own RED, D8 and B in Chrome too.
+  - The record of edits already given is gone (D8): heldEdits.ts went from 496 to 382 lines. An edit leaves the device once Firestore's cache has it; one made with the account ready is only announced to the open tabs. The versions this device made itself now count as known (B). The last edit of an item is the one whose end is told (C).
+  - Found and fixed on the way: on a stalled page, editing one item hid the others; an edit taken over by another tab could stay unsettled.
+  - Random sequences, usual and mostly stalled. Edits lost silently: production 15 and 710, two new tabs 0 and 3 (the limit of D8), a new tab next to a production one 9 and 345. False notices: production 0 and 0, two new tabs 0 and 0, next to a production tab 12 and 66: an edit made there while the new tab is stalled looks like another device's. One tab, 1,800 sequences: none lost, none false.
+  - Mutations: 41, all caught. Checks: vp check clean; unit 3000/3000; e2e 76/76; emulator e2e 96/96. No assertion of 3db0feb changed.

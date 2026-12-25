@@ -34,16 +34,25 @@ export const noSessionEnds: SessionEnds = {
 };
 
 /** Calls `listener` on every change another tab makes to the store under `key`. */
-export function onChangeElsewhere(key: string, listener: () => void) {
+function onChangeElsewhere(key: string, listener: (event: StorageEvent) => void) {
   const onStorage = (event: StorageEvent) => {
     // Null when the whole storage was cleared.
-    if (event.key === null || isOutboxKey(key, event.key)) listener();
+    if (event.key === null || isOutboxKey(key, event.key)) listener(event);
   };
   window.addEventListener("storage", onStorage);
   return () => {
     window.removeEventListener("storage", onStorage);
   };
 }
+
+/** The same, with the write it makes, if any and it can be read. */
+export const onSaveElsewhere = (
+  key: string,
+  listener: (written: Pending<unknown> | null) => void,
+) =>
+  onChangeElsewhere(key, ({ newValue }) => {
+    listener(parsePending(newValue));
+  });
 
 /** What a session store adds to each write. */
 interface OfSession {
@@ -250,7 +259,7 @@ export function createLocalStorageRemovableOutbox<Draft>(
 
 /** What this device holds of the edits of one kind of item. */
 export interface EditsOutbox {
-  /** Edits not yet answered by the server, under a key older versions never read. */
+  /** Edits Firestore's cache does not have yet, under a key older versions never read. */
   edits: EditStore;
   /** The edits that could not be made and nobody was told of yet, under another. */
   unmade: OutboxStore<UnmadeEdit>;
@@ -307,8 +316,11 @@ export function createLocalStorageEdits(
 
 /** What this device holds of one kind of item created under a new id each. */
 export interface CreatedOutbox<Draft> extends RemovableOutbox<Draft>, Omit<EditsOutbox, "discard"> {
-  /** Calls `listener` when another tab changes a save. The lists do not follow it. */
-  onSaveElsewhere: (listener: () => void) => () => void;
+  /**
+   * Calls `listener` when another tab changes what is held of the saves, with the one it writes, if
+   * any. The lists do not follow it.
+   */
+  onSaveElsewhere: (listener: (written: Pending<unknown> | null) => void) => () => void;
 }
 
 /**
@@ -328,7 +340,7 @@ export function createLocalStorageCreatedOutbox<Draft>(
     removals,
     edits,
     unmade,
-    onSaveElsewhere: (listener) => onChangeElsewhere(keys.saves, listener),
+    onSaveElsewhere: (listener) => onSaveElsewhere(keys.saves, listener),
     discard() {
       store.save([]);
       removals.save([]);

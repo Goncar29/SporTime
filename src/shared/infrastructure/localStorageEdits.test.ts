@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { createLocalStorageEdits, type SessionEnds } from "./localStorageRemovals";
 
-const EDIT = { id: "x", edited: { name: "2" }, was: [{ name: "1" }], mark: "m", given: false };
+const EDIT = { id: "x", edited: { name: "2" }, was: [{ name: "1" }], mark: "m" };
 const NOTICE = { id: "x", name: "1", why: "changed" as const };
 const keys = () => Object.keys(localStorage).sort((a, b) => (a < b ? -1 : 1));
 

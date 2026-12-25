@@ -208,7 +208,7 @@ interface Options<T, Draft> {
     /** As the outbox's own option. */
     saysBeforeAnswer?: boolean | undefined;
     /** As the outbox's own option. */
-    edited?: Edited<Draft> | undefined;
+    edited?: Edited | undefined;
     /**
      * A save held here is about to be dropped because the collection has the item already: whoever
      * sent it may have sent the version before an edit.
@@ -239,7 +239,7 @@ export interface CreatedItemsCore<T, Draft> extends Omit<RemovableItems<T, Draft
   /** Creates an item. Resolves like the changes of the others. */
   add: (draft: Draft) => Promise<Change>;
   /** Asked only of items not being removed: a removal is held in it like a save. */
-  outbox: Pick<Outbox<T, Draft>, "revise" | "follow" | "settle">;
+  outbox: Pick<Outbox<T, Draft>, "revise" | "follow" | "isAnswering" | "settle">;
   /** Whether the item is being removed, here or in another tab. */
   isRemoved: (id: string) => boolean;
   /**
@@ -247,8 +247,6 @@ export interface CreatedItemsCore<T, Draft> extends Omit<RemovableItems<T, Draft
    * whoever waited can tell one that came and went meanwhile.
    */
   timesRemoved: (id: string) => number;
-  /** Whether this page gave Firestore a save of the item, whose answer it then hears. */
-  isGiven: (id: string) => boolean;
 }
 
 function answerLater(answer: Promise<void>): Change {
@@ -335,8 +333,6 @@ function createItems<T extends { id: string }, Draft>({
   const marks = createMarks(handed);
   /** The removals made on this page with the account ready, which never waited here. */
   const unwaited = new Set<string>();
-  /** The created items whose save this page gave to Firestore. */
-  const given = new Set<string>();
   /** How many times each item was known to be removed; only for created ones. */
   const removedTimes = new Map<string, number>();
   const countRemoval = (id: string) => {
@@ -383,18 +379,13 @@ function createItems<T extends { id: string }, Draft>({
   const questions = createServerQuestions(retry, () => flushAgain());
   /** Asks about a removal that waited. The next flush sends it, if it may be. */
   const ask = (id: string, removal: Removal, outdated: NonNullable<typeof collection.outdated>) => {
-    questions.ask(
-      id,
-      () => outdated(id, removal),
-      (isOutdated) => {
-        // Read again after the wait: a later change may have replaced it.
-        if (isHeld(id, removal)) {
-          if (isOutdated) outbox.cancel(id);
-          else cleared.set(id, removal);
-        }
-        return true;
-      },
-    );
+    questions.ask(id, async () => {
+      const isOutdated = await outdated(id, removal);
+      // Read again after the wait: a later change may have replaced it.
+      if (!isHeld(id, removal)) return;
+      if (isOutdated) outbox.cancel(id);
+      else cleared.set(id, removal);
+    });
   };
 
   const outbox = withOutbox<T, Held>({
@@ -416,10 +407,7 @@ function createItems<T extends { id: string }, Draft>({
           throw new Error("These items are always saved under their own id");
         }),
       put(id, change) {
-        if (created && !isRemoval(id, change)) {
-          given.add(id);
-          return collection.set(id, change);
-        }
+        if (created && !isRemoval(id, change)) return collection.set(id, change);
         const { outdated } = collection;
         const waited = isRemoval(id, change) && !unwaited.has(id);
         if (outdated && waited && !(cleared.has(id) && same(id, cleared.get(id), change))) {
@@ -602,7 +590,6 @@ function createItems<T extends { id: string }, Draft>({
     },
     isRemoved: (id) => isRemoval(id, heldDraft(id)),
     timesRemoved: (id) => removedTimes.get(id) ?? 0,
-    isGiven: (id) => given.has(id),
     subscribe: outbox.subscribe,
     async flushNow() {
       const left = await flush();

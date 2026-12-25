@@ -15,8 +15,13 @@ export interface Pending<Draft> {
  * Edits held apart from this outbox, of items the collection has: each is told in place of what the
  * collection has of its item (durable-edits S3).
  */
-export interface Edited<Draft> {
-  load: () => Pending<Draft>[];
+export interface Edited {
+  load: () => Pending<unknown>[];
+  /**
+   * What the lists told last, for as long as the collection has told nothing: another outbox may
+   * have sent some of it since, and it is still there.
+   */
+  stillTold: () => Pending<unknown>[];
   /** Calls `listener` whenever they change. Returns the unsubscribe function. */
   subscribe: (listener: () => void) => () => void;
 }
@@ -62,7 +67,7 @@ interface Options<T, Draft> {
    */
   saysBeforeAnswer?: boolean;
   /** Without it, what the collection has is told as it is. */
-  edited?: Edited<unknown> | undefined;
+  edited?: Edited | undefined;
   /** A held write is about to be dropped because the collection had its item before it was sent. */
   onFound?: (item: Pending<Draft>) => void;
   /** Resolves true once the collection can accept writes for this account. */
@@ -119,6 +124,8 @@ export interface Outbox<T, Draft> extends HeldWrites {
    * sent it or discarded it. Null for a write added on this page, whose `add` hears the answer.
    */
   follow: (id: string) => Promise<boolean> | null;
+  /** Whether the last edit followed was sent from here, so its answer will be heard. */
+  isAnswering: (id: string) => boolean;
 }
 
 /** One subscription to the outbox. */
@@ -337,7 +344,7 @@ export function withOutbox<T extends { id: string }, Draft>({
           held.filter(({ id, draft }) => removes(id, draft)).map(({ id }) => id),
         );
         const edits = new Map(
-          (edited?.load() ?? []).flatMap(({ id, draft }) => {
+          [...(edited?.stillTold() ?? []), ...(edited?.load() ?? [])].flatMap(({ id, draft }) => {
             const item = removed.has(id) ? null : parse(id, draft);
             return item ? [[id, item] as const] : [];
           }),
@@ -472,6 +479,7 @@ export function withOutbox<T extends { id: string }, Draft>({
       followed.set(id, { settled, resolve, reject, answer: null });
       return settled;
     },
+    isAnswering: (id) => (followed.get(id)?.answer ?? null) !== null,
     async flushNow() {
       await flush();
       return store.load().length;

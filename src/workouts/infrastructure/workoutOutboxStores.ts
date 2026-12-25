@@ -11,7 +11,7 @@ export const workoutOutboxKey = (userId: string) => `sportime.outbox.workouts.${
 /** Saved workouts removed here and not yet handed to Firestore (durable-removals D2). */
 export const workoutRemovalsKey = (userId: string) => `sportime.outbox.workoutRemovals.${userId}`;
 
-/** Saved workouts edited here, until the server answers each edit (durable-edits D2). */
+/** Saved workouts edited here, until Firestore's cache has each edit (durable-edits D2). */
 export const workoutEditsKey = (userId: string) => `sportime.outbox.workoutEdits.${userId}`;
 
 /** The edits of those that could not be made, until the user is told (durable-edits S4). */

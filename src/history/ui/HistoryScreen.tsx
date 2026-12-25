@@ -169,8 +169,10 @@ export function HistoryScreen({ log, corrections, now, saveFailure = null }: His
     log.update(session).catch((error: unknown) => {
       const kind = reportStoreFailure("Editing a finished session", error);
       if (latestSaves.current.get(session.id) !== number) return;
-      if (onRefused(kind)) return;
       const { id } = session;
+      // One before it, made before History was last opened, may have been kept: this one ends both.
+      log.unmadeEdits?.dismiss(id);
+      if (onRefused(kind)) return;
       const { routine: name, finishedAt } = before;
       if (shownNow.current) setEditFailure({ id, name, finishedAt, kind });
       else log.unmadeEdits?.keep({ id, name, finishedAt, why: whyUnmade(kind) });

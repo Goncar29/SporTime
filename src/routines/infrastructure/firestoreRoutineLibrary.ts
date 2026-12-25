@@ -185,10 +185,8 @@ export function createFirestoreRoutineLibrary(
         await removing;
         return isInLocalCache(() => getDocFromCache(doc(routines, id)));
       },
-      async stored(id) {
-        const item = await getDocFromServer(doc(routines, id));
-        return { data: item.data(), queued: item.metadata.hasPendingWrites };
-      },
+      cached: async (id) => (await getDocFromCache(doc(routines, id))).data(),
+      stored: async (id) => (await getDocFromServer(doc(routines, id))).data(),
       // Its copy would be received again, unless it was never a received one.
       leavesSomething: async (id, versions) =>
         (versions.length === 0 || versions.some(({ receivedFrom }) => receivedFrom)) &&
