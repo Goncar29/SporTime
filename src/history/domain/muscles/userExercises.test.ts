@@ -83,4 +83,10 @@ describe("userExercises", () => {
     ]);
     expect(names([], [timer])).toEqual([]);
   });
+
+  it("orders them by the language asked for, not by another's alphabet", () => {
+    const routines = [routine(1, ["Nube", "ñu"])];
+    expect(names(routines, [], "es")).toEqual(["Nube", "ñu"]);
+    expect(names(routines, [], "en")).toEqual(["ñu", "Nube"]);
+  });
 });

@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { Tip } from "../../help/ui/Tip";
 import { muscleKey } from "../../history/domain/muscles/normalize";
@@ -220,7 +212,8 @@ export function RoutineEditor({
   const control = (id: string) => (element: HTMLInputElement | HTMLButtonElement | null) => {
     register(id, element);
   };
-  useLayoutEffect(() => {
+  // Not a layout effect: a dialog that closes gives the focus back in its cleanup, before this.
+  useEffect(() => {
     const ids = pendingFocus.current;
     if (!ids) return;
     pendingFocus.current = null;

@@ -170,6 +170,14 @@ describe("the muscles line", () => {
 });
 
 describe("its ✎", () => {
+  it("gets the focus back in a browser that does not focus a clicked button, as Safari (D11)", () => {
+    openEditor();
+    const opener = pencil(2, "Malabares");
+    fireEvent.click(opener);
+    press("Cancel", dialog());
+    expect(opener).toHaveFocus();
+  });
+
   it("corrects the exercise at once, apart from the routine, and loses nothing being edited", () => {
     openEditor();
     type(within(row(1)).getByLabelText("Reps"), "8 - 10");

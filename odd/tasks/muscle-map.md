@@ -194,3 +194,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - Performance, Chrome at a quarter of the CPU, 1,000 sessions: a key typed in a routine of 150 exercises takes 67-71 ms, 66-67 before; the list opens in about 0.6 s.
   - Agent-owned: a routine's names count from its creation, as edits store no date; names without a key stay in the filter; the editor tells only refused corrections of its own exercises. The help tests pinned the exact news and topics, and were extended for the new entry (2026-12-25).
   - Known: each opening of the list reads every session from the server, one read each; with more than 20 routines, a count read from the cache could be low for a moment.
+- L21 (2026-12-25): Independent verify at a6449c1: fit for release. History's session detail gives the same DOM, focus and storage as production over 770 steps, and the editor over 552 but for the new lines; 192 corrections changed neither the form nor the routine; 28 of 31 mutations caught.
+  - Fixed, with a test that failed first: closing the sheet in the editor gave the focus back to the field focused before when the browser does not focus a clicked button, as Safari does. The order by language has a test now.
+  - Accepted, low: the two limits already known (a count low for a moment, and a routine's names counted from its creation).
+  - Suites: e2e 82/82, emulator e2e 97/97. The help test that opens every topic went over 5 s on a busy machine and has more time (4615143).
