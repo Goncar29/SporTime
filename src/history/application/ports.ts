@@ -1,4 +1,5 @@
 import type { SubscribeToList } from "../../shared/application/liveList";
+import type { UnmadeEdits } from "../../shared/application/unmadeEdits";
 import type { HistoryDraft, HistoryEntry } from "../domain/historyEntry";
 import type { MuscleCorrection } from "../domain/muscles/corrections";
 
@@ -18,20 +19,25 @@ export interface HistoryLog {
   remove(id: string): Promise<void>;
   /**
    * Replaces a routine session with its edited version (history-session-edit S1, S2), shown
-   * right away; settles when the server answers, which never happens offline. Rejects a timer
-   * session, a session that is not a routine session where it is stored, and one deleted or being
-   * removed on this device.
+   * right away and held on this device until sent, like a session; settles when the server
+   * answers, which never happens offline. Rejects a timer session, a session that is not a routine
+   * session where it is stored, one deleted or being removed on this device, and one changed
+   * elsewhere before an edit that waited could be sent, as `changed-elsewhere`: that change stays.
    */
   update(entry: HistoryEntry): Promise<void>;
+  /** The edits not made that no caller of `update` heard of; without it, none is ever told. */
+  unmadeEdits?: UnmadeEdits;
   /**
    * How many sessions finished from `from` up to, not including, `to` (T13, S15), asked of the
    * server: fails offline. Read only, about one read per call, and one more for each session of
-   * those days being removed on this device, which is not counted.
+   * those days being removed on this device, which is not counted, or being edited on it to another
+   * day, which is counted there.
    */
   countFinishedBetween(from: number, to: number): Promise<number>;
   /**
    * Every session, newest first (T2, S4, D5): read from the server in pages, one read per
-   * session, plus those still held on this device, without those being removed on it. Fails offline, unlike `subscribe`.
+   * session, plus those still held on this device, without those being removed on it, and with
+   * those being edited on it as edited. Fails offline, unlike `subscribe`.
    */
   listAll(): Promise<HistoryEntry[]>;
 }

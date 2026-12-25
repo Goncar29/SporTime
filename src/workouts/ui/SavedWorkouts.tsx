@@ -6,7 +6,9 @@ import {
   normalizeWorkoutName,
   type SavedWorkout,
 } from "../domain/savedWorkout";
+import type { UnmadeEdits } from "../../shared/application/unmadeEdits";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
+import { UnmadeEditNotices } from "../../shared/ui/UnmadeEditNotices";
 import styles from "./SavedWorkouts.module.css";
 
 interface EditingNoticeProps {
@@ -29,6 +31,8 @@ export function EditingNotice({ workout, onCancel }: EditingNoticeProps) {
 
 interface SaveWorkoutFormProps {
   errors: readonly string[];
+  /** The edits that could not be saved and nobody was told of; none by default. */
+  unmadeEdits?: UnmadeEdits | undefined;
   /** The saved workout whose changes this form saves, or null to save a new one. */
   editing?: SavedWorkout | null;
   /** A name to start with instead of the edited workout's, such as one a refused save kept. */
@@ -39,6 +43,7 @@ interface SaveWorkoutFormProps {
 /** Saves the settings on screen under a name; it sits next to the settings it saves. */
 export function SaveWorkoutForm({
   errors,
+  unmadeEdits,
   editing = null,
   initialName = null,
   onSave,
@@ -55,6 +60,7 @@ export function SaveWorkoutForm({
           {error}
         </p>
       ))}
+      <UnmadeEditNotices edits={unmadeEdits} />
       <form
         className={styles.form}
         onSubmit={(event) => {
@@ -86,6 +92,8 @@ interface SavedWorkoutsProps {
   /** Null until the first answer arrives. */
   workouts: readonly SavedWorkout[] | null;
   errors: readonly string[];
+  /** The edits that could not be saved and nobody was told of; none by default. */
+  unmadeEdits?: UnmadeEdits | undefined;
   onLoad: (workout: SavedWorkout) => void;
   onEdit: (workout: SavedWorkout) => void;
   onRemove: (workout: SavedWorkout) => void;
@@ -100,6 +108,7 @@ interface SavedWorkoutsProps {
 export function SavedWorkouts({
   workouts,
   errors,
+  unmadeEdits,
   onLoad,
   onEdit,
   onRemove,
@@ -122,6 +131,8 @@ export function SavedWorkouts({
           {error}
         </p>
       ))}
+
+      <UnmadeEditNotices edits={unmadeEdits} />
 
       {workouts === null && <p className={styles.empty}>{t.loading}</p>}
       {workouts?.length === 0 && !onShowMore && <p className={styles.empty}>{t.noSavedWorkouts}</p>}

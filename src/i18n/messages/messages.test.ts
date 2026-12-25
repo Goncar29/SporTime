@@ -561,3 +561,33 @@ it("says the muscles set for an exercise are kept, copied here and erased with t
   expect(deletion("en", "“Delete account”")).toContain(english);
   expect(deletion("es", "«Eliminar cuenta»")).toContain(spanish);
 });
+
+it("says in both languages why an edit was not saved, and which one (durable-edits S4)", () => {
+  const legs = "Legs";
+  expect(MESSAGES.en.editUnmade(legs, "changed")).toBe(
+    "We couldn't save your changes to Legs: it was changed elsewhere meanwhile, and that version stays. Check it, and edit it again if needed.",
+  );
+  expect(MESSAGES.en.editUnmade(legs, "gone")).toBe(
+    "We couldn't save your changes to Legs: it was deleted elsewhere.",
+  );
+  expect(MESSAGES.en.editUnmade(legs, "refused")).toBe(
+    "We couldn't save your changes to Legs: the server refused them.",
+  );
+  expect(MESSAGES.es.editUnmade("Piernas", "changed")).toBe(
+    "No pudimos guardar tus cambios en Piernas: se cambió en otro lugar mientras tanto y esa versión queda. Revísala y, si hace falta, edítala de nuevo.",
+  );
+  expect(MESSAGES.es.editUnmade("Piernas", "gone")).toBe(
+    "No pudimos guardar tus cambios en Piernas: se borró en otro lugar.",
+  );
+  expect(MESSAGES.es.editUnmade("Piernas", "refused")).toBe(
+    "No pudimos guardar tus cambios en Piernas: el servidor los rechazó.",
+  );
+  expect(MESSAGES.en.sessionNamed(legs, "Dec 10")).toBe("Legs of Dec 10");
+  expect(MESSAGES.es.sessionNamed("Piernas", "10 dic")).toBe("Piernas del 10 dic");
+  expect(MESSAGES.en.failureChanged).toBe(
+    "It was changed elsewhere meanwhile: that version stays, and yours was not saved.",
+  );
+  expect(MESSAGES.es.failureChanged).toBe(
+    "Se cambió en otro lugar mientras tanto: esa versión queda y la tuya no se guardó.",
+  );
+});

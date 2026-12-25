@@ -48,10 +48,11 @@ import { AddContactScreen } from "../share/ui/AddContactScreen";
 import { BlockedScreen } from "../sharing/ui/BlockedScreen";
 import { ShareRoutineScreen } from "../sharing/ui/ShareRoutineScreen";
 import type { SubscribeToList, SubscribeToNewest } from "../shared/application/liveList";
+import type { UnmadeEdits } from "../shared/application/unmadeEdits";
 import type { StoreFailureKind } from "../shared/domain/storeFailure";
 import { downloadInBrowser, type DownloadFile } from "../shared/ui/downloadFile";
 import { LazyLoadBoundary, retryableLazy } from "../shared/ui/LazyLoadBoundary";
-import { reportStoreFailure, storeFailureMessage } from "../shared/ui/storeFailure";
+import { reportStoreFailure, storeFailureMessage, whyUnmade } from "../shared/ui/storeFailure";
 import { useLiveList } from "../shared/ui/useLiveList";
 import { mayBeOlder, useNewestList } from "../shared/ui/useNewestList";
 import type {
@@ -240,6 +241,10 @@ const noContacts: SubscribeToList<Contact> = () => () => undefined;
 /** Stands in for a missing blocked list the same way. */
 const noBlocked: SubscribeToList<BlockedSender> = () => () => undefined;
 
+/** Where what failed with a saved workout or a routine is said. */
+const WORKOUT_SCREENS: readonly Screen[] = ["timer", "saved"];
+const ROUTINE_ERROR_SCREENS: readonly Screen[] = ["routines", "routineView"];
+
 /** The screens of the Routines section, where routines marked new stay marked (T27). */
 const ROUTINE_SCREENS: readonly Screen[] = [
   "routines",
@@ -415,6 +420,11 @@ export function App({
   });
   /** A workout or a training is running, or the account's session is ending. */
   const busy = active !== null || training !== null || blocked;
+  /** The screen shown now; null under a running workout or a training. */
+  const screenShown = useRef<Screen | null>(screen);
+  useEffect(() => {
+    screenShown.current = active === null && training === null ? screen : null;
+  }, [screen, active, training]);
   // A new version of the app reloads the page, which would stop a running workout, or cut a
   // sign-out or a deletion short between its steps.
   useHoldUpdates(busy);
@@ -433,6 +443,24 @@ export function App({
       setUnopened([]);
     };
   }, [receiving, blocked]);
+
+  /**
+   * An edit was refused, maybe long after it was made. Said by `tell` when one of its screens is
+   * shown; otherwise it is kept on the device, so it is told on them even if the app is closed
+   * first (durable-edits S4).
+   */
+  const reportUnmadeEdit = (
+    { id, name }: { id: string; name: string },
+    kind: StoreFailureKind,
+    edits: UnmadeEdits | undefined,
+    screens: readonly Screen[],
+    tell: () => void,
+  ) => {
+    const { current } = screenShown;
+    if (edits && (current === null || !screens.includes(current))) {
+      edits.keep({ id, name, why: whyUnmade(kind) });
+    } else tell();
+  };
 
   /** Returns the handler for one operation, so the developer's log names what failed. */
   const reportWorkoutFailure = (operation: string) => (error: unknown) => {
@@ -732,6 +760,7 @@ export function App({
           <SavedWorkouts
             workouts={library.failed ? (library.items ?? []) : library.items}
             errors={errors}
+            unmadeEdits={workouts.unmadeEdits}
             onLoad={(workout) => {
               showOnTimer(workout, { asEdit: false });
             }}
@@ -899,6 +928,7 @@ export function App({
                   ? [...routineErrors, t.blockFailed]
                   : routineErrors
               }
+              unmadeEdits={routines.unmadeEdits}
               newIds={newRoutines.marked}
               unopened={unopened}
               onDeleteUnopened={
@@ -1010,9 +1040,20 @@ export function App({
                 setRoutineFailure(null);
                 // Not awaited: the server never answers offline, and the write is already queued.
                 if (editedRoutine) {
-                  routines
-                    .update({ ...draft, id: editedRoutine.id })
-                    .catch(reportRoutineFailure("save", "Updating a routine"));
+                  const edited = editedRoutine;
+                  routines.update({ ...draft, id: edited.id }).catch((error: unknown) => {
+                    const kind = reportStoreFailure("Updating a routine", error);
+                    const tell = () => {
+                      setRoutineFailure({ what: "save", kind });
+                    };
+                    reportUnmadeEdit(
+                      edited,
+                      kind,
+                      routines.unmadeEdits,
+                      ROUTINE_ERROR_SCREENS,
+                      tell,
+                    );
+                  });
                 } else {
                   routines.save(draft).catch(reportRoutineFailure("save", "Saving a routine"));
                 }
@@ -1088,6 +1129,7 @@ export function App({
               <SaveWorkoutForm
                 key={`${editingWorkout?.id ?? "new"}:${formVersion}`}
                 errors={errors}
+                unmadeEdits={workouts.unmadeEdits}
                 editing={editingWorkout}
                 initialName={recoveredName}
                 onSave={(name) => {
@@ -1098,7 +1140,11 @@ export function App({
                     const edited = editingWorkout;
                     const config = currentConfig();
                     workouts.update({ ...edited, name, config }).catch((error: unknown) => {
-                      reportWorkoutFailure("Updating a saved workout")(error);
+                      const kind = reportStoreFailure("Updating a saved workout", error);
+                      const tell = () => {
+                        setSaveFailure({ what: "workout", kind });
+                      };
+                      reportUnmadeEdit(edited, kind, workouts.unmadeEdits, WORKOUT_SCREENS, tell);
                       restoreRefusedEdit(edited, name, config);
                     });
                     setEditing(null);

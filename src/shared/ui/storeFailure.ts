@@ -1,4 +1,5 @@
 import { storeFailureCode, storeFailureKind, type StoreFailureKind } from "../domain/storeFailure";
+import type { WhyUnmade } from "../application/unmadeEdits";
 import type { Messages } from "../../i18n/messages/types";
 
 /**
@@ -10,11 +11,17 @@ export function reportStoreFailure(operation: string, error: unknown): StoreFail
   return storeFailureKind(error);
 }
 
+/** The same failure for the notice of an edit that was not made. */
+export const whyUnmade = (kind: StoreFailureKind): WhyUnmade =>
+  kind === "notFound" ? "gone" : kind === "changed" ? "changed" : "refused";
+
 /** What explains a kind of failure, or null when nothing specific does. */
 export function storeFailureReason(t: Messages, kind: StoreFailureKind): string | null {
   switch (kind) {
     case "notFound":
       return t.failureNotFound;
+    case "changed":
+      return t.failureChanged;
     case "denied":
       return t.failureDenied;
     case "sessionEnded":

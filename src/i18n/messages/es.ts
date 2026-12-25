@@ -182,6 +182,8 @@ export const es: Messages = {
   sessionSaveFailed: "No pudimos guardar tu última sesión en tu cuenta.",
   loadWorkoutsFailed: "No pudimos cargar tus entrenamientos guardados.",
   failureNotFound: "Ese entrenamiento ya no existe: se borró en otro dispositivo.",
+  failureChanged:
+    "Se cambió en otro lugar mientras tanto: esa versión queda y la tuya no se guardó.",
   failureDenied: "El servidor rechazó el cambio. Actualiza la app; si sigue pasando, escríbenos.",
   failureSessionEnded: "Tu sesión venció. Vuelve a iniciar sesión.",
   failureOffline: "No hay conexión con el servidor. Prueba de nuevo en un rato.",
@@ -612,6 +614,18 @@ export const es: Messages = {
   sessionUpdateFailed: "No se pudieron guardar los cambios.",
   sessionUpdateFailedOf: (name, when) =>
     `No se pudieron guardar los cambios de ${name} del ${when}.`,
+  editUnmade: (item, why) =>
+    `No pudimos guardar tus cambios en ${item}: ${
+      {
+        changed:
+          "se cambió en otro lugar mientras tanto y esa versión queda. Revísala y, si hace falta, edítala de nuevo.",
+        gone: "se borró en otro lugar.",
+        refused: "el servidor los rechazó.",
+      }[why]
+    }`,
+  editUnmadeDismiss: "Cerrar",
+  dismissEditUnmade: (item) => `Cerrar el aviso de ${item}`,
+  sessionNamed: (name, when) => `${name} del ${when}`,
   musclesWorked: "Músculos trabajados",
   muscleGroups: {
     chest: "Pecho",

@@ -1,9 +1,11 @@
 /**
  * Why the account's data store refused something, in the terms the user is told. Firestore
- * reports one of its own codes (not an HTTP status); only these change what the user can do.
+ * reports one of its own codes (not an HTTP status), and an edit that waited on this device may be
+ * refused by the app itself; only these change what the user can do.
  */
 export type StoreFailureKind =
   | "notFound"
+  | "changed"
   | "denied"
   | "sessionEnded"
   | "offline"
@@ -12,6 +14,8 @@ export type StoreFailureKind =
 
 const KINDS: Record<string, StoreFailureKind> = {
   "not-found": "notFound",
+  // Not one of Firestore's: an edit that waited found another version there (durable-edits D4).
+  "changed-elsewhere": "changed",
   "permission-denied": "denied",
   unauthenticated: "sessionEnded",
   unavailable: "offline",

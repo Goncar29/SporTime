@@ -18,7 +18,7 @@ import {
   type Firestore,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
-import { createCreatedItems } from "../../shared/application/createdItems";
+import { createCreatedItems, type EditsDurability } from "../../shared/application/createdItems";
 import { isRemoval, type HeldRemovals } from "../../shared/application/heldRemovals";
 import type { HeldWrites, OutboxStore } from "../../shared/application/outbox";
 import { storeFailureCode } from "../../shared/domain/storeFailure";
@@ -39,7 +39,7 @@ import { isEditedAt, toStoredRoutineSession } from "../domain/routineSession";
 import { toStoredConfig } from "../../workouts/domain/workout";
 import { routeHistoryDrafts } from "./historyOutboxStores";
 
-interface Durability {
+interface Durability extends EditsDurability {
   /** Timer sessions held on this device, under the key older app versions also read. */
   store: OutboxStore<HistoryDraft>;
   /**
@@ -56,7 +56,7 @@ interface Durability {
    * refuses it. Without one, changes run at once.
    */
   guard?: <T>(write: () => Promise<T>) => Promise<T>;
-  /** How long to wait before asking the server again about a removal that waited; tests skip it. */
+  /** How long to wait before asking the server again about a change that waited; tests skip it. */
   wait?: (ms: number) => Promise<void>;
   /** Whether the browser knows it is offline: then it asks again only once back online. */
   connectivity?: Connectivity;
@@ -92,7 +92,8 @@ async function explainRefusal(ref: DocumentReference, error: unknown): Promise<u
 
 /**
  * A removal is held on this device until Firestore has it, like a session (durable-removals S3),
- * and until then its session is neither listed, counted nor exported.
+ * and until then its session is neither listed, counted nor exported. So is an edit (durable-edits
+ * S3), and until then its session is listed, counted and exported as edited.
  */
 export function createFirestoreHistoryLog(
   db: Firestore,
@@ -101,6 +102,9 @@ export function createFirestoreHistoryLog(
     store,
     routineStore,
     removals,
+    edits,
+    unmade,
+    onSaveElsewhere,
     whenReady,
     guard,
     wait = waitFor,
@@ -113,6 +117,9 @@ export function createFirestoreHistoryLog(
     // One outbox over both stores: it lists, sends and counts every held session, whatever its kind.
     store: routineStore ? routeHistoryDrafts({ store, routineStore }) : store,
     removals,
+    edits,
+    unmade,
+    onSaveElsewhere,
     whenReady,
     guard,
     retry: { wait, connectivity },
@@ -122,6 +129,11 @@ export function createFirestoreHistoryLog(
     saysBeforeAnswer: true,
     gone: noLongerExists,
     explainRefusal: (id, error) => explainRefusal(doc(history, id), error),
+    // Only routine sessions are edited.
+    describe: (entry) => ({
+      name: isRoutineSession(entry) ? entry.routine : "",
+      finishedAt: entry.finishedAt,
+    }),
     what: "finished sessions",
     collection: {
       subscribe(onData, onError, newest = HISTORY_WINDOW) {
@@ -142,6 +154,7 @@ export function createFirestoreHistoryLog(
       update: (id, draft) => updateDoc(doc(history, id), asStored(draft)),
       remove: (id) => deleteDoc(doc(history, id)),
       isCached: (id) => isInLocalCache(() => getDocFromCache(doc(history, id))),
+      cached: async (id) => (await getDocFromCache(doc(history, id))).data(),
       stored: async (id) => (await getDocFromServer(doc(history, id))).data(),
     },
   });
@@ -151,6 +164,7 @@ export function createFirestoreHistoryLog(
     flushNow: items.flushNow,
     add: items.add,
     remove: items.remove,
+    ...(items.unmadeEdits && { unmadeEdits: items.unmadeEdits }),
     async update(entry) {
       // Timer sessions never change (history-session-edit S2); the rules refuse it too.
       if (!isRoutineSession(entry)) {
@@ -170,19 +184,33 @@ export function createFirestoreHistoryLog(
         query(history, where("finishedAt", ">=", from), where("finishedAt", "<", to)),
       );
       const { count } = snapshot.data();
+      const isCounted = ({ finishedAt }: HistoryEntry) => finishedAt >= from && finishedAt < to;
       // Sessions being removed here that the server still has are not counted, at one read each.
-      const removed = items
-        .removing()
-        .filter(({ versions }) =>
-          versions.some(({ finishedAt }) => finishedAt >= from && finishedAt < to),
-        );
-      if (count === 0 || removed.length === 0) return count;
+      const removed =
+        count === 0 ? [] : items.removing().filter(({ versions }) => versions.some(isCounted));
       const counted = await Promise.all(removed.map(({ isStored }) => isStored()));
-      return Math.max(0, count - counted.filter(Boolean).length);
+      // One being edited here to finish on another day is counted on that day only, the same way.
+      const moved = items
+        .editing()
+        .filter(({ versions, edited }) =>
+          versions.some((version) => isCounted(version) !== isCounted(edited)),
+        );
+      const changes = await Promise.all(
+        moved.map(async ({ edited, stored }) => {
+          const now = await stored();
+          return now === null ? 0 : Number(isCounted(edited)) - Number(isCounted(now));
+        }),
+      );
+      const left = count - counted.filter(Boolean).length;
+      return Math.max(
+        0,
+        changes.reduce((sum, change) => sum + change, left),
+      );
     },
     async listAll() {
       // Read before and after the server: a session handed to Firestore meanwhile is still listed.
       const heldBefore = items.held();
+      const editsBefore = items.editing();
       const read: HistoryEntry[] = [];
       let last: QueryDocumentSnapshot | undefined;
       for (;;) {
@@ -205,7 +233,14 @@ export function createFirestoreHistoryLog(
       const removedIds = new Set(
         held.flatMap(({ id, draft }) => (isRemoval(id, draft) ? [id] : [])),
       );
-      const kept = read.filter(({ id }) => !removedIds.has(id));
+      // As edited here, unless the server has one the edit will not be made over (durable-edits D4).
+      const edits = new Map([...editsBefore, ...items.editing()].map((edit) => [edit.id, edit]));
+      const kept = read
+        .filter(({ id }) => !removedIds.has(id))
+        .map((entry) => {
+          const edit = edits.get(entry.id);
+          return edit?.isOver(entry) ? edit.edited : entry;
+        });
       const ids = new Set([...removedIds, ...kept.map(({ id }) => id)]);
       const pending = held.flatMap(({ id, draft }) => {
         const entry = ids.has(id) ? null : parseHistoryEntry(id, draft);

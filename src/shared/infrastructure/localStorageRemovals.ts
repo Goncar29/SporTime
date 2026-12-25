@@ -1,3 +1,4 @@
+import { isEdit, type Edit, type EditStore } from "../application/heldEdits";
 import {
   isRemoval,
   type HandedOver,
@@ -5,6 +6,7 @@ import {
   type Removal,
 } from "../application/heldRemovals";
 import type { OutboxStore, Pending } from "../application/outbox";
+import { isUnmadeEdit, type UnmadeEdit } from "../application/unmadeEdits";
 import {
   createLocalStorageOutboxStore,
   isOutboxKey,
@@ -32,16 +34,25 @@ export const noSessionEnds: SessionEnds = {
 };
 
 /** Calls `listener` on every change another tab makes to the store under `key`. */
-function onChangeElsewhere(key: string, listener: () => void) {
+function onChangeElsewhere(key: string, listener: (event: StorageEvent) => void) {
   const onStorage = (event: StorageEvent) => {
     // Null when the whole storage was cleared.
-    if (event.key === null || isOutboxKey(key, event.key)) listener();
+    if (event.key === null || isOutboxKey(key, event.key)) listener(event);
   };
   window.addEventListener("storage", onStorage);
   return () => {
     window.removeEventListener("storage", onStorage);
   };
 }
+
+/** The same, with the write it makes, if any and it can be read. */
+export const onSaveElsewhere = (
+  key: string,
+  listener: (written: Pending<unknown> | null) => void,
+) =>
+  onChangeElsewhere(key, ({ newValue }) => {
+    listener(parsePending(newValue));
+  });
 
 /** What a session store adds to each write. */
 interface OfSession {
@@ -246,23 +257,94 @@ export function createLocalStorageRemovableOutbox<Draft>(
   };
 }
 
+/** What this device holds of the edits of one kind of item. */
+export interface EditsOutbox {
+  /** Edits Firestore's cache does not have yet, under a key older versions never read. */
+  edits: EditStore;
+  /** The edits that could not be made and nobody was told of yet, under another. */
+  unmade: OutboxStore<UnmadeEdit>;
+  /** Discards both, as a sign-out or the account's deletion does. */
+  discard: () => void;
+}
+
+/**
+ * Edits end with the session they were made in, like removals, and so do the notices of those that
+ * could not be made (durable-edits D2): once discarded, or signed out in another tab, an edit that
+ * ends later writes nothing here, until another one is made, as after a deletion that failed.
+ */
+export function createLocalStorageEdits(
+  editsKey: string,
+  unmadeKey: string,
+  ends?: SessionEnds,
+): EditsOutbox {
+  const held = createSessionStore<Edit>(editsKey, ends ?? noSessionEnds, isEdit);
+  const kept = createSessionStore<UnmadeEdit>(unmadeKey, ends ?? noSessionEnds, isUnmadeEdit);
+  let discards = 0;
+  let discarded = false;
+  return {
+    edits: {
+      ...held,
+      put(item) {
+        if (ends?.signedOutSinceLoad()) return;
+        discarded = false;
+        held.put?.(item);
+      },
+      // Without word of the other tabs, whether one discarded an edit is not known.
+      session: () =>
+        ends === undefined || ends.beingDeleted?.()
+          ? null
+          : `${String(discards)} ${ends.lastSignOut()}`,
+      onHeldElsewhere: (listener) =>
+        held.onWriteElsewhere(({ draft }) => {
+          listener(draft);
+        }),
+    },
+    unmade: {
+      ...kept,
+      put(item) {
+        if (!discarded && !ends?.signedOutSinceLoad()) kept.put?.(item);
+      },
+    },
+    discard() {
+      discards += 1;
+      discarded = true;
+      held.save([]);
+      kept.save([]);
+    },
+  };
+}
+
+/** What this device holds of one kind of item created under a new id each. */
+export interface CreatedOutbox<Draft> extends RemovableOutbox<Draft>, Omit<EditsOutbox, "discard"> {
+  /**
+   * Calls `listener` when another tab changes what is held of the saves, with the one it writes, if
+   * any. The lists do not follow it.
+   */
+  onSaveElsewhere: (listener: (written: Pending<unknown> | null) => void) => () => void;
+}
+
 /**
  * The same for items created under a new id each, which is never used again (durable-removals D2,
- * D4). The saves of other tabs are read when something changes here, as they always were.
+ * D4), with the edits of those Firestore has. The saves of other tabs are read when something
+ * changes here, as they always were.
  */
 export function createLocalStorageCreatedOutbox<Draft>(
-  key: string,
-  removalsKey: string,
+  keys: { saves: string; removals: string; edits: string; unmade: string },
   ends?: SessionEnds,
-): RemovableOutbox<Draft> {
-  const store = createLocalStorageOutboxStore<Draft>(key);
-  const removals = createLocalStorageRemovals(removalsKey, null, ends);
+): CreatedOutbox<Draft> {
+  const store = createLocalStorageOutboxStore<Draft>(keys.saves);
+  const removals = createLocalStorageRemovals(keys.removals, null, ends);
+  const { edits, unmade, discard } = createLocalStorageEdits(keys.edits, keys.unmade, ends);
   return {
     store,
     removals,
+    edits,
+    unmade,
+    onSaveElsewhere: (listener) => onSaveElsewhere(keys.saves, listener),
     discard() {
       store.save([]);
       removals.save([]);
+      discard();
     },
   };
 }

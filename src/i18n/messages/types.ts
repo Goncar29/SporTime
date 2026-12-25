@@ -170,6 +170,8 @@ export interface Messages {
   loadWorkoutsFailed: string;
   /** Why the account's data store refused a save, delete or load. */
   failureNotFound: string;
+  /** An edit that waited on this device found the item changed on another one, or in another tab. */
+  failureChanged: string;
   failureDenied: string;
   failureSessionEnded: string;
   failureOffline: string;
@@ -664,6 +666,17 @@ export interface Messages {
    * session, by its routine name, isolated, and `when` as its row shows it; why follows apart.
    */
   sessionUpdateFailedOf(name: string, when: string): string;
+  /**
+   * An edit of a workout, routine or session that in the end was not saved, told once its screen
+   * was left or the app was opened again (durable-edits S4): `item` is its name before the edit,
+   * isolated, or `sessionNamed`.
+   */
+  editUnmade(item: string, why: "changed" | "gone" | "refused"): string;
+  editUnmadeDismiss: string;
+  /** The dismiss button's accessible name, naming the item as the notice does. */
+  dismissEditUnmade(item: string): string;
+  /** A session in those texts: its routine's name, isolated, and when it finished. */
+  sessionNamed(name: string, when: string): string;
   /** The session detail's muscle map (muscle-map T3; S2, S3, D3-D5): its title and each group. */
   musclesWorked: string;
   muscleGroups: Record<MuscleGroupId, string>;

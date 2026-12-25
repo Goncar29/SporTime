@@ -2,7 +2,9 @@ import { useState } from "react";
 import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
+import type { UnmadeEdits } from "../../shared/application/unmadeEdits";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
+import { UnmadeEditNotices } from "../../shared/ui/UnmadeEditNotices";
 import { senderName, type Routine, type Sender } from "../domain/routine";
 import { ReceivedFrom } from "./ReceivedFrom";
 import styles from "./RoutinesScreen.module.css";
@@ -11,6 +13,8 @@ interface RoutinesScreenProps {
   /** Newest first; null until the first answer arrives. */
   routines: readonly Routine[] | null;
   errors: readonly string[];
+  /** The edits that could not be saved and nobody was told of; none by default. */
+  unmadeEdits?: UnmadeEdits | undefined;
   /** Received routines to mark New (T27); none by default. */
   newIds?: ReadonlySet<string>;
   /**
@@ -42,6 +46,7 @@ interface RoutinesScreenProps {
 export function RoutinesScreen({
   routines,
   errors,
+  unmadeEdits,
   newIds,
   unopened = [],
   onDeleteUnopened,
@@ -79,6 +84,8 @@ export function RoutinesScreen({
           {error}
         </p>
       ))}
+
+      <UnmadeEditNotices edits={unmadeEdits} />
 
       {unopened.length > 0 && (
         <ul className={styles.unopened} aria-label={t.unopenedRoutines}>
