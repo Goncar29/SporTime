@@ -214,6 +214,9 @@ test("Sign out anyway discards the unsent changes and erases the account from th
 }) => {
   const name = uniqueName("discarding");
   const uid = await signInAs(await openedPage(page), name);
+  // The page reloads offline below, which only the service worker can serve.
+  await page.evaluate(async () => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await saveWorkout(page, "Synced");
   await eventually(() => storedNames(uid)).toEqual(["Synced"]);
 
