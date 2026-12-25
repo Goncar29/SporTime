@@ -22,9 +22,17 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
 
 ## Tasks
 
-- [ ] T1 (S2-S4, D1-D7) Durable edits in the three features, with the notice. Route: worker, test-first; risk 1 and 3, own commit. Commit:
+- [x] T1 (S2-S4, D1-D7) Durable edits in the three features, with the notice. Route: worker, test-first; risk 1 and 3, own commit. Commit: see L2
 - [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
 
 - L1: The user's request is in S2, verbatim. Before "Mis ejercicios" (muscle-map.md T4b).
+- L2 (2026-12-24): T1 by gentle-ai-worker, test-first; reviewed by the parent.
+  - Reproduced on 3db0feb: 103 of 132 adapter tests, 17 of 18 App tests and 9 of 10 in Chrome failed; in Chrome the server kept the old version after closing the app, in the three features.
+  - Design: `heldEdits.ts` keeps edits under `workoutEdits`, `routineEdits` and `historyEdits`; `unmadeEdits.ts` keeps the notices of S4 under `unmade...Edits`; the question to the server moved to `serverQuestions.ts`, shared with removals. An edit of a save still held stays with that save. An edit made with the account ready goes at once, as before, and leaves a record until it is answered, so that a refusal after closing the app is told.
+  - Notice (Saved, Timer, Routines and History, until dismissed): "We couldn't save your changes to X: it was changed elsewhere meanwhile, and that version stays. Check it, and edit it again if needed.", or it was deleted elsewhere, or the server refused them; also in Spanish.
+  - Random sequences, 1,800 per cell, usual and mostly stalled. Edits lost silently: production 21 and 705, two new tabs 0 and 0, a new tab next to a production one 15 and 333. Told as not applied: 66 and 30; 87 and 117; 87 and 96. Told though applied: 0 and 0; 0 and 3; 0 and 6. Changes elsewhere overwritten: 174 and 54; 159 and 39; 162 and 51, nearly all by edits made with the account ready, as before. Contacts, blocked people, My body and muscle corrections: 1,200 sequences alike.
+  - Open: an edit made just before closing and then deleted elsewhere may be told as not saved; a change elsewhere between the server's answer and the write can be overwritten; a production tab that signs out drops held edits, and only a new tab still open says so.
+  - Mutations: 63, one survivor whose check others repeat. Checks: vp check clean; unit 2954/2954; e2e 76/76; emulator e2e 95/95. No existing assertion changed.
+  - Not proven: a phone; a real production build next to this one; storage full.

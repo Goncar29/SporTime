@@ -7,7 +7,9 @@ import {
   reportStoreFailure,
   storeFailureMessage,
   storeFailureReason,
+  whyUnmade,
 } from "../../shared/ui/storeFailure";
+import { UnmadeEditNotices } from "../../shared/ui/UnmadeEditNotices";
 import { useLiveList } from "../../shared/ui/useLiveList";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
@@ -140,12 +142,21 @@ export function HistoryScreen({ log, corrections, now, saveFailure = null }: His
   /** Each session's latest save, by id, so only that one's refusal is said (T6). */
   const latestSaves = useRef(new Map<string, number>());
   const [editFailure, setEditFailure] = useState<EditFailure | null>(null);
+  /** Whether History is still shown, so a late refusal is said here or kept for its next opening. */
+  const shownNow = useRef(false);
+  useEffect(() => {
+    shownNow.current = true;
+    return () => {
+      shownNow.current = false;
+    };
+  }, []);
   /**
    * Saves a session's edit (history-session-edit T4, T6, S6, S9), not awaited: the server never
    * answers offline, and the log shows the change at once. A refusal of a save that a newer one of
    * the same session superseded is not said. Otherwise `onRefused` says it on the detail, where
    * the typed values come back, and returns false once that detail was left: then it is said
-   * here, naming the session, so it is never lost.
+   * here, naming the session, or kept on the device until History is opened again (durable-edits
+   * S4), so it is never lost.
    */
   const saveSession = (
     session: RoutineSession,
@@ -159,12 +170,10 @@ export function HistoryScreen({ log, corrections, now, saveFailure = null }: His
       const kind = reportStoreFailure("Editing a finished session", error);
       if (latestSaves.current.get(session.id) !== number) return;
       if (onRefused(kind)) return;
-      setEditFailure({
-        id: session.id,
-        name: before.routine,
-        finishedAt: before.finishedAt,
-        kind,
-      });
+      const { id } = session;
+      const { routine: name, finishedAt } = before;
+      if (shownNow.current) setEditFailure({ id, name, finishedAt, kind });
+      else log.unmadeEdits?.keep({ id, name, finishedAt, why: whyUnmade(kind) });
     });
   };
 
@@ -234,6 +243,8 @@ export function HistoryScreen({ log, corrections, now, saveFailure = null }: His
               .join(" ")}
           </p>
         )}
+
+        <UnmadeEditNotices edits={log.unmadeEdits} />
 
         {items === null && !failed && <p className={styles.empty}>{t.loading}</p>}
 

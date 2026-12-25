@@ -13,7 +13,7 @@ import {
   type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
-import { createCreatedItems } from "../../shared/application/createdItems";
+import { createCreatedItems, type EditsDurability } from "../../shared/application/createdItems";
 import type { HeldRemovals } from "../../shared/application/heldRemovals";
 import type { HeldWrites, OutboxStore } from "../../shared/application/outbox";
 import { storeFailureCode } from "../../shared/domain/storeFailure";
@@ -31,7 +31,7 @@ import {
 } from "../domain/savedWorkout";
 import { toStoredConfig } from "../domain/workout";
 
-interface Durability {
+interface Durability extends EditsDurability {
   store: OutboxStore<SavedWorkoutDraft>;
   /** Workouts removed on this device and not yet handed to Firestore, kept across page loads. */
   removals?: HeldRemovals;
@@ -41,7 +41,7 @@ interface Durability {
    * refuses it. Without one, changes run at once.
    */
   guard?: <T>(write: () => Promise<T>) => Promise<T>;
-  /** How long to wait before asking the server again about a removal that waited; tests skip it. */
+  /** How long to wait before asking the server again about a change that waited; tests skip it. */
   wait?: (ms: number) => Promise<void>;
   /** Whether the browser knows it is offline: then it asks again only once back online. */
   connectivity?: Connectivity;
@@ -65,13 +65,19 @@ async function explainRefusal(ref: DocumentReference, error: unknown): Promise<u
   return noLongerExists(error);
 }
 
-/** A removal is held on this device until Firestore has it, like a save (durable-removals S3). */
+/**
+ * A removal and an edit are held on this device until Firestore has them, like a save
+ * (durable-removals S3, durable-edits S3).
+ */
 export function createFirestoreWorkoutLibrary(
   db: Firestore,
   userId: string,
   {
     store,
     removals,
+    edits,
+    unmade,
+    onSaveElsewhere,
     whenReady,
     guard,
     wait = waitFor,
@@ -88,6 +94,9 @@ export function createFirestoreWorkoutLibrary(
   const items = createCreatedItems<SavedWorkout, SavedWorkoutDraft>({
     store,
     removals,
+    edits,
+    unmade,
+    onSaveElsewhere,
     whenReady,
     guard,
     retry: { wait, connectivity },
@@ -95,6 +104,7 @@ export function createFirestoreWorkoutLibrary(
     newestFirst: (a, b) => b.createdAt - a.createdAt,
     gone: noLongerExists,
     explainRefusal: (id, error) => explainRefusal(doc(workouts, id), error),
+    describe: ({ name }) => ({ name }),
     what: "saved workouts",
     collection: {
       subscribe(onData, onError, newest) {
@@ -119,7 +129,10 @@ export function createFirestoreWorkoutLibrary(
       update: (id, draft) => updateDoc(doc(workouts, id), asStored(draft)),
       remove: (id) => deleteDoc(doc(workouts, id)),
       isCached: (id) => isInLocalCache(() => getDocFromCache(doc(workouts, id))),
-      stored: async (id) => (await getDocFromServer(doc(workouts, id))).data(),
+      async stored(id) {
+        const item = await getDocFromServer(doc(workouts, id));
+        return { data: item.data(), queued: item.metadata.hasPendingWrites };
+      },
     },
   });
 
@@ -129,5 +142,6 @@ export function createFirestoreWorkoutLibrary(
     save: items.add,
     update: ({ id, ...draft }) => items.update(id, draft),
     remove: items.remove,
+    ...(items.unmadeEdits && { unmadeEdits: items.unmadeEdits }),
   };
 }

@@ -1,5 +1,13 @@
 import type { SubscribeToNewest } from "./liveList";
-import { withOutbox, type HeldWrites, type Outbox, type OutboxStore, type Pending } from "./outbox";
+import {
+  withOutbox,
+  type Edited,
+  type HeldWrites,
+  type Outbox,
+  type OutboxStore,
+  type Pending,
+} from "./outbox";
+import { createServerQuestions, FIRST_RETRY_MS, type Retry } from "./serverQuestions";
 
 /**
  * That an item is to be removed, as this device holds it until Firestore has it. Always said by
@@ -156,9 +164,6 @@ function createMarks(store: OutboxStore<HandedOver>) {
   };
 }
 
-const FIRST_RETRY_MS = 1_000;
-const LAST_RETRY_MS = 30_000;
-
 interface Options<T, Draft> {
   /** Items saved on this device and not yet handed to Firestore. */
   store: OutboxStore<Draft>;
@@ -187,10 +192,7 @@ interface Options<T, Draft> {
     outdated?: (id: string, removal: Removal) => Promise<boolean>;
   };
   /** How to wait before asking `outdated` again; without it, only the next flush asks. */
-  retry?: {
-    wait: (ms: number) => Promise<void>;
-    connectivity: { isOnline: () => boolean; whenOnline: () => Promise<void> };
-  };
+  retry?: Retry;
   /**
    * The server refused a save held from an earlier page load, which no caller is waiting to hear
    * of; told once for each, however late the answer comes, unless the item changed since.
@@ -205,6 +207,13 @@ interface Options<T, Draft> {
     newId: () => string;
     /** As the outbox's own option. */
     saysBeforeAnswer?: boolean | undefined;
+    /** As the outbox's own option. */
+    edited?: Edited<Draft> | undefined;
+    /**
+     * A save held here is about to be dropped because the collection has the item already: whoever
+     * sent it may have sent the version before an edit.
+     */
+    onSentElsewhere?: ((held: Pending<Draft>) => void) | undefined;
   };
 }
 
@@ -230,7 +239,7 @@ export interface CreatedItemsCore<T, Draft> extends Omit<RemovableItems<T, Draft
   /** Creates an item. Resolves like the changes of the others. */
   add: (draft: Draft) => Promise<Change>;
   /** Asked only of items not being removed: a removal is held in it like a save. */
-  outbox: Pick<Outbox<T, Draft>, "revise" | "follow">;
+  outbox: Pick<Outbox<T, Draft>, "revise" | "follow" | "settle">;
   /** Whether the item is being removed, here or in another tab. */
   isRemoved: (id: string) => boolean;
   /**
@@ -238,6 +247,8 @@ export interface CreatedItemsCore<T, Draft> extends Omit<RemovableItems<T, Draft
    * whoever waited can tell one that came and went meanwhile.
    */
   timesRemoved: (id: string) => number;
+  /** Whether this page gave Firestore a save of the item, whose answer it then hears. */
+  isGiven: (id: string) => boolean;
 }
 
 function answerLater(answer: Promise<void>): Change {
@@ -324,6 +335,8 @@ function createItems<T extends { id: string }, Draft>({
   const marks = createMarks(handed);
   /** The removals made on this page with the account ready, which never waited here. */
   const unwaited = new Set<string>();
+  /** The created items whose save this page gave to Firestore. */
+  const given = new Set<string>();
   /** How many times each item was known to be removed; only for created ones. */
   const removedTimes = new Map<string, number>();
   const countRemoval = (id: string) => {
@@ -367,56 +380,21 @@ function createItems<T extends { id: string }, Draft>({
 
   /** The removals that waited and the server said may still be made, until they are sent. */
   const cleared = new Map<string, Removal>();
-  /** The questions the server has not answered; they never reject. */
-  const questions = new Map<string, Promise<void>>();
-  let retryIn = FIRST_RETRY_MS;
-  let willRetry = false;
-  const askAgainLater = async () => {
-    if (!retry || willRetry) return;
-    willRetry = true;
-    if (retry.connectivity.isOnline()) {
-      await retry.wait(retryIn);
-      retryIn = Math.min(retryIn * 2, LAST_RETRY_MS);
-    }
-    // Also when it went offline during the wait.
-    if (!retry.connectivity.isOnline()) {
-      await retry.connectivity.whenOnline();
-      retryIn = FIRST_RETRY_MS;
-    }
-    willRetry = false;
-    await flushAgain();
-  };
-  /**
-   * Asks the server about a removal that waited, apart from the queue: a save made meanwhile, a
-   * guard or a sign-out never waits behind the question. The next flush sends it, if it may be.
-   */
+  const questions = createServerQuestions(retry, () => flushAgain());
+  /** Asks about a removal that waited. The next flush sends it, if it may be. */
   const ask = (id: string, removal: Removal, outdated: NonNullable<typeof collection.outdated>) => {
-    if (questions.has(id)) return;
-    const asked = outdated(id, removal)
-      .then(
-        (isOutdated) => {
-          retryIn = FIRST_RETRY_MS;
-          // Read again after the wait: a later change may have replaced it.
-          if (isHeld(id, removal)) {
-            if (isOutdated) outbox.cancel(id);
-            else cleared.set(id, removal);
-          }
-          return true;
-        },
-        (error: unknown) => {
-          // Once for each time the server is out of reach, not for each try.
-          if (retryIn === FIRST_RETRY_MS) {
-            console.error("A pending write could not be stored", error);
-          }
-          return false;
-        },
-      )
-      .then((answered) => {
-        questions.delete(id);
-        // Not awaited: whoever waits for the question flushes too.
-        void (answered ? flushAgain() : askAgainLater());
-      });
-    questions.set(id, asked);
+    questions.ask(
+      id,
+      () => outdated(id, removal),
+      (isOutdated) => {
+        // Read again after the wait: a later change may have replaced it.
+        if (isHeld(id, removal)) {
+          if (isOutdated) outbox.cancel(id);
+          else cleared.set(id, removal);
+        }
+        return true;
+      },
+    );
   };
 
   const outbox = withOutbox<T, Held>({
@@ -426,6 +404,10 @@ function createItems<T extends { id: string }, Draft>({
     removes: isRemoval,
     newestFirst,
     saysBeforeAnswer: created?.saysBeforeAnswer ?? false,
+    edited: created?.edited,
+    onFound(item) {
+      if (!isRemoval(item.id, item.draft)) created?.onSentElsewhere?.(item as Pending<Draft>);
+    },
     collection: {
       subscribe: collection.subscribe,
       newId:
@@ -434,7 +416,10 @@ function createItems<T extends { id: string }, Draft>({
           throw new Error("These items are always saved under their own id");
         }),
       put(id, change) {
-        if (created && !isRemoval(id, change)) return collection.set(id, change);
+        if (created && !isRemoval(id, change)) {
+          given.add(id);
+          return collection.set(id, change);
+        }
         const { outdated } = collection;
         const waited = isRemoval(id, change) && !unwaited.has(id);
         if (outdated && waited && !(cleared.has(id) && same(id, cleared.get(id), change))) {
@@ -617,11 +602,13 @@ function createItems<T extends { id: string }, Draft>({
     },
     isRemoved: (id) => isRemoval(id, heldDraft(id)),
     timesRemoved: (id) => removedTimes.get(id) ?? 0,
+    isGiven: (id) => given.has(id),
     subscribe: outbox.subscribe,
     async flushNow() {
       const left = await flush();
-      if (left === 0 || questions.size === 0) return left;
-      await Promise.all(questions.values());
+      const answered = questions.answered();
+      if (left === 0 || answered === null) return left;
+      await answered;
       return flush();
     },
     save: make,

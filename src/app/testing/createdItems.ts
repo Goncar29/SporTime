@@ -47,8 +47,15 @@ export interface Wiring {
   wait: (ms: number) => Promise<void>;
   connectivity: Connectivity;
   ends: SessionEnds;
-  /** Without a place for removals, as every version before them. */
+  /** Without a place for removals and edits, as every version before them. */
   older: boolean;
+}
+
+/** An edit that could not be made, as the user is told of it. */
+export interface Told {
+  id: string;
+  name: string;
+  why: string;
 }
 
 export interface OpenedItems extends HeldWrites {
@@ -57,26 +64,46 @@ export interface OpenedItems extends HeldWrites {
   edit: (id: string, name: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
   discard: () => void;
+  /** The edits told to the user as not made; none in a version that never told them. */
+  unmade: () => Told[];
+  dismiss: (id: string) => void;
   history?: ReturnType<typeof createFirestoreHistoryLog>;
   routines?: ReturnType<typeof createFirestoreRoutineLibrary>;
 }
 
 export interface CreatedFeature {
   collection: string;
-  keys: { saves: string; removals: string };
+  keys: { saves: string; removals: string; edits: string };
   /** The item as this device holds it, and as the server has it. */
   draft: (name: string) => object;
   stored: (name: string) => Record<string, unknown>;
+  /** The same once it was edited here to have this name. */
+  storedEdited: (name: string) => Record<string, unknown>;
   nameOf: (stored: Record<string, unknown>) => unknown;
   open: (wiring: Wiring) => OpenedItems;
 }
 
 /** Drops what an older version's wiring never passed. */
-const placeFor = <T extends { removals: unknown }>(outbox: T, older: boolean) => {
-  if (!older) return outbox;
-  const { removals: _removals, ...rest } = outbox;
-  return rest;
-};
+const placeFor = <T extends object>(outbox: T, older: boolean) =>
+  older ? { ...outbox, removals: undefined, edits: undefined, unmade: undefined } : outbox;
+/** What the user is told of the edits not made, whenever it is asked. */
+const toldBy = ({
+  unmadeEdits,
+}: {
+  unmadeEdits?: {
+    subscribe: (listener: (edits: Told[]) => void) => () => void;
+    dismiss: (id: string) => void;
+  };
+}) => ({
+  unmade() {
+    let told: Told[] = [];
+    unmadeEdits?.subscribe((edits) => {
+      told = edits.map(({ id, name, why }) => ({ id, name, why }));
+    })();
+    return told;
+  },
+  dismiss: (id: string) => unmadeEdits?.dismiss(id),
+});
 const named =
   <T extends { id: string }>(
     subscribe: SubscribeToNewest<T>,
@@ -107,6 +134,12 @@ const session = (name: string) => ({
   finishedAt: FINISHED_AT,
   activeMs: 60_000,
 });
+const EDITED_AT = FINISHED_AT + 1_000;
+const storedRoutine = (name: string) => ({
+  ...routine(name),
+  stages: [{ exercises: "Squat\t5\t\t\t\t" }],
+});
+const storedSession = (name: string) => ({ ...session(name), exercises: "Squat\t5" });
 const timer = (activeMs: number) => ({
   config: defaultConfig("tabata"),
   finishedAt: FINISHED_AT,
@@ -119,9 +152,14 @@ const DB = {} as never;
 export const createdFeatures: Record<string, CreatedFeature> = {
   "saved workouts": {
     collection: "users/u1/workouts",
-    keys: { saves: workoutOutboxKey("u1"), removals: workoutRemovalsKey("u1") },
+    keys: {
+      saves: workoutOutboxKey("u1"),
+      removals: workoutRemovalsKey("u1"),
+      edits: "sportime.outbox.workoutEdits.u1",
+    },
     draft: workout,
     stored: workout,
+    storedEdited: workout,
     nameOf: ({ name }) => name,
     open({ ends, older, ...wiring }) {
       const outbox = createLocalStorageWorkoutOutbox("u1", ends);
@@ -136,14 +174,20 @@ export const createdFeatures: Record<string, CreatedFeature> = {
         edit: (id, name) => library.update({ id, ...workout(name) }),
         remove: (id) => library.remove(id),
         discard: outbox.discard,
+        ...toldBy(library),
       };
     },
   },
   routines: {
     collection: "users/u1/routines",
-    keys: { saves: routineOutboxKey("u1"), removals: routineRemovalsKey("u1") },
+    keys: {
+      saves: routineOutboxKey("u1"),
+      removals: routineRemovalsKey("u1"),
+      edits: "sportime.outbox.routineEdits.u1",
+    },
     draft: routine,
-    stored: (name) => ({ ...routine(name), stages: [{ exercises: "Squat\t5\t\t\t\t" }] }),
+    stored: storedRoutine,
+    storedEdited: storedRoutine,
     nameOf: ({ name }) => name,
     open({ ends, older, ...wiring }) {
       const outbox = createLocalStorageRoutineOutbox("u1", ends);
@@ -158,15 +202,21 @@ export const createdFeatures: Record<string, CreatedFeature> = {
         edit: (id, name) => library.update({ id, ...routine(name) } as Routine),
         remove: (id) => library.remove(id),
         discard: outbox.discard,
+        ...toldBy(library),
         routines: library,
       };
     },
   },
   history: {
     collection: "users/u1/history",
-    keys: { saves: routineSessionOutboxKey("u1"), removals: historyRemovalsKey("u1") },
+    keys: {
+      saves: routineSessionOutboxKey("u1"),
+      removals: historyRemovalsKey("u1"),
+      edits: "sportime.outbox.historyEdits.u1",
+    },
     draft: session,
-    stored: (name) => ({ ...session(name), exercises: "Squat\t5" }),
+    stored: storedSession,
+    storedEdited: (name) => ({ ...storedSession(name), editedAt: EDITED_AT }),
     nameOf: ({ routine: name }) => name,
     open({ ends, older, ...wiring }) {
       const outboxes = createLocalStorageHistoryOutboxes("u1", ends);
@@ -180,10 +230,10 @@ export const createdFeatures: Record<string, CreatedFeature> = {
         ),
         flushNow: log.flushNow,
         add: (name) => log.add(session(name)),
-        edit: (id, name) =>
-          log.update({ id, ...session(name), editedAt: FINISHED_AT + 1_000 } as never),
+        edit: (id, name) => log.update({ id, ...session(name), editedAt: EDITED_AT } as never),
         remove: (id) => log.remove(id),
         discard: outboxes.discard,
+        ...toldBy(log),
         history: log,
       };
     },
@@ -193,7 +243,11 @@ export const createdFeatures: Record<string, CreatedFeature> = {
 /** Timer sessions, which are never edited: named by their length. */
 export const timerSessions: CreatedFeature = {
   ...createdFeatures.history!,
-  keys: { saves: historyOutboxKey("u1"), removals: historyRemovalsKey("u1") },
+  keys: {
+    saves: historyOutboxKey("u1"),
+    removals: historyRemovalsKey("u1"),
+    edits: "sportime.outbox.historyEdits.u1",
+  },
   draft: (ms) => timer(Number(ms)),
   stored: (ms) => timer(Number(ms)),
   nameOf: ({ activeMs }) => String(activeMs),

@@ -3,6 +3,22 @@ import type { SubscribeToNewest } from "./liveList";
 export interface Pending<Draft> {
   id: string;
   draft: Draft;
+  /**
+   * Only on a save edited while it was held: the versions before the edit, which another tab may
+   * have sent (durable-edits D4). Kept beside the draft, where versions that do not know it never
+   * look.
+   */
+  was?: unknown[];
+}
+
+/**
+ * Edits held apart from this outbox, of items the collection has: each is told in place of what the
+ * collection has of its item (durable-edits S3).
+ */
+export interface Edited<Draft> {
+  load: () => Pending<Draft>[];
+  /** Calls `listener` whenever they change. Returns the unsubscribe function. */
+  subscribe: (listener: () => void) => () => void;
 }
 
 export interface OutboxStore<Draft> {
@@ -45,6 +61,10 @@ interface Options<T, Draft> {
    * must not take it for the whole one.
    */
   saysBeforeAnswer?: boolean;
+  /** Without it, what the collection has is told as it is. */
+  edited?: Edited<unknown> | undefined;
+  /** A held write is about to be dropped because the collection had its item before it was sent. */
+  onFound?: (item: Pending<Draft>) => void;
   /** Resolves true once the collection can accept writes for this account. */
   whenReady: () => Promise<boolean>;
 }
@@ -63,7 +83,8 @@ export interface Outbox<T, Draft> extends HeldWrites {
    * The collection's items, with the writes still held here; `newest` is passed on to the
    * collection, and every held write is shown whatever it asks for. One that removes an item the
    * collection reads leaves its place to an older one: as many more are asked for as are held when
-   * the read starts, and `more` is said when that is not enough.
+   * the read starts, and `more` is said when that is not enough. The same goes for an edited one,
+   * which may move past those read: then it is not told, as nobody knows here what is in between.
    *
    * The collection's listener stops for good after an error, so a failed read stays failed until
    * a new one answers: meanwhile what is held is told as "unread", and any change made here starts
@@ -84,9 +105,10 @@ export interface Outbox<T, Draft> extends HeldWrites {
   settle: (id: string) => void;
   /**
    * Replaces the draft of a write still held here, so an edit made before it reached the
-   * collection is the version sent. False when this outbox does not hold that write.
+   * collection is the version sent. False when this outbox does not hold that write. `was` is kept
+   * with it.
    */
-  revise: (id: string, draft: Draft) => boolean;
+  revise: (id: string, draft: Draft, was?: unknown[]) => boolean;
   /**
    * The server's answer to an edit of a write held from an earlier visit, which nobody on this
    * page waits for otherwise (silent-data-loss T2b). Called right after `revise`, before any wait.
@@ -134,6 +156,8 @@ export function withOutbox<T extends { id: string }, Draft>({
   removes = () => false,
   newestFirst,
   saysBeforeAnswer = false,
+  edited,
+  onFound,
   whenReady,
 }: Options<T, Draft>): Outbox<T, Draft> {
   const listeners = new Set<Listener>();
@@ -231,6 +255,8 @@ export function withOutbox<T extends { id: string }, Draft>({
           resolve(false);
         });
       }
+      const found = held(id);
+      if (found) onFound?.(found);
       drop(id);
       return;
     }
@@ -294,17 +320,35 @@ export function withOutbox<T extends { id: string }, Draft>({
       let asked: number | undefined;
       let stop: () => void = () => undefined;
 
+      /** What was read as edited here, with the edited ones it lacks, where their order puts them. */
+      const withEdits = (stored: T[], edits: ReadonlyMap<string, T>) => {
+        const all = new Map([...stored, ...edits.values()].map((item) => [item.id, item]));
+        const isFull = asked !== undefined && answered !== null && answered.length >= asked;
+        // The oldest read, when older ones are left: nothing past it is told.
+        const last = isFull ? answered?.at(-1) : undefined;
+        return [...all.values()]
+          .filter((item) => last === undefined || newestFirst(item, last) <= 0)
+          .sort(newestFirst);
+      };
+
       const refresh = () => {
         const held = store.load();
         const removed = new Set(
           held.filter(({ id, draft }) => removes(id, draft)).map(({ id }) => id),
         );
-        const known = (answered ?? []).filter(({ id }) => !removed.has(id)).slice(0, newest);
+        const edits = new Map(
+          (edited?.load() ?? []).flatMap(({ id, draft }) => {
+            const item = removed.has(id) ? null : parse(id, draft);
+            return item ? [[id, item] as const] : [];
+          }),
+        );
+        const stored = (answered ?? []).filter(({ id }) => !removed.has(id));
+        const known = (edits.size === 0 ? stored : withEdits(stored, edits)).slice(0, newest);
         const pending = held
           .filter(({ id }) => !removed.has(id) && !known.some((item) => item.id === id))
-          .flatMap(({ id, draft }) => parse(id, draft) ?? []);
+          .flatMap(({ id, draft }) => edits.get(id) ?? parse(id, draft) ?? []);
         // Without an answer, an empty list would be a guess.
-        if (answered === null && pending.length === 0 && !reported) return;
+        if (answered === null && pending.length + known.length === 0 && !reported) return;
         reported = true;
         const items = [...pending, ...known].sort(newestFirst);
         const news = unread
@@ -323,7 +367,9 @@ export function withOutbox<T extends { id: string }, Draft>({
         asked =
           newest === undefined
             ? undefined
-            : newest + store.load().filter(({ id, draft }) => removes(id, draft)).length;
+            : newest +
+              store.load().filter(({ id, draft }) => removes(id, draft)).length +
+              (edited?.load().length ?? 0);
         stop = collection.subscribe(
           (items) => {
             answered = items;
@@ -352,12 +398,14 @@ export function withOutbox<T extends { id: string }, Draft>({
       };
       listeners.add(listener);
       const stopElsewhere = store.subscribe?.(refresh);
+      const stopEdited = edited?.subscribe(refresh);
       refresh();
       read();
 
       return () => {
         listeners.delete(listener);
         stopElsewhere?.();
+        stopEdited?.();
         stop();
       };
     },
@@ -396,13 +444,13 @@ export function withOutbox<T extends { id: string }, Draft>({
         resolve(true);
       });
     },
-    revise(id, draft) {
+    revise(id, draft, was) {
       if (!held(id)) {
         // Not held, so nothing changes here; the edit goes straight to the collection.
         readAgain();
         return false;
       }
-      hold({ id, draft });
+      hold({ id, draft, ...(was && { was }) });
       return true;
     },
     follow(id) {

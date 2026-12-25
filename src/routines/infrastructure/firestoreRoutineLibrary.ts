@@ -16,7 +16,7 @@ import {
   type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
-import { createCreatedItems } from "../../shared/application/createdItems";
+import { createCreatedItems, type EditsDurability } from "../../shared/application/createdItems";
 import type { HeldRemovals } from "../../shared/application/heldRemovals";
 import type { HeldWrites, OutboxStore } from "../../shared/application/outbox";
 import { storeFailureCode } from "../../shared/domain/storeFailure";
@@ -29,7 +29,7 @@ import {
 import type { ReceivedRoutines, RoutineLibrary } from "../application/ports";
 import { parseRoutine, toStoredRoutine, type Routine, type RoutineDraft } from "../domain/routine";
 
-interface Durability {
+interface Durability extends EditsDurability {
   store: OutboxStore<RoutineDraft>;
   /** Routines removed on this device and not yet handed to Firestore, kept across page loads. */
   removals?: HeldRemovals;
@@ -88,7 +88,8 @@ async function explainRefusal(ref: DocumentReference, error: unknown): Promise<u
 
 /**
  * A removal is held on this device until Firestore has it, like a save (durable-removals S3), and
- * until then its routine is neither listed nor received again (D5).
+ * until then its routine is neither listed nor received again (D5). So is an edit (durable-edits
+ * S3), and until then its routine is listed as edited.
  */
 export function createFirestoreRoutineLibrary(
   db: Firestore,
@@ -96,6 +97,9 @@ export function createFirestoreRoutineLibrary(
   {
     store,
     removals,
+    edits,
+    unmade,
+    onSaveElsewhere,
     whenReady,
     guard = runAtOnce,
     wait = waitFor,
@@ -119,6 +123,9 @@ export function createFirestoreRoutineLibrary(
   const items = createCreatedItems<Routine, RoutineDraft>({
     store,
     removals,
+    edits,
+    unmade,
+    onSaveElsewhere,
     whenReady,
     guard,
     retry: { wait, connectivity },
@@ -126,6 +133,7 @@ export function createFirestoreRoutineLibrary(
     newestFirst: (a, b) => b.createdAt - a.createdAt,
     gone: noLongerExists,
     explainRefusal: (id, error) => explainRefusal(doc(routines, id), error),
+    describe: ({ name }) => ({ name }),
     what: "routines",
     collection: {
       subscribe(onData, onError, newest) {
@@ -177,7 +185,10 @@ export function createFirestoreRoutineLibrary(
         await removing;
         return isInLocalCache(() => getDocFromCache(doc(routines, id)));
       },
-      stored: async (id) => (await getDocFromServer(doc(routines, id))).data(),
+      async stored(id) {
+        const item = await getDocFromServer(doc(routines, id));
+        return { data: item.data(), queued: item.metadata.hasPendingWrites };
+      },
       // Its copy would be received again, unless it was never a received one.
       leavesSomething: async (id, versions) =>
         (versions.length === 0 || versions.some(({ receivedFrom }) => receivedFrom)) &&
@@ -245,5 +256,6 @@ export function createFirestoreRoutineLibrary(
       }
     },
     remove: items.remove,
+    ...(items.unmadeEdits && { unmadeEdits: items.unmadeEdits }),
   };
 }

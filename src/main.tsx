@@ -267,9 +267,9 @@ async function createStoresFactory(
     const existing = stores.get(userId);
     if (existing) return existing;
     const whenReady = () => accountReady(userId);
-    // Each list with its removals under a key of their own, which an older version never reads, so
-    // it cannot drop them, nor erase them: they end with the session they were made in
-    // (silent-data-loss D3, durable-removals D2).
+    // Each list with its removals, and its edits and those not made, under keys of their own, which
+    // an older version never reads, so it cannot drop them, nor erase them: they end with the
+    // session they were made in (silent-data-loss D3, durable-removals D2, durable-edits D2).
     const sessionEnds = {
       ...signOutSignal,
       beingDeleted: () => otherTabsHere?.get() === "deletingAccount",
@@ -320,6 +320,9 @@ async function createStoresFactory(
     const workoutLibrary = createFirestoreWorkoutLibrary(firestore(), userId, {
       store: workoutOutbox.store,
       removals: workoutOutbox.removals,
+      edits: workoutOutbox.edits,
+      unmade: workoutOutbox.unmade,
+      onSaveElsewhere: workoutOutbox.onSaveElsewhere,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -335,6 +338,9 @@ async function createStoresFactory(
       store: historyOutboxes.store,
       routineStore: historyOutboxes.routineStore,
       removals: historyOutboxes.removals,
+      edits: historyOutboxes.edits,
+      unmade: historyOutboxes.unmade,
+      onSaveElsewhere: historyOutboxes.onSaveElsewhere,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -373,6 +379,9 @@ async function createStoresFactory(
     const routineLibrary = createFirestoreRoutineLibrary(firestore(), userId, {
       store: routineOutbox.store,
       removals: routineOutbox.removals,
+      edits: routineOutbox.edits,
+      unmade: routineOutbox.unmade,
+      onSaveElsewhere: routineOutbox.onSaveElsewhere,
       whenReady,
       guard: otherTabs.guard,
     });
@@ -468,8 +477,7 @@ async function createStoresFactory(
         await identity.remove();
         signOutSignal.announce("deletion");
         // Again, now that the other tabs write no more: one may have kept a refusal since erasing.
-        muscleCorrectionOutbox.discard();
-        bodyOutbox.discard();
+        discardPendingWrites();
         // The account is gone, so its copy in Firestore's cache on this device goes too. Noted
         // first, so a page closed meanwhile, or another tab still holding the cache, leaves it to
         // be cleared on the next start; the deletion itself already succeeded either way.

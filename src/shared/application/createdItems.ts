@@ -1,8 +1,37 @@
-import { createCreatedItemsCore, isRemoval, type HeldRemovals, type Removal } from "./heldRemovals";
+import { storeFailureCode } from "../domain/storeFailure";
+import {
+  createHeldEdits,
+  type Edit,
+  type EditStore,
+  type HeldEdits,
+  type StoredItem,
+} from "./heldEdits";
+import {
+  createCreatedItemsCore,
+  isRemoval,
+  type CreatedItemsCore,
+  type HeldRemovals,
+  type Removal,
+} from "./heldRemovals";
 import type { SubscribeToNewest } from "./liveList";
 import type { HeldWrites, OutboxStore, Pending } from "./outbox";
+import type { Retry } from "./serverQuestions";
+import { createUnmadeEdits, type UnmadeEdit, type UnmadeEdits } from "./unmadeEdits";
 
-interface Options<T, Draft> {
+/** Where the edits of items Firestore has are held, as main.tsx wires it. */
+export interface EditsDurability {
+  /**
+   * Edits not yet answered by the server, kept across page loads (durable-edits D2). Without a
+   * place for them, or for those not made, an edit is given to Firestore at once.
+   */
+  edits?: EditStore | undefined;
+  /** The edits that could not be made, until the user is told (durable-edits S4). */
+  unmade?: OutboxStore<UnmadeEdit> | undefined;
+  /** Calls `listener` when another tab changes a held save, which an edit may be waiting on. */
+  onSaveElsewhere?: ((listener: () => void) => () => void) | undefined;
+}
+
+interface Options<T, Draft> extends EditsDurability {
   /** Items saved on this device and not yet handed to Firestore. */
   store: OutboxStore<Draft>;
   /**
@@ -31,11 +60,8 @@ interface Options<T, Draft> {
     remove: (id: string) => Promise<void>;
     /** Whether the local cache, which answers in order, has the document. */
     isCached: (id: string) => Promise<boolean>;
-    /**
-     * The document as the server has it, with this device's queued writes on top, or undefined
-     * when it is gone. Rejects when the server cannot be asked now.
-     */
-    stored: (id: string) => Promise<unknown>;
+    /** Rejects when the server cannot be asked now. */
+    stored: (id: string) => Promise<StoredItem>;
     /** An item as `parse` reads it once stored, so that two forms of one version compare equal. */
     asStored: (draft: Draft) => unknown;
     /**
@@ -44,15 +70,14 @@ interface Options<T, Draft> {
      */
     leavesSomething?: (id: string, versions: T[]) => Promise<boolean>;
   };
-  /** How to wait before asking the server about a removal again. */
-  retry: {
-    wait: (ms: number) => Promise<void>;
-    connectivity: { isOnline: () => boolean; whenOnline: () => Promise<void> };
-  };
+  /** How to wait before asking the server about a removal or an edit again. */
+  retry: Retry;
   /** What an edit of an item being removed is refused with. */
   gone: () => Error;
   /** Tells why Firestore refused an edit made where the item is stored; the outbox's are saves. */
   explainRefusal: (id: string, error: unknown) => Promise<unknown>;
+  /** How the user knows an item, to tell of an edit that was not made. */
+  describe: (item: T) => Pick<UnmadeEdit, "name" | "finishedAt">;
   /** What the items are, for the developer's log. */
   what: string;
 }
@@ -62,17 +87,24 @@ export interface CreatedItems<T, Draft> extends HeldWrites {
   /** Settles when the server answers, like the others here. */
   add: (draft: Draft) => Promise<void>;
   /**
-   * Changes an item where it is: in the outbox, or in Firestore. One being removed is refused, in
-   * any tab; one removed while the edit waits is not brought back, and the edit just ends.
+   * Changes an item where it is: in the outbox, or in Firestore, at once when the account is ready.
+   * Before that, the edit is held on this device and made only if the server still has a version
+   * known here; otherwise it rejects as `changed-elsewhere` or as gone (durable-edits D3, D4). One
+   * being removed is refused, in any tab; one removed while the edit waits is not brought back, and
+   * the edit just ends.
    */
   update: (id: string, draft: Draft) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  /** Every change still held here, saves and removals. */
+  /** The edits not made that nobody was told of; none without a place for them. */
+  unmadeEdits?: UnmadeEdits;
+  /** Saves and removals still held here. */
   held: () => Pending<Draft | Removal>[];
   /** Whether this page knows of a removal of the item, held now or made since it loaded. */
   wasRemoved: (id: string) => boolean;
   /** The items being removed here, whichever tab or visit removed them. */
   removing: () => Removing<T>[];
+  /** The items edited here whose edit Firestore does not have yet, whichever tab made it. */
+  editing: () => Editing<T>[];
 }
 
 export interface Removing<T> {
@@ -86,6 +118,16 @@ export interface Removing<T> {
   isStored: () => Promise<boolean>;
 }
 
+export interface Editing<T> {
+  id: string;
+  edited: T;
+  /** The item as this device knew it: the edit is made over any of these, and over no other. */
+  versions: T[];
+  isOver: (stored: T) => boolean;
+  /** The one of those the server has now; null with none. Rejects when it cannot be asked. */
+  stored: () => Promise<T | null>;
+}
+
 const runAtOnce = <R>(write: () => Promise<R>) => write();
 
 /** The server's answer, kept apart so the guard does not wait for it. */
@@ -97,13 +139,17 @@ function answerLater(answer: Promise<void>): { answer: Promise<void> } {
 
 /**
  * Saved workouts, routines and history sessions: created under a new id, edited in place and
- * removed (durable-removals D6). A removal is held on this device like a save until Firestore has
- * it, and one that waited is made only after asking the server that the item is still one of the
- * versions this device knew when it was removed: in doubt, the item stays (D3).
+ * removed (durable-removals D6). A removal or an edit is held on this device like a save until
+ * Firestore has it, and one that waited is made only after asking the server that the item is still
+ * one of the versions this device knew when it was made: in doubt, the item stays as it is there
+ * (durable-removals D3, durable-edits D4). Of the changes held of one item, the last wins.
  */
 export function createCreatedItems<T extends { id: string }, Draft>({
   store,
   removals,
+  edits: editStore,
+  unmade,
+  onSaveElsewhere,
   parse,
   newestFirst,
   saysBeforeAnswer,
@@ -113,6 +159,7 @@ export function createCreatedItems<T extends { id: string }, Draft>({
   retry,
   gone,
   explainRefusal,
+  describe,
   what,
 }: Options<T, Draft>): CreatedItems<T, Draft> {
   const { isCached } = collection;
@@ -124,12 +171,18 @@ export function createCreatedItems<T extends { id: string }, Draft>({
   /** Each item as this page last told of it, from Firestore or from what was held. */
   const told = new Map<string, T>();
   /**
-   * The versions edited here, and the held ones they replaced: until Firestore tells of the last,
-   * what the server has may be any of them.
+   * The versions edited here, or in another tab since this page loaded, and the held ones they
+   * replaced: until Firestore tells of the last, what the server has may be any of them.
    */
   const editedHere = new Map<string, unknown[]>();
+  const noteEdited = (id: string, ...versions: unknown[]) => {
+    editedHere.set(id, [...(editedHere.get(id) ?? []), ...versions]);
+  };
 
-  const versionsOf = (id: string, { was }: Removal): T[] =>
+  /** Whether Firestore has told this page anything. */
+  let hasTold = false;
+
+  const versionsOf = (id: string, { was }: Pick<Removal | Edit, "was">): T[] =>
     (Array.isArray(was) ? was : []).flatMap((version) => parse(id, version) ?? []);
   /** In doubt, as with one this app cannot read, it is not one of them. */
   const isOneOf = (id: string, versions: T[], stored: unknown) => {
@@ -137,7 +190,53 @@ export function createCreatedItems<T extends { id: string }, Draft>({
     return now !== null && versions.some((version) => versionOf(id, version) === now);
   };
 
-  const items = createCreatedItemsCore<T, Draft>({
+  /** Firestore answers in order, so once this read answers, the change before it is in the cache. */
+  const inLocalCache = (id: string) => isCached(id).catch(() => undefined);
+
+  const unmadeEdits = unmade && createUnmadeEdits(unmade);
+  const edits: HeldEdits<Draft> | undefined =
+    editStore &&
+    unmadeEdits &&
+    createHeldEdits<Draft>({
+      store: editStore,
+      unmade: unmadeEdits,
+      whenReady,
+      retry,
+      collection: {
+        update: collection.update,
+        inLocalCache,
+        stored: collection.stored,
+        hasTold: () => hasTold,
+      },
+      versionOf,
+      isSaveHeld: (id) => store.load().some((item) => item.id === id),
+      isRemoved: (id) => (removals?.load() ?? []).some((item) => item.id === id),
+      timesRemoved: (id) => items.timesRemoved(id),
+      gone,
+      explainRefusal,
+      isGone: (error) => storeFailureCode(error) === "not-found",
+      describe(id, was, edited) {
+        const item = [...was, edited].flatMap((version) => parse(id, version) ?? [])[0];
+        return item ? describe(item) : { name: "" };
+      },
+      onGivenElsewhere: noteEdited,
+      what,
+    });
+  /** The edits of held saves followed here, each with the session it was made in. */
+  const following = new Map<string, string | null>();
+  /**
+   * A save edited here was handed to Firestore by another tab, or discarded, and its answer will
+   * never be heard here: the edit went with it, unless it was discarded, which it is never told.
+   */
+  const settleTakenSaves = () => {
+    following.forEach((session, id) => {
+      if (store.load().some((item) => item.id === id) || items.isGiven(id)) return;
+      following.delete(id);
+      if (session !== null && editStore?.session() === session) items.outbox.settle(id);
+    });
+  };
+
+  const items: CreatedItemsCore<T, Draft> = createCreatedItemsCore<T, Draft>({
     store,
     removals,
     retry,
@@ -145,11 +244,21 @@ export function createCreatedItems<T extends { id: string }, Draft>({
     parse,
     newestFirst,
     what,
-    created: { newId: collection.newId, saysBeforeAnswer },
+    created: {
+      newId: collection.newId,
+      saysBeforeAnswer,
+      edited: edits?.edited,
+      // Another tab may have sent the version before an edit of it, which is then still to be made.
+      onSentElsewhere({ id, draft, was }) {
+        if (was) edits?.keep(id, draft, was, following.has(id));
+        else edits?.sendAfterSave();
+      },
+    },
     collection: {
       subscribe: (onData, onError, newest) =>
         collection.subscribe(
           (stored) => {
+            hasTold = true;
             stored.forEach((item) => {
               const last = editedHere.get(item.id)?.at(-1);
               if (last && versionOf(item.id, last) === versionOf(item.id, item)) {
@@ -161,22 +270,38 @@ export function createCreatedItems<T extends { id: string }, Draft>({
           onError,
           newest,
         ),
-      set: collection.set,
+      set: (id, draft) =>
+        collection.set(id, draft).finally(() => {
+          edits?.sendAfterSave();
+        }),
       remove: collection.remove,
       shows: async (id, saved) => (await isCached(id)) === (saved !== null),
       async outdated(id, removal) {
         const versions = versionsOf(id, removal);
-        const stored = await collection.stored(id);
+        const { data: stored } = await collection.stored(id);
         if (stored === undefined) return !(await collection.leavesSomething?.(id, versions));
         return !isOneOf(id, versions, stored);
       },
     },
   });
   const { outbox } = items;
-  const heldDraft = (id: string) => items.held().find((item) => item.id === id)?.draft;
-
-  /** Firestore answers in order, so once this read answers, the change before it is in the cache. */
-  const inLocalCache = (id: string) => isCached(id).catch(() => undefined);
+  onSaveElsewhere?.(settleTakenSaves);
+  const heldItem = (id: string) => items.held().find((item) => item.id === id);
+  /** Every version the server may have, as far as this device knows; none when nobody knows. */
+  const knownVersions = (id: string): unknown[] => {
+    const edit = edits?.of(id);
+    const held = heldItem(id);
+    const all = [
+      ...(edit?.was ?? []),
+      // While an edit waits, it is what is told here, and the server never had it.
+      ...(edit?.given === false ? [] : [edit?.edited, told.get(id), ...(editedHere.get(id) ?? [])]),
+      ...(held?.was ?? []),
+      held?.draft,
+    ].filter((version) => version !== undefined);
+    const versions = new Map(all.map((version) => [versionOf(id, version), version]));
+    versions.delete(null);
+    return [...versions.values()];
+  };
 
   return {
     subscribe: (onData, onError, newest) =>
@@ -190,15 +315,36 @@ export function createCreatedItems<T extends { id: string }, Draft>({
         onError,
         newest,
       ),
-    flushNow: items.flushNow,
+    flushNow() {
+      // The saves first: only then it is known whether some of their edits are still to be made.
+      const saves = async () => {
+        const left = await items.flushNow();
+        settleTakenSaves();
+        return left;
+      };
+      return edits ? edits.flushNow(saves) : saves();
+    },
+    ...(unmadeEdits && { unmadeEdits }),
     held: items.held,
     wasRemoved: (id) => items.isRemoved(id) || items.timesRemoved(id) > 0,
     removing: () =>
       items.held().flatMap(({ id, draft }) => {
         if (!isRemoval(id, draft)) return [];
         const versions = versionsOf(id, draft);
-        const isStored = async () => isOneOf(id, versions, await collection.stored(id));
+        const isStored = async () => isOneOf(id, versions, (await collection.stored(id)).data);
         return [{ id, versions, isStored }];
+      }),
+    editing: () =>
+      (edits?.waiting() ?? []).flatMap((edit) => {
+        const { id } = edit;
+        const edited = parse(id, edit.edited);
+        const versions = versionsOf(id, edit);
+        const isOver = (item: T) => isOneOf(id, versions, item);
+        const stored = async () => {
+          const item = parse(id, (await collection.stored(id)).data);
+          return item && isOver(item) ? item : null;
+        };
+        return edited ? [{ id, edited, versions, isOver, stored }] : [];
       }),
     async add(draft) {
       const { answer } = await guard(() => items.add(draft));
@@ -208,10 +354,11 @@ export function createCreatedItems<T extends { id: string }, Draft>({
       let removedBefore = 0;
       const removedMeanwhile = () =>
         items.isRemoved(id) || items.timesRemoved(id) !== removedBefore;
-      const updateStored = async () => {
+      const updateStored = async (was?: unknown[]) => {
         // An update, unlike a save, is refused for an item deleted elsewhere instead of bringing
         // it back.
         const updated = answerLater(collection.update(id, draft));
+        if (was) edits?.follow(id, draft, was, updated.answer);
         await inLocalCache(id);
         return updated;
       };
@@ -219,25 +366,38 @@ export function createCreatedItems<T extends { id: string }, Draft>({
       let sent = await guard(async () => {
         if (items.isRemoved(id)) throw gone();
         removedBefore = items.timesRemoved(id);
-        const heldBefore = heldDraft(id);
-        editedHere.set(id, [
-          ...(editedHere.get(id) ?? []),
-          ...(heldBefore === undefined ? [] : [heldBefore]),
-          draft,
-        ]);
+        const was = knownVersions(id);
+        const heldBefore = heldItem(id)?.draft;
         // Revised first, so a save still waiting in the outbox sends this version and never the old one.
-        const heldHere = outbox.revise(id, draft);
+        const heldHere = outbox.revise(id, draft, edits && was);
+        // Firestore would only keep it in this page's memory (S2). One that replaces an edit still
+        // waiting is made over the same versions as that one, so it asks as well (D4).
+        if (!heldHere && edits && (!edits.isReady() || edits.of(id)?.given === false)) {
+          return answerLater(edits.hold(id, draft, was));
+        }
+        noteEdited(id, ...(heldBefore === undefined ? [] : [heldBefore]), draft);
         // Asked before any wait. Null when it was saved on this page: that save hears the answer.
-        const following = heldHere ? outbox.follow(id) : null;
+        const followed = heldHere ? outbox.follow(id) : null;
+        if (heldHere && edits) {
+          edits.drop(id);
+          if (followed) following.set(id, editStore?.session() ?? null);
+          // The outbox finds out whether another tab sent it before this edit.
+          return { followed };
+        }
         // Once the outbox has handed it to Firestore, or it was never here, Firestore updates it.
-        if (heldHere && !(await isCached(id))) return { following };
-        return removedMeanwhile() ? ended : updateStored();
+        if (heldHere && !(await isCached(id))) return { followed };
+        return removedMeanwhile() ? ended : updateStored(was);
       });
-      if ("following" in sent) {
+      if ("followed" in sent) {
         // The outbox sends this version, and a refusal is of a save: nothing was deleted elsewhere.
-        if (!sent.following || (await sent.following)) return;
+        if (!sent.followed) return;
+        const isSent = await sent.followed.finally(() => following.delete(id));
+        if (isSent) return;
         // Another tab handed Firestore the version before this one, so Firestore updates it.
-        sent = await guard(() => (removedMeanwhile() ? Promise.resolve(ended) : updateStored()));
+        sent = await guard(() => {
+          if (removedMeanwhile()) return Promise.resolve(ended);
+          return edits ? Promise.resolve(answerLater(edits.release(id))) : updateStored();
+        });
       }
       try {
         await sent.answer;
@@ -249,14 +409,13 @@ export function createCreatedItems<T extends { id: string }, Draft>({
     },
     async remove(id) {
       const { answer } = await guard(() => {
-        const heldNow = heldDraft(id);
+        const heldNow = heldItem(id)?.draft;
         // Everything it may be on the server; empty when nobody here knows what it was.
-        const was = isRemoval(id, heldNow)
-          ? heldNow.was
-          : [told.get(id), ...(editedHere.get(id) ?? []), heldNow].filter(
-              (version) => version !== undefined,
-            );
-        return items.remove(id, was);
+        const was = isRemoval(id, heldNow) ? heldNow.was : knownVersions(id);
+        const removed = items.remove(id, was);
+        // After the removal is held, which beats every edit made before it (D5).
+        edits?.drop(id);
+        return removed;
       });
       await answer;
     },

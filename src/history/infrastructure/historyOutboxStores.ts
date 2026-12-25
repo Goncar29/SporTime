@@ -2,7 +2,10 @@ import type { HeldRemovals } from "../../shared/application/heldRemovals";
 import type { OutboxStore, Pending } from "../../shared/application/outbox";
 import { createLocalStorageOutboxStore } from "../../shared/infrastructure/localStorageOutboxStore";
 import {
+  createLocalStorageEdits,
   createLocalStorageRemovals,
+  onChangeElsewhere,
+  type CreatedOutbox,
   type SessionEnds,
 } from "../../shared/infrastructure/localStorageRemovals";
 import type { HistoryDraft } from "../domain/historyEntry";
@@ -20,7 +23,17 @@ export const routineSessionOutboxKey = (userId: string) =>
 /** Sessions of either kind removed here and not yet handed to Firestore (durable-removals D2). */
 export const historyRemovalsKey = (userId: string) => `sportime.outbox.historyRemovals.${userId}`;
 
-export interface HistoryOutboxes {
+/** Routine sessions edited here, until the server answers each edit (durable-edits D2). */
+export const historyEditsKey = (userId: string) => `sportime.outbox.historyEdits.${userId}`;
+
+/** The edits of those that could not be made, until the user is told (durable-edits S4). */
+export const unmadeHistoryEditsKey = (userId: string) =>
+  `sportime.outbox.unmadeHistoryEdits.${userId}`;
+
+export interface HistoryOutboxes extends Pick<
+  CreatedOutbox<HistoryDraft>,
+  "edits" | "unmade" | "onSaveElsewhere"
+> {
   /** Timer sessions, under the old key. */
   store: OutboxStore<HistoryDraft>;
   /** Routine sessions, under their own key. */
@@ -38,14 +51,24 @@ export function createLocalStorageHistoryOutboxes(
   const store = createLocalStorageOutboxStore<HistoryDraft>(historyOutboxKey(userId));
   const routineStore = createLocalStorageOutboxStore<HistoryDraft>(routineSessionOutboxKey(userId));
   const removals = createLocalStorageRemovals(historyRemovalsKey(userId), null, ends);
+  const { edits, unmade, discard } = createLocalStorageEdits(
+    historyEditsKey(userId),
+    unmadeHistoryEditsKey(userId),
+    ends,
+  );
   return {
     store,
     routineStore,
     removals,
+    edits,
+    unmade,
+    // Only routine sessions are edited.
+    onSaveElsewhere: (listener) => onChangeElsewhere(routineSessionOutboxKey(userId), listener),
     discard() {
       store.save([]);
       routineStore.save([]);
       removals.save([]);
+      discard();
     },
   };
 }

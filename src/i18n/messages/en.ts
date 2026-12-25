@@ -174,6 +174,8 @@ export const en: Messages = {
   sessionSaveFailed: "We couldn't save your last session to your account.",
   loadWorkoutsFailed: "We couldn't load your saved workouts.",
   failureNotFound: "That workout no longer exists: it was deleted on another device.",
+  failureChanged:
+    "It was changed elsewhere meanwhile: that version stays, and yours was not saved.",
   failureDenied:
     "The server refused the change. Update the app; if it keeps happening, write to us.",
   failureSessionEnded: "Your session expired. Sign in again.",
@@ -592,6 +594,18 @@ export const en: Messages = {
   sessionUpdated: "Changes saved.",
   sessionUpdateFailed: "The changes could not be saved.",
   sessionUpdateFailedOf: (name, when) => `The changes to ${name} of ${when} could not be saved.`,
+  editUnmade: (item, why) =>
+    `We couldn't save your changes to ${item}: ${
+      {
+        changed:
+          "it was changed elsewhere meanwhile, and that version stays. Check it, and edit it again if needed.",
+        gone: "it was deleted elsewhere.",
+        refused: "the server refused them.",
+      }[why]
+    }`,
+  editUnmadeDismiss: "Dismiss",
+  dismissEditUnmade: (item) => `Dismiss the notice for ${item}`,
+  sessionNamed: (name, when) => `${name} of ${when}`,
   musclesWorked: "Muscles worked",
   muscleGroups: {
     chest: "Chest",

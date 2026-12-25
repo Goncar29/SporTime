@@ -7,6 +7,7 @@ const failure = (code: string) => Object.assign(new Error("refused"), { code });
 describe("storeFailureKind", () => {
   it.each([
     ["not-found", "notFound"],
+    ["changed-elsewhere", "changed"],
     ["permission-denied", "denied"],
     ["unauthenticated", "sessionEnded"],
     ["unavailable", "offline"],
