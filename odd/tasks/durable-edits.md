@@ -26,6 +26,7 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
 - [x] T1 (S2-S4, D1-D7) Durable edits in the three features, with the notice. Route: worker, test-first; risk 1 and 3, own commit. Commit: see L2
 - [x] T1b (S4, D4, D5, D8, from L3) Fix findings A-E of the verify. Route: the same worker, test-first; risk 1, own commit. Commit: see L4
 - [x] T1c (S4, from L6) Look into the review's three code findings, test first, and fix those that reproduce. Commit: see L8
+- [x] T1d (S3, S4, D4-D6, from L10) Fix F1-F3 of the third verify. Route: parent inline, test-first; risk 1, one commit each. Commit: 8cf4e67 (F2, F3) and the one that holds L11 (F1)
 - [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
@@ -67,3 +68,11 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
   - Checks: vp check clean; unit 3022/3022; e2e 76/76; emulator e2e 96/96.
   - To look at in the next verify: `resource-exhausted` (quota) now counts as refused for good, though it may pass; and a removal whose read is refused for good may delete a change made elsewhere, as production does.
 - L9 (2026-12-25): PAUSED: the user restarts the PC. Next, in order: a short independent verify of T1c (L8), deploy to hosting:pruebas again and check the bundle, evidence at phone size with the user signed in on a temporary Brave profile, PR; after the user's merge, deploy live and compare every file; then muscle-map.md T4b ("Mis ejercicios").
+- L10 (2026-12-25): Third independent verify, of T1c at 097d3ca: not fit for release, with every test green. Reproduced in the three features:
+  - F1 (high): leaving the edited version out of `was` made the next change forget what the server has. Before the account is ready, an unchanged save (or 2, 1) followed by an edit was refused as "changed elsewhere", and followed by a removal it said done and the item came back. Neither production nor ecd7bd7 does it.
+  - F2 (high): a removal whose question was refused deleted a newer version made elsewhere, also a block and a body day (against D6). L8 was wrong: production asks again and keeps the newer version.
+  - F3 (medium): errors that may pass, such as a quota, ended a held edit. Told, but lost.
+    The native review of T1c (ecd7bd7..097d3ca) found F2 and F3 too (R4-001).
+- L11 (2026-12-25): T1d by the parent, each with a failing test through the real adapters first.
+  - F2, F3: only errors that asking again would repeat (`permission-denied`, `failed-precondition`, `invalid-argument`, `out-of-range`, `unimplemented`, `data-loss`) end an edit; any other is asked again. heldRemovals.ts is again as at ecd7bd7: a removal is asked about until the server answers, whatever the error. Accepted, as in production: one refused for good is never told. The review approved the correction (8cf4e67); unit 3037/3037.
+  - F1: a held edit says itself whether it may have been given to Firestore (`given`), and `was` keeps every known version.

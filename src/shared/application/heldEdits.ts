@@ -17,10 +17,11 @@ export interface Edit<Draft = unknown> {
   edited: Draft;
   /**
    * Every version the server may have, as far as this device knows: over any other one, the edit is
-   * not made (D4). The edited one is among them once some tab may have given it to Firestore, so
-   * that whatever replaces the edit counts on it.
+   * not made (D4). Whatever replaces the edit counts on them too, so none is ever left out.
    */
   was: unknown[];
+  /** Some tab may have given it to Firestore, whose cache can then tell that it is made (T1c). */
+  given?: true;
   /** Tells it from every other edit, the same one made again included. */
   mark: string;
 }
@@ -44,8 +45,9 @@ export const isEdit = (id: string, raw: unknown): raw is Edit => {
     typeof edit.edited === "object" &&
     edit.edited !== null &&
     Array.isArray(edit.was) &&
+    (edit.given === undefined || edit.given === true) &&
     typeof edit.mark === "string" &&
-    Object.keys(raw).every((key) => ["id", "edited", "was", "mark"].includes(key))
+    Object.keys(raw).every((key) => ["id", "edited", "was", "given", "mark"].includes(key))
   );
 };
 
@@ -227,7 +229,7 @@ export function createHeldEdits<Draft>({
   const give = async (edit: Edit<Draft>) => {
     const { id, edited, was } = edit;
     // First, so that nobody replaces it without counting on this version.
-    store.put?.({ id, draft: { ...edit, was: [...was, edited] } });
+    store.put?.({ id, draft: { ...edit, was: [...was, edited], given: true } });
     const caller = takeCaller(edit);
     const turn = turnOf(id);
     let answer: Promise<void>;
@@ -261,10 +263,9 @@ export function createHeldEdits<Draft>({
   /** Makes one that waited, if it may still be made. Rejects when the server cannot be asked. */
   const make = async (edit: Edit<Draft>) => {
     const { id, edited, was } = edit;
-    // Given to Firestore already, by a tab that closed right then: only then is it among `was`.
-    // Otherwise the cache may not know of a change elsewhere yet (T1c).
-    const given = was.some((version) => isSame(id, version, edited));
-    if (given && isSame(id, await collection.cached(id).catch(() => undefined), edited)) {
+    // Given to Firestore already, by a tab that closed right then. Otherwise the cache may not know
+    // of a change elsewhere yet (T1c).
+    if (edit.given && isSame(id, await collection.cached(id).catch(() => undefined), edited)) {
       made(edit);
       return;
     }
@@ -333,10 +334,10 @@ export function createHeldEdits<Draft>({
     callers.delete(id);
     unmade.dismiss(id);
   };
-  const put = (id: string, edited: Draft, was: unknown[]): string => {
+  const put = (id: string, edited: Draft, was: unknown[], given?: true): string => {
     settle(id);
     const mark = `${String(Date.now())}-${String(Math.random())}`;
-    store.put?.({ id, draft: { id, edited, was, mark } });
+    store.put?.({ id, draft: { id, edited, was, mark, ...(given && { given }) } });
     return mark;
   };
 
@@ -351,12 +352,7 @@ export function createHeldEdits<Draft>({
       };
     },
     hold(id, edited, was) {
-      // The edited version is among `was` only once some tab may have given it to Firestore.
-      const mark = put(
-        id,
-        edited,
-        was.filter((version) => !isSame(id, version, edited)),
-      );
+      const mark = put(id, edited, was);
       // Not kept, as after a sign-out elsewhere: given to Firestore at once, as before (T1c).
       if (of(id)?.mark !== mark) return (async () => collection.update(id, edited))();
       const answer = hear(id, mark);
@@ -365,7 +361,8 @@ export function createHeldEdits<Draft>({
       return answer;
     },
     keep(id, edited, was, apart) {
-      const mark = put(id, edited, was);
+      // Whoever sent the item may have sent this version of it.
+      const mark = put(id, edited, was, true);
       if (apart) heldApart.add(mark);
       changed();
       void flushAgain();

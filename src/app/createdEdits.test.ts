@@ -1929,6 +1929,38 @@ describe.each(every)("an edit held here, as the review found it, in %s (T1c)", (
     expect([onServer(), tab.unmade(), editsHeld(), writes()]).toEqual(["1", [], [], 0]);
   });
 
+  it("put back as it was never hides what the server has from the change that follows (D4, D5)", async () => {
+    // Each name is an edit, and null a removal; nothing changes elsewhere.
+    for (const changes of [
+      ["1", "3"],
+      ["2", "1", "3"],
+      ["2", "1", "2"],
+      ["1", null],
+      ["2", "1", null],
+    ]) {
+      for (const closed of [false, true]) {
+        reset();
+        const said = `${changes.join(",")} ${String(closed)}`;
+        device.serverSets(path, feature.storedEdited("1"));
+        const { whenReady, open } = gate();
+        const tab = openTab({ whenReady });
+        await settle();
+        const outcomes = [];
+        for (const name of changes) {
+          outcomes.push(outcomeOf(name === null ? tab.remove("x") : tab.edit("x", name)));
+          await settle();
+        }
+        const last = closed ? reload() : tab;
+        open();
+        await settle();
+        const left = changes.at(-1) ?? undefined;
+        expect([onServer(), last.names()], said).toEqual([left, left ? [left] : []]);
+        expect([last.unmade(), onDevice()], said).toEqual([[], []]);
+        if (!closed) expect(outcomes.at(-1)!(), said).toBe("done");
+      }
+    }
+  });
+
   it("whose question the server refuses for good ends as refused, once, and is not asked again (S4)", async () => {
     for (const code of ["permission-denied", "failed-precondition", "invalid-argument"]) {
       for (const closed of [false, true]) {
