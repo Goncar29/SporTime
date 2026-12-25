@@ -168,6 +168,12 @@ const DICTIONARY: Entry[] = [
     secondary: ["abs"],
   },
   {
+    // Only with the rotation: rows, presses and squats are done with a landmine too.
+    keywords: ["landmine rotacion", "rotacion landmine", "landmine rotation", "landmine twist"],
+    primary: ["obliques"],
+    secondary: ["abs", "deltoids"],
+  },
+  {
     keywords: [
       "crunch",
       "abdominal",
