@@ -44,6 +44,13 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - (e) Every refusal the user has not dismissed is kept on the device, whichever visit it came from.
   - (f) While another tab signs out or deletes the account, the sheet and the list cannot be used, like the rest of the app.
   - (g) muscleKey removes only the accents of Latin letters, not the marks that tell letters apart in other scripts (Japanese, Hindi, Thai). Changed now, while no key is stored. Names that differ only in symbols ("Dips +", "Dips -") still share a key; accepted.
+- D13. T4b, "Mis ejercicios" and the routine editor (agent-owned; branch feat/my-exercises from main at a0125e1):
+  - No new Firestore path, rule or document format, and no change to how corrections are stored, sent or refused: both places open the existing sheet (D11) over the one live subscription (D9), and keep D12 whole.
+  - One entry per muscleKey, as a correction applies to all the names that share it. It shows the name used most recently. Names with an empty key cannot be corrected (D8): they are listed without ✎.
+  - "Mis ejercicios" covers all the user's routines and the whole history, not only the newest sessions a screen has loaded. While something is still loading or could not be read, the screen says so: it never passes off a partial list as complete.
+  - Each row shows the exercise's muscles as they apply now, primary and secondary, whether the user set them, and ✎. An unrecognised one says so. "Solo los no reconocidos" keeps those with neither a guess nor a correction; with none left, the screen says it. One just corrected leaves the filtered list after the sheet closes, and the focus goes to a sensible place. Alphabetical order in the app's language.
+  - Routine editor: the muscles line follows the name as it is typed, without storing anything, and is absent while the name is empty. The sheet corrects by name at once, apart from saving the routine, and closing it loses nothing of the routine being edited.
+  - A search box is not included: nobody asked for it.
 
 ## Tasks
 
@@ -54,7 +61,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit: see L12
 - [x] T4a2b (S4, D12) Fix the Judgment Day findings. Route: worker, test-first; risk 1, so verify and native review after. Commit: see L14
 - [x] T4a2c (D12, L15) Last touches from the reviews and the verify. Route: worker, test-first. Commit: see L16
-- [ ] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence:
+- [x] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence: see L13-L18; merged as #50 and live
 - [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
 
 ## Log
@@ -179,3 +186,4 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - "Usar lo detectado por la app" removes both, from the server too. The account was left as it was found: no corrections.
   - Not covered: a real phone, English by eye, two devices at once.
   - Found on the user's real history: "Remo hammer con maquina agarre neutro." was guessed as a hammer curl (biceps). Hammer is also a brand of machines and a grip, so it now counts only together with "curl"; "martillo" alone comes after every row. RED 4 failed / 181 passed; GREEN 185/185.
+- L19 (2026-12-25): T4b starts, after the fixes of silent losses that went first (#51, #52, #53, all live). Decisions in D13.
