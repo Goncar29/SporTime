@@ -63,7 +63,7 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T4a2c (D12, L15) Last touches from the reviews and the verify. Route: worker, test-first. Commit: see L16
 - [x] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence: see L13-L18; merged as #50 and live
 - [x] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit: 9cef5a2 (Mis ejercicios), 8dafafa (editor)
-- [ ] T4b2 (S4, D13) Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+- [x] T4b2 (S4, D13) Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence: L21, L22
 
 ## Log
 
@@ -198,3 +198,6 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - Fixed, with a test that failed first: closing the sheet in the editor gave the focus back to the field focused before when the browser does not focus a clicked button, as Safari does. The order by language has a test now.
   - Accepted, low: the two limits already known (a count low for a moment, and a routine's names counted from its creation).
   - Suites: e2e 82/82, emulator e2e 97/97. The help test that opens every topic went over 5 s on a busy machine and has more time (4615143).
+- L22 (2026-12-25): On d3e40e4: unit 3089/3089, e2e 82/82; the emulator suite, 97/97, ran before the focus fix.
+  - Native review: the whole exceeds its size, so it reviewed two review-only commits with exactly this branch's production code and none of its tests. Both approved. Advisories: no tests (due to the split); and a correction refused after its row was renamed is not told in the editor, accepted as History and My exercises tell it until dismissed.
+  - hosting:pruebas serves it (index-CBl0Ga2N.js, 106 files identical to the build). Brave at 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firestore: 9 of 9, after a first run stopped by the script itself, which did not add a stage. What's new was told once; the list has the user's 19 exercises, one not recognised ("Landmine rotacion."); correcting in the editor kept the routine as it was; the filter, going back to the guess, History's sheet, and offline with Try again. The 19 exercises were the same before and after. Not proven: a phone, Safari.
