@@ -27,7 +27,7 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
 - [x] T1b (S4, D4, D5, D8, from L3) Fix findings A-E of the verify. Route: the same worker, test-first; risk 1, own commit. Commit: see L4
 - [x] T1c (S4, from L6) Look into the review's three code findings, test first, and fix those that reproduce. Commit: see L8
 - [x] T1d (S3, S4, D4-D6, from L10) Fix F1-F3 of the third verify. Route: parent inline, test-first; risk 1, one commit each. Commit: 8cf4e67 (F2, F3) and the one that holds L11 (F1)
-- [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+- [x] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence: L12, L13
 
 ## Log
 
@@ -81,3 +81,5 @@ Branch: fix/durable-edits, from main at 3db0feb (the version in production).
   - Accepted, low, from reading only: an edit held while Firestore's client is terminated ends as refused, and is told.
   - Native review of 676b87a alone: approved, no findings.
   - The emulator suite failed once in signOut.spec.ts:211, 2 of 13 runs: it reloads offline without waiting for the service worker, and Chrome showed its own offline page. It waits now (33891eb): 40 of 40.
+- L13 (2026-12-25): On f500b94: native review of 097d3ca..f500b94 approved, no findings; emulator e2e 96/96 (on 33891eb, before two more unit tests); unit 3040/3040 and e2e 76/76 on 676b87a.
+  - hosting:pruebas serves it (index-Bate71Rb.js, 106 files identical to the build). Brave at 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firestore: 13 of 13. In each of the three features, on a page whose calls hang: an edit survives closing and reaches the server; put back as it was and edited again, the last edit is made and nothing is told; put back and removed, it stays removed; changed elsewhere meanwhile, that version stays and the edit is told once. The user's own 1 workout, 4 routines and 9 sessions were the same before and after. Not proven: a phone.
