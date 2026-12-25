@@ -120,6 +120,12 @@ describe("guessMuscles: the more specific pattern wins", () => {
     ["Reverse pec deck", ["deltoids"], ["upperBack", "trapezius"]],
     ["Remo al mentón", ["deltoids", "trapezius"], []],
     ["Plancha lateral", ["obliques"], ["abs"]],
+    // A user's own name for it, and others; a row done with a landmine is still a row.
+    ["Landmine rotacion.", ["obliques"], ["abs", "deltoids"]],
+    ["Rotación en landmine", ["obliques"], ["abs", "deltoids"]],
+    ["Landmine rotations", ["obliques"], ["abs", "deltoids"]],
+    ["Landmine twist", ["obliques"], ["abs", "deltoids"]],
+    ["Remo landmine", ["upperBack"], ["biceps", "trapezius", "deltoids"]],
     ["Close grip bench press", ["triceps", "chest"], ["deltoids"]],
     ["Curl martillo", ["biceps", "forearms"], []],
   ])("%j", (name, primary, secondary) => {
