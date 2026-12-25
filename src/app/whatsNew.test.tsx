@@ -13,7 +13,7 @@ import { UpdateProvider } from "../update/ui/UpdateProvider";
 import { createFakeWorkoutLibrary } from "../workouts/infrastructure/fakeWorkoutLibrary";
 import { App } from "./App";
 
-const ALL = ["2026-12-supersets", "2026-12-muscle-map"];
+const ALL = ["2026-12-my-exercises", "2026-12-supersets", "2026-12-muscle-map"];
 const PUSH = {
   id: "push",
   name: "Push",
@@ -29,7 +29,7 @@ const seen = (...news: string[]) => {
 
 /** An account from before the entries, and one created on their day (local time, D7). */
 const EXISTING = new Date(2026, 2, 3).getTime();
-const NEW = new Date(2026, 11, 22, 8).getTime();
+const NEW = new Date(2026, 11, 25, 8).getTime();
 
 /**
  * The app as started on this device, its help kept in localStorage, for an account created at
@@ -87,7 +87,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
   it("an existing account sees every entry on a device that never saw any, once", async () => {
     await start();
     const shown = sheet()!;
-    expect(within(shown).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(3);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(storedNews()).toEqual(ALL);
     cleanup();
@@ -111,14 +111,18 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
   });
 
   it("a returning device sees the entry it missed once; closing marks it seen", async () => {
-    seen("2026-12-muscle-map");
+    seen("2026-12-my-exercises", "2026-12-muscle-map");
     await start();
     const shown = sheet()!;
     expect(within(shown).getAllByRole("listitem")).toHaveLength(1);
     expect(shown).toHaveTextContent(MESSAGES.en.help.topics.supersets.summary);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(sheet()).not.toBeInTheDocument();
-    expect(storedNews()).toEqual(["2026-12-muscle-map", "2026-12-supersets"]);
+    expect(storedNews()).toEqual([
+      "2026-12-my-exercises",
+      "2026-12-muscle-map",
+      "2026-12-supersets",
+    ]);
     cleanup();
     await start();
     expect(sheet()).not.toBeInTheDocument();
@@ -128,7 +132,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     seen();
     await start({ language: "es" });
     const shown = sheet("Novedades")!;
-    expect(within(shown).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(3);
     fireEvent.click(within(shown).getByRole("button", { name: "Cerrar" }));
     expect(storedNews()).toEqual(ALL);
   });
@@ -185,7 +189,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   };
 
-  it("How to use lists the 14 topics, each opening its help, and goes back to Profile", async () => {
+  it("How to use lists the 15 topics, each opening its help, and goes back to Profile", async () => {
     await start({ createdAt: NEW });
     click("Profile");
     click("How to use");
@@ -193,7 +197,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
     // Profile stays marked in the tab bar.
     expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "page");
     const { help } = MESSAGES.en;
-    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(14);
+    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(15);
     for (const topic of HELP_TOPICS) {
       opensHelp(help.topics[topic].title, help.topics[topic].title, "Close");
     }
@@ -209,7 +213,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
     click("What's new");
     expect(screen.getByRole("heading", { level: 1, name: "What's new" })).toBeInTheDocument();
     const { help } = MESSAGES.en;
-    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(3);
     opensHelp(`How it works: ${help.topics.supersets.title}`, help.topics.supersets.title, "Close");
     opensHelp(`How it works: ${help.topics.muscleMap.title}`, help.topics.muscleMap.title, "Close");
     click("Back");

@@ -663,6 +663,26 @@ export const en: Messages = {
   musclesUnsavedDismiss: "Dismiss",
   dismissMusclesUnsaved: (name) => `Dismiss the notice for ${name}`,
   dismissMusclesUnsavedOthers: "Dismiss the notice for other exercises",
+  myExercises: "My exercises",
+  myExercisesIntro:
+    "The exercises in your routines and your whole history, with the muscles they work. Tap ✎ to correct them.",
+  myExercisesReading:
+    "Reading your routines and your whole history: some exercises may still be missing.",
+  myExercisesHistoryFailed:
+    "We couldn't read your whole history, so some exercises may be missing.",
+  myExercisesRoutinesFailed:
+    "We couldn't read all your routines, so some exercises may be missing.",
+  myExercisesNone:
+    "No exercises yet. They show up here when you add them to a routine or train one.",
+  onlyNotRecognised: "Only the ones not recognised",
+  notRecognisedCount: (count) =>
+    count === 1 ? "1 exercise not recognised" : `${count} exercises not recognised`,
+  allRecognised: "No exercise is left unrecognised.",
+  myExercisesCount: (count) => (count === 1 ? "1 exercise" : `${count} exercises`),
+  musclesUnsavedUnlisted: (count) =>
+    count === 1
+      ? "The change to the muscles of an exercise that is not in this list was not saved."
+      : `The changes to the muscles of ${count} exercises that are not in this list were not saved.`,
   help: {
     topics: {
       timers: {
@@ -714,7 +734,7 @@ export const en: Messages = {
           "Go to “Profile” → “Routines” and tap “New routine”.",
           "Type the “Routine name” and, if you like, “Notes”. Add stages with “Add stage” (up to 10) and exercises with “Add exercise” (up to 15 per stage).",
           "Fill in what you need for each exercise: “Exercise name”, “Reps” (10 or a range like 8 - 10), “Rest” (90 or 1:30), “Weight” in kg or lb, notes and an https “Link”, such as a video.",
-          "As you type a name, the app suggests exercises you already used.",
+          "As you type a name, the app suggests exercises you already used and shows its muscles below; the ✎ corrects them right away, without saving the routine.",
           "Tap “Save routine”. When you open it, each stage shows as a table.",
           "From the routine you can “Train”, “Edit”, “Duplicate”, “Delete” or “Share” it.",
         ],
@@ -855,6 +875,21 @@ export const en: Messages = {
         ],
         example:
           "Bench press, 4 sets: chest 4 sets (primary); triceps and shoulders 2 each (secondary).",
+      },
+      myExercises: {
+        title: "My exercises",
+        summary:
+          "Brings together the exercises in your routines and your whole history, with each one's muscles, to correct them.",
+        steps: [
+          "Go to “Profile” → “My exercises”. You need a connection to see the ones from your whole history.",
+          "Each exercise shows its muscles and where they come from: “automatic” if the app guessed them, “yours” if you set them.",
+          "Turn on “Only the ones not recognised” to see those the app does not recognise and you have not corrected yet.",
+          "Tap an exercise's ✎, mark each muscle as “Primary”, “Secondary” or “No” and tap “Save”: it applies to every session with that name, past and future.",
+          "Names that differ only in capitals, accents or symbols are the same exercise: you see the one you used last.",
+          "In the routine editor, each exercise's muscles and its ✎ are under its name.",
+        ],
+        example:
+          "The app does not recognise Juggling: you tap its ✎, mark Forearms as “Primary”, and from then on it counts in the muscle map.",
       },
     },
     open: (titles) => `Help: ${names.format(titles)}`,

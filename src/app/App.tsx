@@ -16,6 +16,7 @@ import type { HistoryLog, MuscleCorrections } from "../history/application/ports
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
 import { HistoryScreen } from "../history/ui/HistoryScreen";
+import { MyExercisesScreen } from "../history/ui/MyExercisesScreen";
 import { useExerciseCorrections } from "../history/ui/muscleMap/useExerciseCorrections";
 import type { ContactStore } from "../contacts/application/ports";
 import type { Contact } from "../contacts/domain/contact";
@@ -181,7 +182,7 @@ interface AppProps {
 
 /**
  * Settings, How to use, What's new, Privacy, Export my data, the plate calculator, My body, the two QR codes, Contacts, with the blocked list, and Routines, with its view
- * and editor, open from Profile, so its tab stays marked while they are shown. So does adding the
+ * and editor, and My exercises, open from Profile, so its tab stays marked while they are shown. So does adding the
  * person a contact QR stands for.
  */
 type Screen =
@@ -201,7 +202,8 @@ type Screen =
   | "routines"
   | "routineView"
   | "routineEditor"
-  | "routineShare";
+  | "routineShare"
+  | "exercises";
 
 const tabOf = (screen: Screen): Tab =>
   screen === "settings" ||
@@ -219,7 +221,8 @@ const tabOf = (screen: Screen): Tab =>
   screen === "routines" ||
   screen === "routineView" ||
   screen === "routineEditor" ||
-  screen === "routineShare"
+  screen === "routineShare" ||
+  screen === "exercises"
     ? "profile"
     : screen;
 
@@ -244,6 +247,9 @@ const noBlocked: SubscribeToList<BlockedSender> = () => () => undefined;
 /** Where what failed with a saved workout or a routine is said. */
 const WORKOUT_SCREENS: readonly Screen[] = ["timer", "saved"];
 const ROUTINE_ERROR_SCREENS: readonly Screen[] = ["routines", "routineView"];
+
+/** The screens that show the user's muscle corrections (muscle-map D9, D13). */
+const MUSCLE_SCREENS: readonly Screen[] = ["history", "exercises", "routineEditor"];
 
 /** The screens of the Routines section, where routines marked new stay marked (T27). */
 const ROUTINE_SCREENS: readonly Screen[] = [
@@ -415,7 +421,7 @@ export function App({
   const blocked = signingOut || deletion.deleting || otherTabs !== "idle";
   // Read here once (muscle-map D9), so the map repaints at once wherever it is shown.
   const exerciseCorrections = useExerciseCorrections(muscleCorrections, {
-    shown: screen === "history",
+    shown: MUSCLE_SCREENS.includes(screen) && screen,
     blocked,
   });
   /** A workout or a training is running, or the account's session is ending. */
@@ -832,6 +838,13 @@ export function App({
               })
             }
             newRoutineCount={newRoutines.count}
+            onOpenExercises={
+              routines &&
+              exerciseCorrections &&
+              (() => {
+                setScreen("exercises");
+              })
+            }
             onOpenContacts={
               contactStore &&
               (() => {
@@ -1036,6 +1049,7 @@ export function App({
               routine={editedRoutine}
               template={routineTemplate ?? undefined}
               exerciseNames={exerciseNames}
+              corrections={exerciseCorrections}
               onSave={(draft) => {
                 setRoutineFailure(null);
                 // Not awaited: the server never answers offline, and the write is already queued.
@@ -1067,6 +1081,18 @@ export function App({
                 closeRoutineEditor();
               }}
               onCancel={closeRoutineEditor}
+            />
+          )
+        );
+      case "exercises":
+        return (
+          routines &&
+          exerciseCorrections && (
+            <MyExercisesScreen
+              log={history}
+              routines={routines.subscribe}
+              corrections={exerciseCorrections}
+              onBack={openProfile}
             />
           )
         );

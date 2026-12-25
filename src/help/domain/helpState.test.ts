@@ -4,7 +4,7 @@ import { EMPTY_HELP_STATE, parseHelpState, withNewsSeen, withTipDismissed } from
 import { HELP_TOPICS } from "./helpTopic";
 
 describe("the help topics (D1)", () => {
-  it("are the 14 features of S4, in its order", () => {
+  it("are the 14 features of S4, in its order, with My exercises after the muscle map (muscle-map D13)", () => {
     expect(HELP_TOPICS).toEqual([
       "timers",
       "sound",
@@ -15,6 +15,7 @@ describe("the help topics (D1)", () => {
       "history",
       "progress",
       "muscleMap",
+      "myExercises",
       "plates",
       "body",
       "contacts",

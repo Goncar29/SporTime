@@ -6,6 +6,7 @@ import { createFakeDirectoryListing } from "../directory/infrastructure/fakeDire
 import type { HelpTopic } from "../help/domain/helpTopic";
 import { createHistoryDraft } from "../history/domain/historyEntry";
 import { createFakeHistoryLog } from "../history/infrastructure/fakeHistoryLog";
+import { createFakeMuscleCorrections } from "../history/infrastructure/fakeMuscleCorrections";
 import { MESSAGES } from "../i18n/messages";
 import { I18nProvider } from "../i18n/ui/I18nProvider";
 import { createFakeRoutineLibrary } from "../routines/infrastructure/fakeRoutineLibrary";
@@ -53,6 +54,7 @@ async function setup() {
           history={history}
           body={createFakeBodyLog("help")}
           routines={routines}
+          muscleCorrections={createFakeMuscleCorrections("help")}
           directory={createFakeDirectoryListing(me)}
           contactStore={createFakeContactStore(me.id)}
           ownEmail={me.email}
@@ -173,6 +175,14 @@ describe("a help button on each feature's screen (feature-help T4, S4, D2)", () 
     click("Perfil");
     click("Mi cuerpo");
     expectHelpFor("body");
+  });
+
+  it("Mis ejercicios: my exercises", async () => {
+    await setup();
+    click("Perfil");
+    click("Mis ejercicios");
+    await act(() => Promise.resolve());
+    expectHelpFor("myExercises");
   });
 
   it("Contactos and Mi QR de contacto: contacts and sharing", async () => {

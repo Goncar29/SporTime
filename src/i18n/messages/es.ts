@@ -685,6 +685,23 @@ export const es: Messages = {
   musclesUnsavedDismiss: "Cerrar",
   dismissMusclesUnsaved: (name) => `Cerrar el aviso de ${name}`,
   dismissMusclesUnsavedOthers: "Cerrar el aviso de otros ejercicios",
+  myExercises: "Mis ejercicios",
+  myExercisesIntro:
+    "Los ejercicios de tus rutinas y de todo tu historial, con los músculos que trabajan. Toca ✎ para corregirlos.",
+  myExercisesReading: "Leyendo tus rutinas y todo tu historial: todavía pueden faltar ejercicios.",
+  myExercisesHistoryFailed: "No pudimos leer todo tu historial, así que pueden faltar ejercicios.",
+  myExercisesRoutinesFailed: "No pudimos leer todas tus rutinas, así que pueden faltar ejercicios.",
+  myExercisesNone:
+    "Todavía no hay ejercicios. Aparecen aquí cuando los agregas a una rutina o la entrenas.",
+  onlyNotRecognised: "Solo los no reconocidos",
+  notRecognisedCount: (count) =>
+    count === 1 ? "1 ejercicio no reconocido" : `${count} ejercicios no reconocidos`,
+  allRecognised: "No queda ningún ejercicio sin reconocer.",
+  myExercisesCount: (count) => (count === 1 ? "1 ejercicio" : `${count} ejercicios`),
+  musclesUnsavedUnlisted: (count) =>
+    count === 1
+      ? "El cambio en los músculos de un ejercicio que no está en esta lista no se guardó."
+      : `Los cambios en los músculos de ${count} ejercicios que no están en esta lista no se guardaron.`,
   help: {
     topics: {
       timers: {
@@ -739,7 +756,7 @@ export const es: Messages = {
           "Ve a «Perfil» → «Rutinas» y toca «Nueva rutina».",
           "Escribe el «Nombre de la rutina» y, si quieres, «Comentarios». Suma etapas con «Agregar etapa» (hasta 10) y ejercicios con «Agregar ejercicio» (hasta 15 por etapa).",
           "En cada ejercicio completa lo que necesites: «Nombre del ejercicio», «Repeticiones» (10 o un rango como 8 - 10), «Pausa» (90 o 1:30), «Peso» en kg o lb, comentarios y un «Enlace» https, como un video.",
-          "Al escribir un nombre, la app te sugiere ejercicios que ya usaste.",
+          "Al escribir un nombre, la app te sugiere ejercicios que ya usaste y muestra debajo sus músculos; con el ✎ los corriges en el momento, sin guardar la rutina.",
           "Toca «Guardar rutina». Al abrirla, ves cada etapa como una tabla.",
           "Desde la rutina puedes «Entrenar», «Editar», «Duplicar», «Eliminar» o «Compartir».",
         ],
@@ -886,6 +903,21 @@ export const es: Messages = {
         ],
         example:
           "Press banca, 4 series: pecho 4 series (principal); tríceps y hombros, 2 cada uno (secundarios).",
+      },
+      myExercises: {
+        title: "Mis ejercicios",
+        summary:
+          "Reúne los ejercicios de tus rutinas y de todo tu historial, con los músculos de cada uno, para corregirlos.",
+        steps: [
+          "Ve a «Perfil» → «Mis ejercicios». Necesitas conexión para ver los de todo tu historial.",
+          "Cada ejercicio muestra sus músculos y de dónde salen: «automático» si los dedujo la app, «tuyo» si los elegiste tú.",
+          "Activa «Solo los no reconocidos» para ver los que la app no reconoce y todavía no corregiste.",
+          "Toca el ✎ de un ejercicio, marca cada músculo como «Principal», «Secundario» o «No» y toca «Guardar»: se aplica a todas las sesiones con ese nombre, pasadas y futuras.",
+          "Los nombres que solo cambian en mayúsculas, acentos o signos son el mismo ejercicio: ves el que usaste por última vez.",
+          "En el editor de una rutina, los músculos y el ✎ de cada ejercicio están debajo de su nombre.",
+        ],
+        example:
+          "La app no reconoce Malabares: tocas su ✎, marcas Antebrazos como «Principal» y desde entonces cuenta en el mapa muscular.",
       },
     },
     open: (titles) => `Ayuda: ${names.format(titles)}`,

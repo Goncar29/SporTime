@@ -61,12 +61,19 @@ const without = (changes: readonly UnsavedCorrection[], exercise: string) =>
  * The one subscription to the user's corrections (muscle-map D9), for the App to share between
  * screens; undefined without a store. The changes refused are kept here, so one refused after its
  * session was left is still told. The store's listener stops for good after an error, so a failed
- * read stays failed until a new subscription answers (D12 b): one starts each time `shown`
- * becomes true, when the user asks, and with every change.
+ * read stays failed until a new subscription answers (D12 b): one starts each time a screen that
+ * shows them opens, when the user asks, and with every change.
  */
 export function useExerciseCorrections(
   store: MuscleCorrections | undefined,
-  { shown, blocked = false }: { shown: boolean; blocked?: boolean },
+  {
+    shown,
+    blocked = false,
+  }: {
+    /** Whether a screen that shows them is open; its name, when there are several. */
+    shown: boolean | string;
+    blocked?: boolean;
+  },
 ): ExerciseCorrections | undefined {
   const [read, setRead] = useState(LOADING);
   const [attempt, setAttempt] = useState(0);
@@ -106,7 +113,7 @@ export function useExerciseCorrections(
   useEffect(() => store?.subscribeRefused(setRefused), [store]);
 
   useEffect(() => {
-    if (shown) retry();
+    if (shown !== false) retry();
   }, [shown, retry]);
 
   return useMemo(() => {

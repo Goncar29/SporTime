@@ -9,8 +9,9 @@ const at = (day: number, hours = 0, minutes = 0) =>
   new Date(2026, 11, day, hours, minutes).getTime();
 
 describe("the What's new entries (D4, D7)", () => {
-  it("start with supersets and the muscle map, newest first, each on a help topic and dated", () => {
+  it("are my exercises, supersets and the muscle map, newest first, each on a help topic and dated", () => {
     expect(NEWS).toEqual([
+      { id: "2026-12-my-exercises", topic: "myExercises", date: "2026-12-25" },
       { id: "2026-12-supersets", topic: "supersets", date: "2026-12-22" },
       { id: "2026-12-muscle-map", topic: "muscleMap", date: "2026-12-22" },
     ]);

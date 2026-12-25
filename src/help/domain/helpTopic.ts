@@ -12,6 +12,7 @@ export const HELP_TOPICS = [
   "history",
   "progress",
   "muscleMap",
+  "myExercises",
   "plates",
   "body",
   "contacts",

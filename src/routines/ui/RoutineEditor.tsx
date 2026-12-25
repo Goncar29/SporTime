@@ -1,6 +1,12 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { Tip } from "../../help/ui/Tip";
+import { muscleKey } from "../../history/domain/muscles/normalize";
+import { muscleResolver } from "../../history/domain/muscles/resolveMuscles";
+import { MusclesLine } from "../../history/ui/muscleMap/ExerciseMuscles";
+import { MuscleCorrectionDialog } from "../../history/ui/muscleMap/MuscleCorrectionDialog";
+import { UnsavedMuscles } from "../../history/ui/muscleMap/UnsavedMuscles";
+import type { ExerciseCorrections } from "../../history/ui/muscleMap/useExerciseCorrections";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import {
@@ -113,10 +119,17 @@ interface RoutineEditorProps {
    * Exercise names already used, suggested on each exercise's name (T5, S7); without any, none is.
    */
   exerciseNames?: readonly string[];
+  /**
+   * The muscles the user set for their exercises (muscle-map D13), shown under each name and
+   * corrected at once, apart from the routine; without it, no muscles are shown.
+   */
+  corrections?: ExerciseCorrections | undefined;
   /** Called with the routine as stored: empty exercises and stages left out. */
   onSave: (draft: RoutineDraft) => void;
   onCancel: () => void;
 }
+
+const NO_CORRECTIONS: ExerciseCorrections["list"] = [];
 
 const exerciseForm = (key: number, exercise?: Exercise): ExerciseForm => ({
   key,
@@ -155,6 +168,7 @@ export function RoutineEditor({
   routine,
   template,
   exerciseNames,
+  corrections,
   onSave,
   onCancel,
 }: RoutineEditorProps) {
@@ -188,11 +202,18 @@ export function RoutineEditor({
   // of ids that exists and is enabled is focused after the next render.
   const controls = useRef(new Map<string, HTMLInputElement | HTMLButtonElement>());
   const pendingFocus = useRef<string[] | null>(null);
+  const register = useCallback(
+    (id: string, element: HTMLInputElement | HTMLButtonElement | null) => {
+      if (element) controls.current.set(id, element);
+      else controls.current.delete(id);
+    },
+    [],
+  );
   const control = (id: string) => (element: HTMLInputElement | HTMLButtonElement | null) => {
-    if (element) controls.current.set(id, element);
-    else controls.current.delete(id);
+    register(id, element);
   };
-  useLayoutEffect(() => {
+  // Not a layout effect: a dialog that closes gives the focus back in its cleanup, before this.
+  useEffect(() => {
     const ids = pendingFocus.current;
     if (!ids) return;
     pendingFocus.current = null;
@@ -204,6 +225,46 @@ export function RoutineEditor({
       }
     }
   });
+
+  const corrected = corrections?.list ?? NO_CORRECTIONS;
+  const resolve = useMemo(() => muscleResolver(corrected), [corrected]);
+  /** The exercise whose muscles are open, and the ✎ they were opened from. */
+  const [correcting, setCorrecting] = useState<{ name: string; opener: string } | null>(null);
+  const openMuscles = useCallback((exerciseName: string, opener: string) => {
+    setCorrecting({ name: exerciseName, opener });
+  }, []);
+  /** The exercises whose refused correction is already told, by key: once each, in its first row. */
+  const told = new Set<string>();
+  /** What is under an exercise's name: its muscles, and its correction if it was not saved. */
+  const musclesOf = ({ key: rowKey, name: typed }: ExerciseForm) => {
+    if (corrections === undefined) return null;
+    const pencil = `muscles:${rowKey}`;
+    const refused = corrections.unsaved.length === 0 ? "" : muscleKey(typed);
+    const isFirst = refused !== "" && !told.has(refused);
+    told.add(refused);
+    return (
+      <>
+        <MusclesLine
+          id={pencil}
+          name={typed}
+          resolve={resolve}
+          state={corrections.state}
+          onEdit={openMuscles}
+          buttonRef={register}
+        />
+        {isFirst && (
+          <UnsavedMuscles
+            unsaved={corrections.unsaved.filter(({ key }) => key === refused)}
+            nameOf={() => typed.trim()}
+            onDismiss={corrections.dismiss}
+            onDismissed={() => {
+              controls.current.get(pencil)?.focus();
+            }}
+          />
+        )}
+      </>
+    );
+  };
 
   const suggestionsId = useId();
   const hasSuggestions = exerciseNames !== undefined && exerciseNames.length > 0;
@@ -485,6 +546,7 @@ export function RoutineEditor({
                       label={exerciseLabel(exercise, exerciseIndex + 1)}
                       tag={tag}
                       exercise={exercise}
+                      muscles={musclesOf(exercise)}
                       suggestionsId={hasSuggestions ? suggestionsId : undefined}
                       control={(id) => control(`${id}:${exercise.key}`)}
                       canMoveUp={exerciseIndex > 0}
@@ -610,6 +672,19 @@ export function RoutineEditor({
           </button>
         </div>
       </form>
+
+      {/* Outside the form: sending the sheet's own would otherwise save the routine too. */}
+      {corrections !== undefined && correcting !== null && (
+        <MuscleCorrectionDialog
+          view={{ kind: "sheet", name: correcting.name, from: "page" }}
+          resolve={resolve}
+          corrections={corrections}
+          onView={() => {
+            pendingFocus.current = [correcting.opener];
+            setCorrecting(null);
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -729,6 +804,8 @@ interface ExerciseRowProps {
   /** Its place in a group, like A1; only for a grouped exercise. */
   tag?: string;
   exercise: ExerciseForm;
+  /** Its muscles, under its name. */
+  muscles: ReactNode;
   /** The list of names the exercise's name suggests, if any. */
   suggestionsId?: string;
   /** Registers a button that keeps the focus across moves: "up", "down" or "join". */
@@ -747,6 +824,7 @@ function ExerciseRow({
   label,
   tag,
   exercise,
+  muscles,
   suggestionsId,
   control,
   canMoveUp,
@@ -795,6 +873,7 @@ function ExerciseRow({
           <span aria-hidden="true">×</span>
         </button>
       </div>
+      {muscles}
 
       <div className={styles.numbers}>
         <label className={styles.field}>

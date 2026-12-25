@@ -109,6 +109,26 @@ describe("ProfileScreen", () => {
     expect(onOpenBody).not.toHaveBeenCalled();
   });
 
+  it("offers My exercises right after Routines and opens it (muscle-map T4b, D13)", () => {
+    const onOpenRoutines = vi.fn();
+    const onOpenExercises = vi.fn();
+    renderIn("en", { onOpenRoutines, onOpenExercises, onOpenContacts: vi.fn() });
+    const names = items();
+    expect(names.indexOf("My exercises")).toBe(names.indexOf("Routines") + 1);
+    expect(names.indexOf("Contacts")).toBe(names.indexOf("My exercises") + 1);
+    fireEvent.click(screen.getByRole("button", { name: "My exercises" }));
+    expect(onOpenExercises).toHaveBeenCalledTimes(1);
+    expect(onOpenRoutines).not.toHaveBeenCalled();
+  });
+
+  it("names My exercises in Spanish, and offers none without a way to open them", () => {
+    renderIn("es", { onOpenExercises: vi.fn() });
+    expect(screen.getByRole("button", { name: "Mis ejercicios" })).toBeInTheDocument();
+    cleanup();
+    renderIn("es");
+    expect(screen.queryByRole("button", { name: "Mis ejercicios" })).not.toBeInTheDocument();
+  });
+
   it("offers How to use and What's new right after Settings and opens them (feature-help D4, D5)", () => {
     const onOpenGuide = vi.fn();
     const onOpenNews = vi.fn();

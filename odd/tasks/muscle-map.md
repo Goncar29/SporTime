@@ -44,6 +44,13 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - (e) Every refusal the user has not dismissed is kept on the device, whichever visit it came from.
   - (f) While another tab signs out or deletes the account, the sheet and the list cannot be used, like the rest of the app.
   - (g) muscleKey removes only the accents of Latin letters, not the marks that tell letters apart in other scripts (Japanese, Hindi, Thai). Changed now, while no key is stored. Names that differ only in symbols ("Dips +", "Dips -") still share a key; accepted.
+- D13. T4b, "Mis ejercicios" and the routine editor (agent-owned; branch feat/my-exercises from main at a0125e1):
+  - No new Firestore path, rule or document format, and no change to how corrections are stored, sent or refused: both places open the existing sheet (D11) over the one live subscription (D9), and keep D12 whole.
+  - One entry per muscleKey, as a correction applies to all the names that share it. It shows the name used most recently. Names with an empty key cannot be corrected (D8): they are listed without ✎.
+  - "Mis ejercicios" covers all the user's routines and the whole history, not only the newest sessions a screen has loaded. While something is still loading or could not be read, the screen says so: it never passes off a partial list as complete.
+  - Each row shows the exercise's muscles as they apply now, primary and secondary, whether the user set them, and ✎. An unrecognised one says so. "Solo los no reconocidos" keeps those with neither a guess nor a correction; with none left, the screen says it. One just corrected leaves the filtered list after the sheet closes, and the focus goes to a sensible place. Alphabetical order in the app's language.
+  - Routine editor: the muscles line follows the name as it is typed, without storing anything, and is absent while the name is empty. The sheet corrects by name at once, apart from saving the routine, and closing it loses nothing of the routine being edited.
+  - A search box is not included: nobody asked for it.
 
 ## Tasks
 
@@ -54,8 +61,9 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T4a2 (S2, S4, D9, D11) UI: resolver with corrections, ✎ on unassigned exercises and in the muscle panel, the "Músculos de X" sheet, "Revisar músculos de esta sesión", refusals, help topic and README, e2e. Route: worker after T4a1, test-first. Commit: see L12
 - [x] T4a2b (S4, D12) Fix the Judgment Day findings. Route: worker, test-first; risk 1, so verify and native review after. Commit: see L14
 - [x] T4a2c (D12, L15) Last touches from the reviews and the verify. Route: worker, test-first. Commit: see L16
-- [ ] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence:
-- [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
+- [x] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence: see L13-L18; merged as #50 and live
+- [x] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit: 9cef5a2 (Mis ejercicios), 8dafafa (editor)
+- [x] T4b2 (S4, D13) Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence: L21, L22
 
 ## Log
 
@@ -179,3 +187,17 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - "Usar lo detectado por la app" removes both, from the server too. The account was left as it was found: no corrections.
   - Not covered: a real phone, English by eye, two devices at once.
   - Found on the user's real history: "Remo hammer con maquina agarre neutro." was guessed as a hammer curl (biceps). Hammer is also a brand of machines and a grip, so it now counts only together with "curl"; "martillo" alone comes after every row. RED 4 failed / 181 passed; GREEN 185/185.
+- L19 (2026-12-25): T4b starts, after the fixes of silent losses that went first (#51, #52, #53, all live). Decisions in D13.
+- L20 (2026-12-25): T4b by gentle-ai-worker, test-first; reviewed by the parent.
+  - RED: list domain 5/5, screen 19/20, editor 12/12; 28 rules broken one by one, each caught. GREEN: unit 3087/3087, e2e 82/82, its own emulator spec 1/1 (25 routines, 1,000 sessions, a correction, offline and retry).
+  - The sheet, its ✎ and the notices of refused changes moved to shared components (ExerciseMuscles, UnsavedMuscles). In the editor the sheet is outside the routine's form: inside, saving it saved the routine too.
+  - Performance, Chrome at a quarter of the CPU, 1,000 sessions: a key typed in a routine of 150 exercises takes 67-71 ms, 66-67 before; the list opens in about 0.6 s.
+  - Agent-owned: a routine's names count from its creation, as edits store no date; names without a key stay in the filter; the editor tells only refused corrections of its own exercises. The help tests pinned the exact news and topics, and were extended for the new entry (2026-12-25).
+  - Known: each opening of the list reads every session from the server, one read each; with more than 20 routines, a count read from the cache could be low for a moment.
+- L21 (2026-12-25): Independent verify at a6449c1: fit for release. History's session detail gives the same DOM, focus and storage as production over 770 steps, and the editor over 552 but for the new lines; 192 corrections changed neither the form nor the routine; 28 of 31 mutations caught.
+  - Fixed, with a test that failed first: closing the sheet in the editor gave the focus back to the field focused before when the browser does not focus a clicked button, as Safari does. The order by language has a test now.
+  - Accepted, low: the two limits already known (a count low for a moment, and a routine's names counted from its creation).
+  - Suites: e2e 82/82, emulator e2e 97/97. The help test that opens every topic went over 5 s on a busy machine and has more time (4615143).
+- L22 (2026-12-25): On d3e40e4: unit 3089/3089, e2e 82/82; the emulator suite, 97/97, ran before the focus fix.
+  - Native review: the whole exceeds its size, so it reviewed two review-only commits with exactly this branch's production code and none of its tests. Both approved. Advisories: no tests (due to the split); and a correction refused after its row was renamed is not told in the editor, accepted as History and My exercises tell it until dismissed.
+  - hosting:pruebas serves it (index-CBl0Ga2N.js, 106 files identical to the build). Brave at 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firestore: 9 of 9, after a first run stopped by the script itself, which did not add a stage. What's new was told once; the list has the user's 19 exercises, one not recognised ("Landmine rotacion."); correcting in the editor kept the routine as it was; the filter, going back to the guess, History's sheet, and offline with Try again. The 19 exercises were the same before and after. Not proven: a phone, Safari.

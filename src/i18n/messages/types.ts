@@ -733,6 +733,21 @@ export interface Messages {
   musclesUnsavedDismiss: string;
   dismissMusclesUnsaved(name: string): string;
   dismissMusclesUnsavedOthers: string;
+  /** "My exercises" (muscle-map D13): every exercise of the user's routines and whole history. */
+  myExercises: string;
+  myExercisesIntro: string;
+  /** Said while the list may lack some: still being read, or part of it could not be. */
+  myExercisesReading: string;
+  myExercisesHistoryFailed: string;
+  myExercisesRoutinesFailed: string;
+  myExercisesNone: string;
+  /** The filter that leaves those with neither a guess nor a correction, and what it leaves. */
+  onlyNotRecognised: string;
+  notRecognisedCount(count: number): string;
+  allRecognised: string;
+  myExercisesCount(count: number): string;
+  /** `musclesUnsavedOthers` for the exercises that are not in "My exercises". */
+  musclesUnsavedUnlisted(count: number): string;
   /** Help for the features (feature-help T1). */
   help: HelpMessages;
 }

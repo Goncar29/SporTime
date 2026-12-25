@@ -31,6 +31,8 @@ interface ProfileScreenProps {
   onOpenRoutines?: () => void;
   /** How many received routines are new (T27); none is shown while unknown (null) or zero. */
   newRoutineCount?: number | null;
+  /** Without it, the user's exercises and their muscles are not offered (muscle-map D13). */
+  onOpenExercises?: () => void;
   /** Without it, the Contacts section is not offered. */
   onOpenContacts?: () => void;
   /** How many contacts there are; null while unknown, so none is shown. */
@@ -54,6 +56,7 @@ export function ProfileScreen({
   onOpenShareContact,
   onOpenRoutines,
   newRoutineCount = null,
+  onOpenExercises,
   onOpenContacts,
   contactCount = null,
   findByEmail,
@@ -87,6 +90,12 @@ export function ProfileScreen({
             aria-label={newRoutineCount ? t.routinesMenuLabel(newRoutineCount) : undefined}
           >
             {newRoutineCount ? t.routinesMenuItem(newRoutineCount) : t.routines}
+            <Chevron />
+          </button>
+        )}
+        {onOpenExercises && (
+          <button className={profile.item} onClick={onOpenExercises}>
+            {t.myExercises}
             <Chevron />
           </button>
         )}

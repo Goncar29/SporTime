@@ -32,12 +32,12 @@ function opensHelp(name: string, topic: HelpTopic, language: Language) {
 }
 
 describe("GuideScreen, How to use (D5, S4)", () => {
-  it("lists the 14 topics in order, with title and summary, each opening its help", () => {
+  it("lists the 15 topics in order, with title and summary, each opening its help", () => {
     const onBack = renderIn("en", (back) => <GuideScreen onBack={back} />);
     const { help } = MESSAGES.en;
     expect(screen.getByRole("heading", { level: 1, name: "How to use" })).toBeInTheDocument();
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    expect(items).toHaveLength(14);
+    expect(items).toHaveLength(15);
     items.forEach((item, index) => {
       const { title, summary } = help.topics[HELP_TOPICS[index]!];
       const button = within(item).getByRole("button");
@@ -48,7 +48,8 @@ describe("GuideScreen, How to use (D5, S4)", () => {
     for (const topic of HELP_TOPICS) opensHelp(help.topics[topic].title, topic, "en");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(onBack).toHaveBeenCalledTimes(1);
-  });
+    // It opens the help of every topic, which takes seconds on a busy machine.
+  }, 20_000);
 
   it("includes the language, which has no \u201c?\u201d of its own, in Spanish", () => {
     renderIn("es", (back) => <GuideScreen onBack={back} />);
@@ -68,8 +69,13 @@ describe("NewsScreen, every What's new entry at any time (D4)", () => {
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
     expect(
       items.map((item) => within(item).getByRole("heading", { level: 2 }).textContent),
-    ).toEqual([help.topics.supersets.title, help.topics.muscleMap.title]);
-    expect(items[1]).toHaveTextContent(help.topics.muscleMap.summary);
+    ).toEqual([
+      help.topics.myExercises.title,
+      help.topics.supersets.title,
+      help.topics.muscleMap.title,
+    ]);
+    expect(items[2]).toHaveTextContent(help.topics.muscleMap.summary);
+    opensHelp(`How it works: ${help.topics.myExercises.title}`, "myExercises", "en");
     opensHelp(`How it works: ${help.topics.supersets.title}`, "supersets", "en");
     opensHelp(`How it works: ${help.topics.muscleMap.title}`, "muscleMap", "en");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));

@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type Ref,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -20,42 +19,22 @@ import {
 import type { ExerciseSets, MuscleRole } from "../../domain/muscles/muscleLoad";
 import { muscleKey } from "../../domain/muscles/normalize";
 import type { ResolvedMuscles } from "../../domain/muscles/resolveMuscles";
+import { EditMusclesButton, ExerciseItem, exerciseListClass, ROLES } from "./ExerciseMuscles";
 import styles from "./MuscleCorrectionDialog.module.css";
 import type { CorrectionsState, ExerciseCorrections } from "./useExerciseCorrections";
 
-interface EditMusclesButtonProps {
-  /** The exercise's name, as written. */
-  name: string;
-  onEdit: () => void;
-  ref?: Ref<HTMLButtonElement> | undefined;
-}
-
-/** The ✎ next to an exercise, which opens its muscles (muscle-map D11). */
-export function EditMusclesButton({ name, onEdit, ref }: EditMusclesButtonProps) {
-  const { t } = useI18n();
-  return (
-    <button
-      ref={ref}
-      type="button"
-      className={styles.pencil}
-      aria-label={t.editMuscles(isolate(name))}
-      aria-haspopup="dialog"
-      onClick={onEdit}
-    >
-      <span aria-hidden="true">✎</span>
-    </button>
-  );
-}
-
-/** What the dialog shows: the session's exercises, or the sheet of one of them. */
+/**
+ * What the dialog shows: the session's exercises, or the sheet of one, opened from that list or
+ * from a ✎ on the page: the map, My exercises or the routine editor (D13).
+ */
 export type CorrectionView =
   /** `focus` is the key of the exercise whose ✎ gets the focus, when coming back from its sheet. */
-  { kind: "list"; focus?: string } | { kind: "sheet"; name: string; from: "list" | "map" };
+  { kind: "list"; focus?: string } | { kind: "sheet"; name: string; from: "list" | "page" };
 
 interface MuscleCorrectionDialogProps {
   view: CorrectionView;
-  /** The session's exercises, in its order. */
-  exercises: readonly ExerciseSets[];
+  /** The session's exercises, in its order; without them there is no list to show. */
+  exercises?: readonly ExerciseSets[];
   resolve: (name: string) => ResolvedMuscles | undefined;
   corrections: ExerciseCorrections;
   /** Changes what is shown; null closes the dialog. */
@@ -71,14 +50,14 @@ interface FocusStart {
 /**
  * The one dialog to correct muscles (muscle-map D11), with two views: the session's exercises and
  * the sheet of one. A sheet opened from the list goes back to it, on that exercise's ✎; one opened
- * from the map closes. Each view is a Modal of its own, so it is announced by its title and starts
+ * from the page closes. Each view is a Modal of its own, so it is announced by its title and starts
  * at the top; at the end of the page, so the tab bar never covers it (as HelpDialog). That is
  * outside what the App blocks while the account's session ends, so it is blocked here (D12 f), and
  * stays as it was in case the session does not end.
  */
 export function MuscleCorrectionDialog({
   view,
-  exercises,
+  exercises = [],
   resolve,
   corrections,
   onView,
@@ -165,8 +144,6 @@ export function MuscleCorrectionDialog({
   );
 }
 
-const ROLES = ["primary", "secondary"] as const;
-
 interface SessionExercisesProps {
   focus: string | undefined;
   start: FocusStart;
@@ -228,35 +205,11 @@ function SessionExercises({
           </button>
         </div>
       )}
-      <ul className={styles.exercises}>
+      <ul className={exerciseListClass}>
         {exercises.map(({ name }) => {
           const key = muscleKey(name);
-          const muscles = resolve(name);
           return (
-            <li key={key} className={styles.exercise}>
-              <div className={styles.exerciseText}>
-                <bdi className={styles.name} data-part="name">
-                  {name}
-                </bdi>
-                {muscles &&
-                  ROLES.filter((role) => muscles[role].length > 0).map((role) => (
-                    <span key={role} data-part={role}>
-                      {t.muscleRoles[role]}:{" "}
-                      {MUSCLE_GROUPS.filter((group) => muscles[role].includes(group))
-                        .map((group) => t.muscleGroups[group])
-                        .join(", ")}
-                    </span>
-                  ))}
-                {!unread && (
-                  <span className={styles.source} data-part="source">
-                    {muscles === undefined
-                      ? t.musclesNotRecognised
-                      : muscles.corrected
-                        ? t.musclesYours
-                        : t.musclesAutomatic}
-                  </span>
-                )}
-              </div>
+            <ExerciseItem key={key} name={name} muscles={resolve(name)} unread={unread}>
               {key !== "" && (
                 <EditMusclesButton
                   ref={key === focused ? start.set : undefined}
@@ -266,7 +219,7 @@ function SessionExercises({
                   }}
                 />
               )}
-            </li>
+            </ExerciseItem>
           );
         })}
       </ul>
