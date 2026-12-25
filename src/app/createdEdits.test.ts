@@ -1874,6 +1874,14 @@ describe.each(every)("what is known of an edit already made, in %s (D4, S4)", (_
   });
 });
 
+/** What may pass, a failure that is not Firestore's included. */
+const errorsForNow = [
+  ...(["unavailable", "resource-exhausted", "unauthenticated", "aborted", "unknown"] as const).map(
+    (code) => new FirebaseError(code, "for now"),
+  ),
+  new Error("not an answer"),
+];
+
 describe.each(every)("an edit held here, as the review found it, in %s (T1c)", (_name, feature) => {
   const { path, openTab, reload, onServer, reset, stalledOver, notReadyOver, writes } =
     forFeature(feature);
@@ -1922,7 +1930,7 @@ describe.each(every)("an edit held here, as the review found it, in %s (T1c)", (
   });
 
   it("whose question the server refuses for good ends as refused, once, and is not asked again (S4)", async () => {
-    for (const code of ["permission-denied", "unauthenticated", "failed-precondition"]) {
+    for (const code of ["permission-denied", "failed-precondition", "invalid-argument"]) {
       for (const closed of [false, true]) {
         reset();
         const said = `${code} ${String(closed)}`;
@@ -1979,13 +1987,11 @@ describe.each(every)("an edit held here, as the review found it, in %s (T1c)", (
     ]);
   });
 
-  it("whose question is lost with the connection is asked again until it is answered (S3)", async () => {
+  it.each(errorsForNow)("is kept and asked about again after %s (S3)", async (error) => {
     const tab = stalledOver();
     const edited = outcomeOf(tab.edit("x", "2"));
     await settle();
-    const asked = vi
-      .spyOn(firestoreModule, "getDocFromServer")
-      .mockRejectedValue(new FirebaseError("unavailable", "offline"));
+    const asked = vi.spyOn(firestoreModule, "getDocFromServer").mockRejectedValue(error);
     device.start();
     await settle();
     expect(asked.mock.calls.length).toBeGreaterThan(1);
