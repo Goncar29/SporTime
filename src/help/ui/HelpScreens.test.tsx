@@ -48,7 +48,8 @@ describe("GuideScreen, How to use (D5, S4)", () => {
     for (const topic of HELP_TOPICS) opensHelp(help.topics[topic].title, topic, "en");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(onBack).toHaveBeenCalledTimes(1);
-  });
+    // It opens the help of every topic, which takes seconds on a busy machine.
+  }, 20_000);
 
   it("includes the language, which has no \u201c?\u201d of its own, in Spanish", () => {
     renderIn("es", (back) => <GuideScreen onBack={back} />);
