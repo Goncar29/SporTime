@@ -62,7 +62,8 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
 - [x] T4a2b (S4, D12) Fix the Judgment Day findings. Route: worker, test-first; risk 1, so verify and native review after. Commit: see L14
 - [x] T4a2c (D12, L15) Last touches from the reviews and the verify. Route: worker, test-first. Commit: see L16
 - [x] T4a3 (S4) Judgment Day over T4a, pruebas (rules need the user's OK first), device check, PR A. Route: parent. Evidence: see L13-L18; merged as #50 and live
-- [ ] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit:
+- [x] T4b (S4, D6) PR B: a muscles line with ✎ under each exercise name in the routine editor; "Mis ejercicios" in Profile listing every distinct exercise name from routines and history, with a "Solo los no reconocidos" filter. Route: worker, test-first. Commit: 9cef5a2 (Mis ejercicios), 8dafafa (editor)
+- [ ] T4b2 (S4, D13) Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
 
@@ -187,3 +188,9 @@ Branch: feat/muscle-map, from main at 3e053f4. This is feature 9 of the roadmap;
   - Not covered: a real phone, English by eye, two devices at once.
   - Found on the user's real history: "Remo hammer con maquina agarre neutro." was guessed as a hammer curl (biceps). Hammer is also a brand of machines and a grip, so it now counts only together with "curl"; "martillo" alone comes after every row. RED 4 failed / 181 passed; GREEN 185/185.
 - L19 (2026-12-25): T4b starts, after the fixes of silent losses that went first (#51, #52, #53, all live). Decisions in D13.
+- L20 (2026-12-25): T4b by gentle-ai-worker, test-first; reviewed by the parent.
+  - RED: list domain 5/5, screen 19/20, editor 12/12; 28 rules broken one by one, each caught. GREEN: unit 3087/3087, e2e 82/82, its own emulator spec 1/1 (25 routines, 1,000 sessions, a correction, offline and retry).
+  - The sheet, its ✎ and the notices of refused changes moved to shared components (ExerciseMuscles, UnsavedMuscles). In the editor the sheet is outside the routine's form: inside, saving it saved the routine too.
+  - Performance, Chrome at a quarter of the CPU, 1,000 sessions: a key typed in a routine of 150 exercises takes 67-71 ms, 66-67 before; the list opens in about 0.6 s.
+  - Agent-owned: a routine's names count from its creation, as edits store no date; names without a key stay in the filter; the editor tells only refused corrections of its own exercises. The help tests pinned the exact news and topics, and were extended for the new entry (2026-12-25).
+  - Known: each opening of the list reads every session from the server, one read each; with more than 20 routines, a count read from the cache could be low for a moment.
