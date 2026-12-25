@@ -1,0 +1,124 @@
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
+import { isolate } from "../../../i18n/messages/isolate";
+import { useI18n } from "../../../i18n/ui/I18nProvider";
+import { MUSCLE_GROUPS } from "../../domain/muscles/muscleGroups";
+import type { ResolvedMuscles } from "../../domain/muscles/resolveMuscles";
+import styles from "./ExerciseMuscles.module.css";
+
+/** An exercise's name, muscles and ✎, the same wherever they are shown (muscle-map D11, D13). */
+
+export const ROLES = ["primary", "secondary"] as const;
+
+interface EditMusclesButtonProps {
+  /** The exercise's name, as written. */
+  name: string;
+  onEdit: () => void;
+  ref?: Ref<HTMLButtonElement> | undefined;
+}
+
+/** The ✎ next to an exercise, which opens its muscles (muscle-map D11). */
+export function EditMusclesButton({ name, onEdit, ref }: EditMusclesButtonProps) {
+  const { t } = useI18n();
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={styles.pencil}
+      aria-label={t.editMuscles(isolate(name))}
+      aria-haspopup="dialog"
+      onClick={onEdit}
+    >
+      <span aria-hidden="true">✎</span>
+    </button>
+  );
+}
+
+interface TrackedPencilProps {
+  name: string;
+  /** What this ✎ is kept by in `buttons`, while it is shown. */
+  id: string;
+  buttons: Map<string, HTMLButtonElement>;
+  /** Called when this ✎ goes while it has the focus, just before it does. */
+  onLost: () => void;
+  onEdit: () => void;
+}
+
+/**
+ * A ✎ that correcting its exercise may take away, now or once the store repaints: the focus then
+ * goes where `onLost` puts it, never to the top of the page.
+ */
+export function TrackedPencil({ name, id, buttons, onLost, onEdit }: TrackedPencilProps) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const onLostRef = useRef(onLost);
+  useLayoutEffect(() => {
+    onLostRef.current = onLost;
+  });
+  useLayoutEffect(() => {
+    const button = ref.current;
+    if (button === null) return undefined;
+    buttons.set(id, button);
+    return () => {
+      if (buttons.get(id) === button) buttons.delete(id);
+      if (document.activeElement === button) onLostRef.current();
+    };
+  }, [buttons, id]);
+  return <EditMusclesButton ref={ref} name={name} onEdit={onEdit} />;
+}
+
+interface MusclesTextProps {
+  /** What applies now: a correction, the app's guess, or nothing. */
+  muscles: ResolvedMuscles | undefined;
+  /** The corrections are not read, so where the muscles come from is not known (D12 a). */
+  unread: boolean;
+}
+
+/** An exercise's muscles by role, and whether they are the user's, guessed or not known. */
+export function MusclesText({ muscles, unread }: MusclesTextProps) {
+  const { t } = useI18n();
+  return (
+    <>
+      {muscles &&
+        ROLES.filter((role) => muscles[role].length > 0).map((role) => (
+          <span key={role} data-part={role}>
+            {t.muscleRoles[role]}:{" "}
+            {MUSCLE_GROUPS.filter((group) => muscles[role].includes(group))
+              .map((group) => t.muscleGroups[group])
+              .join(", ")}
+          </span>
+        ))}
+      {!unread && (
+        <span className={styles.source} data-part="source">
+          {muscles === undefined
+            ? t.musclesNotRecognised
+            : muscles.corrected
+              ? t.musclesYours
+              : t.musclesAutomatic}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** A list of `ExerciseItem`, one under the other. */
+export const exerciseListClass = styles.exercises;
+
+interface ExerciseItemProps extends MusclesTextProps {
+  name: string;
+  /** Its ✎, if it can be corrected. */
+  children?: ReactNode;
+}
+
+/** An exercise in a list of them: its name, its muscles and its ✎. */
+export function ExerciseItem({ name, muscles, unread, children }: ExerciseItemProps) {
+  return (
+    <li className={styles.exercise}>
+      <div className={styles.exerciseText}>
+        <bdi className={styles.name} data-part="name">
+          {name}
+        </bdi>
+        <MusclesText muscles={muscles} unread={unread} />
+      </div>
+      {children}
+    </li>
+  );
+}

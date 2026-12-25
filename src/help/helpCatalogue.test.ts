@@ -92,6 +92,23 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
       expect(text).toContain(quoted(label));
   });
 
+  it("names My exercises' own controls exactly as they are shown (muscle-map D13)", () => {
+    const { title, steps } = t.help.topics.myExercises;
+    const text = steps.join(" ");
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    expect(title).toBe(t.myExercises);
+    expect(text).toContain("✎");
+    for (const label of [
+      t.profile,
+      t.myExercises,
+      t.onlyNotRecognised,
+      t.musclesAutomatic,
+      t.musclesYours,
+      t.musclesSave,
+    ])
+      expect(text).toContain(quoted(label));
+  });
+
   it("titles each topic as its feature is named in the app", () => {
     expect(t.help.topics.muscleMap.title).not.toBe(t.musclesWorked);
   });

@@ -9,7 +9,7 @@ import type { HelpState } from "../domain/helpState";
 import { HelpStoreProvider } from "./HelpStoreProvider";
 import { WhatsNew } from "./WhatsNew";
 
-const ALL = ["2026-12-supersets", "2026-12-muscle-map"];
+const ALL = ["2026-12-my-exercises", "2026-12-supersets", "2026-12-muscle-map"];
 
 /** A store kept in memory, as localStorage keeps it between visits. */
 function memoryStore(initial: string | null = null) {
@@ -27,7 +27,7 @@ const seen = (...news: string[]) => JSON.stringify({ tips: [], news });
 
 /** An account from before the entries, and one created on their day (local time, D7). */
 const EXISTING = new Date(2026, 0, 15).getTime();
-const NEW = new Date(2026, 11, 22, 10).getTime();
+const NEW = new Date(2026, 11, 25, 10).getTime();
 
 function renderSheet(
   store: HelpStore,
@@ -62,7 +62,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
     const memory = memoryStore();
     renderSheet(memory.store);
     const sheet = screen.getByRole("dialog", { name: "What's new" });
-    expect(within(sheet).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(3);
     fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(memory.news()).toEqual(ALL);
   });
@@ -90,7 +90,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
   });
 
   it("lists only the unseen entries, with title, summary and How it works, until closed", () => {
-    const memory = memoryStore(seen("2026-12-muscle-map"));
+    const memory = memoryStore(seen("2026-12-my-exercises", "2026-12-muscle-map"));
     const { unmount } = renderSheet(memory.store);
     const { supersets } = MESSAGES.en.help.topics;
     const sheet = screen.getByRole("dialog", { name: "What's new" });
@@ -107,7 +107,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
     // Focus starts on Close.
     expect(within(sheet).getByRole("button", { name: "Close" })).toHaveFocus();
     // Not seen until it is closed.
-    expect(memory.news()).toEqual(["2026-12-muscle-map"]);
+    expect(memory.news()).toEqual(["2026-12-my-exercises", "2026-12-muscle-map"]);
 
     // Shown again on the next start while it was not closed.
     unmount();
@@ -119,7 +119,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
     const memory = memoryStore(seen());
     const { unmount } = renderSheet(memory.store);
     const sheet = screen.getByRole("dialog", { name: "What's new" });
-    expect(within(sheet).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(3);
     fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(memory.news()).toEqual(ALL);
@@ -201,7 +201,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
   });
 
   it("says it in Spanish", () => {
-    const memory = memoryStore(seen("2026-12-supersets"));
+    const memory = memoryStore(seen("2026-12-my-exercises", "2026-12-supersets"));
     renderSheet(memory.store, { language: "es" });
     const { muscleMap } = MESSAGES.es.help.topics;
     const sheet = screen.getByRole("dialog", { name: "Novedades" });
@@ -210,6 +210,6 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
       within(sheet).getByRole("button", { name: `Cómo funciona: ${muscleMap.title}` }),
     ).toHaveTextContent("Cómo funciona");
     fireEvent.click(within(sheet).getByRole("button", { name: "Cerrar" }));
-    expect(memory.news()).toEqual(["2026-12-supersets", "2026-12-muscle-map"]);
+    expect(memory.news()).toEqual(ALL);
   });
 });

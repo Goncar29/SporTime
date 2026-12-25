@@ -1,31 +1,18 @@
-import {
-  Fragment,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { HelpButton } from "../../../help/ui/HelpButton";
 import { Tip } from "../../../help/ui/Tip";
-import { isolate } from "../../../i18n/messages/isolate";
 import { useI18n } from "../../../i18n/ui/I18nProvider";
 import routineStyles from "../../../routines/ui/RoutineView.module.css";
-import { storeFailureReason } from "../../../shared/ui/storeFailure";
 import { MUSCLE_GROUPS, type MuscleGroupId } from "../../domain/muscles/muscleGroups";
 import { exercisesOfSession, sessionMuscleLoad, toLevels } from "../../domain/muscles/muscleLoad";
 import { muscleKey } from "../../domain/muscles/normalize";
 import { muscleResolver } from "../../domain/muscles/resolveMuscles";
 import type { RoutineSessionDraft } from "../../domain/routineSession";
-import {
-  EditMusclesButton,
-  MuscleCorrectionDialog,
-  type CorrectionView,
-} from "./MuscleCorrectionDialog";
+import { TrackedPencil } from "./ExerciseMuscles";
+import { MuscleCorrectionDialog, type CorrectionView } from "./MuscleCorrectionDialog";
 import { MuscleMap, MuscleScale } from "./MuscleMap";
 import styles from "./SessionMuscles.module.css";
+import { UnsavedMuscles } from "./UnsavedMuscles";
 import type { ExerciseCorrections } from "./useExerciseCorrections";
 
 interface SessionMusclesProps {
@@ -96,43 +83,20 @@ export function SessionMuscles({ session, corrections }: SessionMusclesProps) {
     const key = muscleKey(name);
     if (corrections === undefined || key === "") return null;
     return (
-      <MapPencil
+      <TrackedPencil
         name={name}
+        id={key}
         buttons={pencils.current}
-        fallback={reviewRef}
+        onLost={() => {
+          reviewRef.current?.focus({ preventScroll: true });
+        }}
         onEdit={() => {
           openedBy.current = key;
-          setView({ kind: "sheet", name, from: "map" });
+          setView({ kind: "sheet", name, from: "page" });
         }}
       />
     );
   };
-
-  /** The changes refused: one notice for each exercise of this session, one for all the rest. */
-  const notices: { keys: string[]; text: string; dismiss: string }[] = [];
-  const others: string[] = [];
-  for (const { key, kind } of corrections?.unsaved ?? []) {
-    const name = exercises.find((exercise) => muscleKey(exercise.name) === key)?.name;
-    if (name === undefined) {
-      others.push(key);
-      continue;
-    }
-    // The shared reason for "not found" speaks of a workout, which this is not.
-    const reason = kind === undefined || kind === "notFound" ? null : storeFailureReason(t, kind);
-    const said = t.musclesUnsaved(isolate(name));
-    notices.push({
-      keys: [key],
-      text: reason === null ? said : `${said} ${reason}`,
-      dismiss: t.dismissMusclesUnsaved(isolate(name)),
-    });
-  }
-  if (others.length > 0) {
-    notices.push({
-      keys: others,
-      text: t.musclesUnsavedOthers(others.length),
-      dismiss: t.dismissMusclesUnsavedOthers,
-    });
-  }
 
   return (
     <section className={`${routineStyles.stage} ${styles.section}`} aria-labelledby={headingId}>
@@ -143,25 +107,17 @@ export function SessionMuscles({ session, corrections }: SessionMusclesProps) {
         </h2>
         <HelpButton ref={helpRef} topic="muscleMap" />
       </div>
-      {notices.map(({ keys, text, dismiss }) => (
-        <div key={keys[0]} className={styles.notice}>
-          <p className={routineStyles.error} role="alert">
-            {text}
-          </p>
-          <button
-            type="button"
-            className={styles.close}
-            aria-label={dismiss}
-            onClick={() => {
-              keys.forEach((key) => corrections?.dismiss(key));
-              // The notice goes with its button.
-              reviewRef.current?.focus();
-            }}
-          >
-            {t.musclesUnsavedDismiss}
-          </button>
-        </div>
-      ))}
+      {corrections !== undefined && (
+        <UnsavedMuscles
+          unsaved={corrections.unsaved}
+          nameOf={(key) => exercises.find(({ name }) => muscleKey(name) === key)?.name}
+          others={(count) => t.musclesUnsavedOthers(count)}
+          onDismiss={corrections.dismiss}
+          onDismissed={() => {
+            reviewRef.current?.focus();
+          }}
+        />
+      )}
       <Tip
         id="muscle-map-tap"
         text={t.help.tips.muscleMap}
@@ -299,32 +255,4 @@ export function SessionMuscles({ session, corrections }: SessionMusclesProps) {
       )}
     </section>
   );
-}
-
-interface MapPencilProps {
-  name: string;
-  /** Where this ✎ is kept, by its exercise's key, while it is shown. */
-  buttons: Map<string, HTMLButtonElement>;
-  /** What gets the focus if this ✎ goes while it has it. */
-  fallback: RefObject<HTMLButtonElement | null>;
-  onEdit: () => void;
-}
-
-/**
- * An exercise's ✎ on the map's section. Correcting the exercise may take it away, now or once the
- * store repaints: the focus then goes to what stays, never to the top of the page.
- */
-function MapPencil({ name, buttons, fallback, onEdit }: MapPencilProps) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const key = muscleKey(name);
-  useLayoutEffect(() => {
-    const button = ref.current;
-    if (button === null) return undefined;
-    buttons.set(key, button);
-    return () => {
-      if (buttons.get(key) === button) buttons.delete(key);
-      if (document.activeElement === button) fallback.current?.focus({ preventScroll: true });
-    };
-  }, [buttons, fallback, key]);
-  return <EditMusclesButton ref={ref} name={name} onEdit={onEdit} />;
 }

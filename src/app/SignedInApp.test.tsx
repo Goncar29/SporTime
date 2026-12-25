@@ -709,7 +709,7 @@ describe("What's new for the signed-in account (feature-help T5, D7)", () => {
 
   it("shows nothing to an account created on the entries' day", () => {
     const { report } = setup();
-    report({ ...person("alice"), createdAt: new Date(2026, 11, 22, 12).getTime() });
+    report({ ...person("alice"), createdAt: new Date(2026, 11, 25, 12).getTime() });
     expect(sheet()).not.toBeInTheDocument();
   });
 });
