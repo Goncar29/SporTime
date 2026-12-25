@@ -734,7 +734,7 @@ export const en: Messages = {
           "Go to “Profile” → “Routines” and tap “New routine”.",
           "Type the “Routine name” and, if you like, “Notes”. Add stages with “Add stage” (up to 10) and exercises with “Add exercise” (up to 15 per stage).",
           "Fill in what you need for each exercise: “Exercise name”, “Reps” (10 or a range like 8 - 10), “Rest” (90 or 1:30), “Weight” in kg or lb, notes and an https “Link”, such as a video.",
-          "As you type a name, the app suggests exercises you already used.",
+          "As you type a name, the app suggests exercises you already used and shows its muscles below; the ✎ corrects them right away, without saving the routine.",
           "Tap “Save routine”. When you open it, each stage shows as a table.",
           "From the routine you can “Train”, “Edit”, “Duplicate”, “Delete” or “Share” it.",
         ],
@@ -886,6 +886,7 @@ export const en: Messages = {
           "Turn on “Only the ones not recognised” to see those the app does not recognise and you have not corrected yet.",
           "Tap an exercise's ✎, mark each muscle as “Primary”, “Secondary” or “No” and tap “Save”: it applies to every session with that name, past and future.",
           "Names that differ only in capitals, accents or symbols are the same exercise: you see the one you used last.",
+          "In the routine editor, each exercise's muscles and its ✎ are under its name.",
         ],
         example:
           "The app does not recognise Juggling: you tap its ✎, mark Forearms as “Primary”, and from then on it counts in the muscle map.",

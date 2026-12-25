@@ -249,7 +249,7 @@ const WORKOUT_SCREENS: readonly Screen[] = ["timer", "saved"];
 const ROUTINE_ERROR_SCREENS: readonly Screen[] = ["routines", "routineView"];
 
 /** The screens that show the user's muscle corrections (muscle-map D9, D13). */
-const MUSCLE_SCREENS: readonly Screen[] = ["history", "exercises"];
+const MUSCLE_SCREENS: readonly Screen[] = ["history", "exercises", "routineEditor"];
 
 /** The screens of the Routines section, where routines marked new stay marked (T27). */
 const ROUTINE_SCREENS: readonly Screen[] = [
@@ -1049,6 +1049,7 @@ export function App({
               routine={editedRoutine}
               template={routineTemplate ?? undefined}
               exerciseNames={exerciseNames}
+              corrections={exerciseCorrections}
               onSave={(draft) => {
                 setRoutineFailure(null);
                 // Not awaited: the server never answers offline, and the write is already queued.

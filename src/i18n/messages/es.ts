@@ -756,7 +756,7 @@ export const es: Messages = {
           "Ve a «Perfil» → «Rutinas» y toca «Nueva rutina».",
           "Escribe el «Nombre de la rutina» y, si quieres, «Comentarios». Suma etapas con «Agregar etapa» (hasta 10) y ejercicios con «Agregar ejercicio» (hasta 15 por etapa).",
           "En cada ejercicio completa lo que necesites: «Nombre del ejercicio», «Repeticiones» (10 o un rango como 8 - 10), «Pausa» (90 o 1:30), «Peso» en kg o lb, comentarios y un «Enlace» https, como un video.",
-          "Al escribir un nombre, la app te sugiere ejercicios que ya usaste.",
+          "Al escribir un nombre, la app te sugiere ejercicios que ya usaste y muestra debajo sus músculos; con el ✎ los corriges en el momento, sin guardar la rutina.",
           "Toca «Guardar rutina». Al abrirla, ves cada etapa como una tabla.",
           "Desde la rutina puedes «Entrenar», «Editar», «Duplicar», «Eliminar» o «Compartir».",
         ],
@@ -914,6 +914,7 @@ export const es: Messages = {
           "Activa «Solo los no reconocidos» para ver los que la app no reconoce y todavía no corregiste.",
           "Toca el ✎ de un ejercicio, marca cada músculo como «Principal», «Secundario» o «No» y toca «Guardar»: se aplica a todas las sesiones con ese nombre, pasadas y futuras.",
           "Los nombres que solo cambian en mayúsculas, acentos o signos son el mismo ejercicio: ves el que usaste por última vez.",
+          "En el editor de una rutina, los músculos y el ✎ de cada ejercicio están debajo de su nombre.",
         ],
         example:
           "La app no reconoce Malabares: tocas su ✎, marcas Antebrazos como «Principal» y desde entonces cuenta en el mapa muscular.",

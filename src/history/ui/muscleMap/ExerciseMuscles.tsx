@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { isolate } from "../../../i18n/messages/isolate";
 import { useI18n } from "../../../i18n/ui/I18nProvider";
 import { MUSCLE_GROUPS } from "../../domain/muscles/muscleGroups";
+import { muscleKey } from "../../domain/muscles/normalize";
 import type { ResolvedMuscles } from "../../domain/muscles/resolveMuscles";
 import styles from "./ExerciseMuscles.module.css";
+import type { CorrectionsState } from "./useExerciseCorrections";
 
 /** An exercise's name, muscles and ✎, the same wherever they are shown (muscle-map D11, D13). */
 
@@ -98,6 +100,71 @@ export function MusclesText({ muscles, unread }: MusclesTextProps) {
     </>
   );
 }
+
+interface MusclesLineProps {
+  /** Tells this line from the others, for `onEdit` and `buttonRef`. */
+  id: string;
+  /** The exercise's name as it is being typed. */
+  name: string;
+  /** Tells the muscles that apply now to a name; the same function until the corrections change. */
+  resolve: (name: string) => ResolvedMuscles | undefined;
+  /** How far the corrections, and so `resolve`, are known (D12 a). */
+  state: CorrectionsState;
+  onEdit: (name: string, id: string) => void;
+  /** Given its ✎ while it is shown. */
+  buttonRef: (id: string, button: HTMLButtonElement | null) => void;
+}
+
+/**
+ * The muscles of the exercise being named, and its ✎ (muscle-map D13): it follows the name as it is
+ * typed, and is absent while there is none. Until the corrections are read, a name the app does not
+ * know says so instead of being told as not recognised.
+ *
+ * Drawn again only when its own exercise changes, as each key typed draws the whole editor, which
+ * may have 150: so what it is given must stay the same function between renders.
+ */
+export const MusclesLine = memo(function MusclesLine({
+  id,
+  name: typed,
+  resolve,
+  state,
+  onEdit,
+  buttonRef,
+}: MusclesLineProps) {
+  const { t } = useI18n();
+  const ref = useCallback(
+    (button: HTMLButtonElement | null) => {
+      buttonRef(id, button);
+    },
+    [buttonRef, id],
+  );
+  const name = typed.trim();
+  if (name === "") return null;
+  const muscles = resolve(name);
+  const unread = state === "loading" || state === "failed";
+  return (
+    <div className={styles.line}>
+      <div className={styles.lineText}>
+        {unread && muscles === undefined ? (
+          <span className={styles.source} data-part="source">
+            {state === "loading" ? t.musclesLoading : t.musclesLoadFailed}
+          </span>
+        ) : (
+          <MusclesText muscles={muscles} unread={unread} />
+        )}
+      </div>
+      {muscleKey(name) !== "" && (
+        <EditMusclesButton
+          ref={ref}
+          name={name}
+          onEdit={() => {
+            onEdit(name, id);
+          }}
+        />
+      )}
+    </div>
+  );
+});
 
 /** A list of `ExerciseItem`, one under the other. */
 export const exerciseListClass = styles.exercises;

@@ -61,3 +61,26 @@
 .source {
   color: var(--muted);
 }
+
+/* Under the name being typed (D13): one line when it fits, never lower than its ✎. */
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+}
+
+.lineText {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.0625rem;
+}
+
+.lineText > span {
+  min-width: 0;
+}

@@ -109,6 +109,13 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
       expect(text).toContain(quoted(label));
   });
 
+  it("tells of the muscles under each name in the routine editor (muscle-map D13)", () => {
+    const { routines, myExercises } = t.help.topics;
+    expect(routines.steps.some((step) => step.includes("✎"))).toBe(true);
+    const editor = language === "es" ? "editor de una rutina" : "routine editor";
+    expect(myExercises.steps.some((step) => step.includes(editor))).toBe(true);
+  });
+
   it("titles each topic as its feature is named in the app", () => {
     expect(t.help.topics.muscleMap.title).not.toBe(t.musclesWorked);
   });
