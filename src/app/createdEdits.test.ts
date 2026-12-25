@@ -1961,8 +1961,45 @@ describe.each(every)("an edit held here, as the review found it, in %s (T1c)", (
     }
   });
 
+  it("given by a page that closed before dropping it is neither told nor made again (D4, S4)", async () => {
+    // Another device then changes it, to another version or back to the one before.
+    for (const later of ["9", "1"]) {
+      reset();
+      const tab = await notReadyOver();
+      void tab.edit("x", "2");
+      await settle();
+      const { updateDoc } = firestoreModule;
+      vi.spyOn(firestoreModule, "updateDoc").mockImplementationOnce((...args) => {
+        // The cache never answers this page, so it closes with the edit still held.
+        vi.spyOn(firestoreModule, "getDocFromCache").mockImplementation(
+          () => new Promise(() => undefined),
+        );
+        return updateDoc(...args);
+      });
+      tab.open();
+      await settle();
+      expect([onServer(), editsHeld()], later).toEqual(["2", [heldKey(feature.keys.edits, "x")]]);
+      vi.restoreAllMocks();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      network.goOffline();
+      device.serverSets(path, feature.stored(later));
+      const next = reload();
+      await settle();
+      network.goOnline();
+      await settle();
+      expect([onServer(), next.unmade(), editsHeld()], later).toEqual([later, [], []]);
+    }
+  });
+
   it("whose question the server refuses for good ends as refused, once, and is not asked again (S4)", async () => {
-    for (const code of ["permission-denied", "failed-precondition", "invalid-argument"]) {
+    for (const code of [
+      "permission-denied",
+      "failed-precondition",
+      "invalid-argument",
+      "out-of-range",
+      "unimplemented",
+      "data-loss",
+    ]) {
       for (const closed of [false, true]) {
         reset();
         const said = `${code} ${String(closed)}`;
