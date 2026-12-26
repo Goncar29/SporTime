@@ -498,6 +498,14 @@ export const en: Messages = {
   recordKinds: { heaviest: "Heaviest", oneRepMax: "Estimated 1RM", mostReps: "Most reps" },
   beatenRecord: (kind, value) => `${kind}: ${value}`,
   personalRecords: "Personal records",
+  nextWeight: (reps, from, to) =>
+    `You reached ${reps === 1 ? "1 rep" : `${reps} reps`} at ${from}. Try ${to}.`,
+  weightStepInUse: (step, source) =>
+    source === "own"
+      ? `Your weight step: ${step}`
+      : `Weight step: ${step} (default)${source === "unread" ? ". We couldn't read yours yet." : ""}`,
+  useNextWeight: (set) => `Use ${set}`,
+  nextWeightFilledIn: (set) => `Filled in ${set}. The set is not logged yet.`,
   undoLastSet: "Undo last set",
   previousExercise: "Previous exercise",
   nextExercise: "Next exercise",

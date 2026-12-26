@@ -529,6 +529,21 @@ export interface Messages {
    * record is written with `recordKinds` and `beatenRecord`.
    */
   personalRecords: string;
+  /**
+   * Why more weight is suggested (next-weight S1, S4), like "You reached 10 reps at 60 kg. Try
+   * 62.5 kg."; `from` and `to` already written like "60 kg". Short, to fit one line of a phone:
+   * the last time's sets are shown right above.
+   */
+  nextWeight(reps: number, from: string, to: string): string;
+  /**
+   * The step the suggestion goes up by, already written like "2.5 kg" (next-weight D4, D8): the
+   * user's own, the default one, or the default because the user's could not be read yet.
+   */
+  weightStepInUse(step: string, source: "own" | "default" | "unread"): string;
+  /** The button that fills the set in with the suggestion, `set` like "8 × 62.5 kg". */
+  useNextWeight(set: string): string;
+  /** Said once it is filled in (next-weight D6); `set` like "8 × 62.5 kg". */
+  nextWeightFilledIn(set: string): string;
   undoLastSet: string;
   previousExercise: string;
   nextExercise: string;

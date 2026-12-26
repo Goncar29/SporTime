@@ -517,6 +517,14 @@ export const es: Messages = {
   },
   beatenRecord: (kind, value) => `${kind}: ${value}`,
   personalRecords: "Récords personales",
+  nextWeight: (reps, from, to) =>
+    `Llegaste a ${reps === 1 ? "1 rep" : `${reps} reps`} con ${from}. Prueba ${to}.`,
+  weightStepInUse: (step, source) =>
+    source === "own"
+      ? `Tu incremento de peso: ${step}`
+      : `Incremento de peso: ${step} (predeterminado)${source === "unread" ? ". Aún no pudimos leer el tuyo." : ""}`,
+  useNextWeight: (set) => `Usar ${set}`,
+  nextWeightFilledIn: (set) => `Completamos ${set}. La serie todavía no está anotada.`,
   undoLastSet: "Deshacer la última serie",
   previousExercise: "Ejercicio anterior",
   nextExercise: "Siguiente ejercicio",

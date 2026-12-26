@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { HistoryEntry } from "../../history/domain/historyEntry";
 import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
+import { nextWeight, reachesWeight } from "../../history/domain/nextWeight";
 import { exerciseKey, lastSets } from "../../history/domain/progress";
 import {
   beatenRecords,
@@ -16,6 +17,7 @@ import {
   type LoggedSet,
   type RoutineSessionDraft,
 } from "../../history/domain/routineSession";
+import type { ExerciseWeightSteps } from "../../history/ui/useWeightSteps";
 import { isolate } from "../../i18n/messages/isolate";
 import { focusIsLost } from "../../shared/ui/useHeadingFocus";
 import { useI18n } from "../../i18n/ui/I18nProvider";
@@ -43,6 +45,7 @@ import {
   type Training,
 } from "../domain/training";
 import { FinishDialog } from "./FinishDialog";
+import { NextWeightNotice } from "./NextWeightNotice";
 import { PlateDialog } from "./PlateDialog";
 import styles from "./TrainingScreen.module.css";
 
@@ -66,6 +69,8 @@ interface TrainingScreenProps {
   onExit: () => void;
   /** The saved bar and plates; without it no plate calculator is offered (plate calculator T3). */
   plateStore?: PlateSettingsStore;
+  /** The user's weight steps, for the next weight (next-weight D4); without them, the default. */
+  weightSteps?: Pick<ExerciseWeightSteps, "list" | "state">;
 }
 
 /** What the inputs hold, as typed. */
@@ -79,7 +84,8 @@ interface Inputs {
  * A routine trained exercise by exercise (S1): each set is logged when done (S2), its rest starts
  * by itself and can be skipped (S3), and what was done last time is shown (S4). In a superset or
  * circuit the next exercise of the group follows by itself and the group rests after each round
- * (routine-groups S4, S5).
+ * (routine-groups S4, S5). Before an exercise's first set, more weight may be suggested, never
+ * filled in by itself (next-weight S4).
  */
 export function TrainingScreen({
   training: initial,
@@ -90,12 +96,15 @@ export function TrainingScreen({
   onFinish,
   onExit,
   plateStore,
+  weightSteps,
 }: TrainingScreenProps) {
   const { t, language } = useI18n();
   const id = useId();
   const [training, setTraining] = useState<Training>(initial);
   // What the user typed since the inputs were last filled in; null shows the suggested values.
   const [typed, setTyped] = useState<Inputs | null>(null);
+  // The next weight's set, once applied and until something is typed: suggested, never typed (D6).
+  const [applied, setApplied] = useState<LoggedSet | null>(null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [confirmingFinish, setConfirmingFinish] = useState(false);
   const [platesOpen, setPlatesOpen] = useState(false);
@@ -193,10 +202,13 @@ export function TrainingScreen({
     return reps !== undefined ? String(reps) : weightText || "—";
   };
 
-  /** The last set done now, else last time's last set, else the routine's own target. */
+  /**
+   * The next weight if applied, else the last set done now, else last time's last set, else the
+   * routine's own target.
+   */
   const suggested = (): Inputs => {
     const exercise = current?.exercise;
-    const source = doneHere.at(-1) ?? last?.at(-1);
+    const source = applied ?? doneHere.at(-1) ?? last?.at(-1);
     if (source) {
       return {
         reps: source.reps === undefined ? "" : String(source.reps),
@@ -213,10 +225,28 @@ export function TrainingScreen({
   const inputs = typed ?? suggested();
   const change = (next: Partial<Inputs>) => {
     setTyped({ ...inputs, ...next });
+    setApplied(null);
   };
   const reps = parseLoggedReps(inputs.reps);
   const weight = parseWeightInput(inputs.weight);
   const invalid = reps === null || weight === null;
+
+  const place = groupPlace(training);
+  /**
+   * More weight to suggest (next-weight D1-D5): only before the first set here, once the history is
+   * known, and while the weight in the field is under it.
+   */
+  const next =
+    current && historyKnown && doneHere.length === 0
+      ? nextWeight(current.exercise, last, {
+          steps: weightSteps?.list ?? [],
+          rounds: place?.rounds,
+        })
+      : null;
+  const suggestion =
+    next && (typeof weight !== "number" || !reachesWeight({ weight, unit: inputs.unit }, next))
+      ? next
+      : null;
 
   /** The set the inputs hold, or null when it cannot be logged. */
   const typedSet = (): LoggedSet | null => {
@@ -240,6 +270,7 @@ export function TrainingScreen({
   const update = (next: Training) => {
     setTraining(next);
     setTyped(null);
+    setApplied(null);
     onChange?.(next);
   };
 
@@ -317,7 +348,6 @@ export function TrainingScreen({
   }
 
   const { exercise, stage, position } = current;
-  const place = groupPlace(training);
   /** Names the set being typed, so the plate calculator says which one it fills. */
   const platesLabel = t.platesForSet(
     doneHere.length + 1,
@@ -412,6 +442,9 @@ export function TrainingScreen({
       <p className={styles.visuallyHidden} aria-live="polite">
         {shownNote}
       </p>
+      <p className={styles.visuallyHidden} aria-live="polite">
+        {applied && t.nextWeightFilledIn(formatSet(applied))}
+      </p>
       <p className={styles.visuallyHidden} role="status">
         {restNote === "resting" ? t.resting : restNote === "over" ? t.restOver : ""}
       </p>
@@ -448,6 +481,20 @@ export function TrainingScreen({
             <li key={index}>{t.loggedSet(index + 1, formatSet(set))}</li>
           ))}
         </ol>
+      )}
+
+      {suggestion && (
+        <NextWeightNotice
+          next={suggestion}
+          stepsUnread={weightSteps?.state === "loading" || weightSteps?.state === "failed"}
+          formatSet={formatSet}
+          onUse={() => {
+            setTyped(null);
+            setApplied(suggestion.set);
+            // The button goes away with the notice. The page stays put, to see the fields change.
+            headingRef.current?.focus({ preventScroll: true });
+          }}
+        />
       )}
 
       <div className={styles.inputs}>

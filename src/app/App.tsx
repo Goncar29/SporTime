@@ -429,7 +429,7 @@ export function App({
     blocked,
   });
   // Read here once too (next-weight D8), for training and My exercises (D11) to be given.
-  useWeightSteps(weightSteps, {
+  const exerciseSteps = useWeightSteps(weightSteps, {
     shown: training !== null ? "training" : screen === "exercises" && screen,
     blocked,
   });
@@ -657,6 +657,7 @@ export function App({
             onFinish={finishTrainingSession}
             onExit={leaveTraining}
             plateStore={timer.plateStore}
+            weightSteps={exerciseSteps}
           />
         </div>
         {overlay}

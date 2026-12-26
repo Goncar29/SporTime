@@ -31,7 +31,7 @@ Branch: feat/next-weight, from main at a9ed46d (the version in production). Road
 ## Tasks
 
 - [x] T1 (S3, S5, D4, D7-D10) Storage: domain, port, Firestore/outbox/fake adapters over the mechanism of the muscle corrections, rules with their tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, own commit. Commit: 75c78f2 (shared storage), and the one that holds L3
-- [ ] T2 (S1-S4, S6, D1-D6) The rule in the domain, and the notice in training with the default step or the user's. Route: worker, test-first. Commit:
+- [x] T2 (S1-S4, S6, D1-D6) The rule in the domain, and the notice in training with the default step or the user's. Route: worker, test-first. Commit: the one that holds L4
 - [ ] T3 (S3, D4, D8, D11) The sheet to edit the step, from the notice and from Mis ejercicios; refusals; help topic, What's new, README, e2e. Route: worker, test-first. Commit:
 - [ ] T4 Independent verify, native review, the user's OK for the rules, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
@@ -44,3 +44,7 @@ Branch: feat/next-weight, from main at a9ed46d (the version in production). Road
   - RED: domain 33, adapters, hook, App, account and texts 33, rules 7 without the rule and 26 with an owner-only one. 16 of 17 mutations caught; the other is a line of the shared adapter that no test covered before either.
   - Checks: vp check clean; unit 3190/3190; rules 349/349; emulator account, signOut and muscle-corrections 38/38. With the old rules account deletion fails, which confirms D10.
   - For T2 and T3: `useWeightSteps` is called in App.tsx, its result still unused; `weightStepFor(name, unit, list)` and `isStepAmount`. Saving 2.5 kg stores a document; only `restoreDefault` deletes it.
+- L4 (2026-12-25): T2 by gentle-ai-worker, test-first; reviewed by the parent. Native review of T1 alone, in two review-only commits with exactly its production code and rules: both approved, no finding to fix.
+  - The rule is `nextWeight` in src/history/domain/nextWeight.ts; kg and lb compare as the records do. "Before the first set" is of that place in the routine, so a warm-up in a row of its own does not block the working one.
+  - RED: 30 domain, 26 of 27 screen, 2 App tests. 30 of 31 mutations caught. Checks: vp check clean; unit 3274/3274; e2e 91/91. No existing test changed.
+  - The button comes before the step, so a double tap never lands on "Serie hecha". With the notice that button ends at 636 px of a 640 px screen in the usual case: T3 has no height to spare there.

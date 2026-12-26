@@ -1,0 +1,65 @@
+/* As low as it can be: it pushes the fields and Set done down, off a short phone's screen. */
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+}
+
+.reason,
+.step {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reason {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+/*
+ * The step beside the button, or under it when both do not fit: Set done moves up when the notice
+ * goes away, and the button must stay clear of where it lands, or a double tap would log a set.
+ */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.step {
+  flex: 1 1 88px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.15;
+}
+
+/* Too long for a narrow column. */
+.unread {
+  flex-basis: 150px;
+}
+
+.use {
+  flex: 0 1 auto;
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  color: var(--accent);
+  background: transparent;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.use:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
