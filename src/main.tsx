@@ -21,6 +21,7 @@ import {
 } from "./auth/application/heldSessionGateway";
 import type { HistoryDraft } from "./history/domain/historyEntry";
 import type { MuscleCorrection } from "./history/domain/muscles/corrections";
+import type { WeightStep } from "./history/domain/weightStep";
 import { localStorageLanguageStore } from "./i18n/infrastructure/localStorageLanguageStore";
 import { I18nProvider } from "./i18n/ui/I18nProvider";
 import {
@@ -138,6 +139,7 @@ async function createStoresFactory(
       { createFakeHistoryLog },
       { createFakeBodyLog },
       { createFakeMuscleCorrections },
+      { createFakeWeightSteps },
       { createFakeRoutineLibrary },
       { createFakeDirectoryListing },
       { createFakeContactStore },
@@ -153,6 +155,7 @@ async function createStoresFactory(
       import("./history/infrastructure/fakeHistoryLog"),
       import("./body/infrastructure/fakeBodyLog"),
       import("./history/infrastructure/fakeMuscleCorrections"),
+      import("./history/infrastructure/fakeWeightSteps"),
       import("./routines/infrastructure/fakeRoutineLibrary"),
       import("./directory/infrastructure/fakeDirectoryListing"),
       import("./contacts/infrastructure/fakeContactStore"),
@@ -174,6 +177,7 @@ async function createStoresFactory(
         history: createFakeHistoryLog(userId),
         body: createFakeBodyLog(userId),
         muscleCorrections: createFakeMuscleCorrections(userId),
+        weightSteps: createFakeWeightSteps(userId),
         routines,
         contacts: createFakeContactStore(userId),
         directoryFor: createFakeDirectoryListing,
@@ -210,6 +214,8 @@ async function createStoresFactory(
     { createFirestoreBodyLog },
     { createLocalStorageMuscleCorrectionOutbox },
     { createFirestoreMuscleCorrections },
+    { createLocalStorageWeightStepOutbox },
+    { createFirestoreWeightSteps },
     { createLocalStorageRoutineOutbox },
     { createFirestoreRoutineLibrary },
     { createFirestoreDirectoryListing },
@@ -240,6 +246,8 @@ async function createStoresFactory(
     import("./body/infrastructure/firestoreBodyLog"),
     import("./history/infrastructure/muscleCorrectionOutboxStores"),
     import("./history/infrastructure/firestoreMuscleCorrections"),
+    import("./history/infrastructure/weightStepOutboxStores"),
+    import("./history/infrastructure/firestoreWeightSteps"),
     import("./routines/infrastructure/routineOutboxStores"),
     import("./routines/infrastructure/firestoreRoutineLibrary"),
     import("./directory/infrastructure/firestoreDirectoryListing"),
@@ -291,11 +299,17 @@ async function createStoresFactory(
       userId,
       signOutSignal.signedOutSinceLoad,
     );
+    // The weight step of each exercise, held and refused the same way (next-weight D8).
+    const weightStepOutbox = createLocalStorageWeightStepOutbox(
+      userId,
+      signOutSignal.signedOutSinceLoad,
+    );
     const discardPendingWrites = () => {
       workoutOutbox.discard();
       historyOutboxes.discard();
       bodyOutbox.discard();
       muscleCorrectionOutbox.discard();
+      weightStepOutbox.discard();
       routineOutbox.discard();
       contactOutbox.discard();
       blockedOutbox.discard();
@@ -376,6 +390,17 @@ async function createStoresFactory(
         otherTabs.confirming(correctionStore.save(correction)),
       remove: (exercise: string) => otherTabs.confirming(correctionStore.remove(exercise)),
     };
+    const stepStore = createFirestoreWeightSteps(firestore(), userId, {
+      store: weightStepOutbox.store,
+      refused: weightStepOutbox.refused,
+      whenReady,
+      guard: otherTabs.guard,
+    });
+    const weightSteps = {
+      ...stepStore,
+      save: (step: WeightStep) => otherTabs.confirming(stepStore.save(step)),
+      remove: (exercise: string) => otherTabs.confirming(stepStore.remove(exercise)),
+    };
     const routineLibrary = createFirestoreRoutineLibrary(firestore(), userId, {
       store: routineOutbox.store,
       removals: routineOutbox.removals,
@@ -454,7 +479,16 @@ async function createStoresFactory(
       blocked,
     });
     const local = createLocalAccountData({
-      outboxes: [workouts, history, body, muscleCorrections, routines, contactStore, blocked],
+      outboxes: [
+        workouts,
+        history,
+        body,
+        muscleCorrections,
+        weightSteps,
+        routines,
+        contactStore,
+        blocked,
+      ],
       discardPendingWrites,
       eraseOnDevice: () => {
         seenRoutines.erase();
@@ -495,6 +529,7 @@ async function createStoresFactory(
       history,
       body,
       muscleCorrections,
+      weightSteps,
       routines,
       contacts: contactStore,
       directoryFor,

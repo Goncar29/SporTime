@@ -7,7 +7,9 @@ import {
   finishStopwatch,
   googleButton,
   holdWrites,
+  idTokenFor,
   leaveMusclesOnDevice,
+  leaveWeightStepsOnDevice,
   markPage,
   musclesOnDevice,
   openTab,
@@ -16,6 +18,7 @@ import {
   restoreNetwork,
   saveWorkout,
   savedButton,
+  setWeightStep,
   signIn,
   signInAs,
   signOut,
@@ -24,7 +27,9 @@ import {
   stored,
   storedMuscles,
   storedNames,
+  storedWeightSteps,
   uniqueName,
+  weightStepsOnDevice,
 } from "./helpers";
 
 const openedPage = async (page: Page) => {
@@ -143,6 +148,49 @@ test("signing out sends a held muscle correction first, then leaves none on this
 
   expect(await storedMuscles(uid)).toEqual({ remo: [["upperBack"], ["biceps"]] });
   expect(await musclesOnDevice(page)).toEqual([]);
+});
+
+test("signing out sends a held weight step and a held removal first, then leaves none on this device (next-weight D9)", async ({
+  page,
+}) => {
+  const name = uniqueName("steps");
+  const uid = await signInAs(await openedPage(page), name);
+  const { idToken } = await idTokenFor(name);
+  await setWeightStep(idToken, uid, "press banca", 5);
+  // The app reads them live, and keeps a copy here that signing out erases.
+  await expect.poll(() => cacheContains(page, "weightSteps")).toBe(true);
+  expect(await leaveWeightStepsOnDevice(page, uid)).toHaveLength(3);
+  expect(await storedWeightSteps(uid)).toEqual({ "press banca": "5kg" });
+
+  await signOut(page);
+
+  expect(await storedWeightSteps(uid)).toEqual({ remo: "1.5lb" });
+  expect(await weightStepsOnDevice(page)).toEqual([]);
+  expect(await cacheContains(page, "weightSteps")).toBe(false);
+});
+
+test("a weight step held offline survives a reload and is sent on reconnect (next-weight D8)", async ({
+  page,
+  context,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("steps"));
+  // The page reloads offline below, which only the service worker can serve.
+  await page.evaluate(async () => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await context.setOffline(true);
+  await leaveWeightStepsOnDevice(page, uid);
+  await page.reload();
+  await expect(startButton(page)).toBeVisible();
+  // Proves it was offline: without that this test could not fail.
+  await page.waitForTimeout(2_000);
+  expect(await storedWeightSteps(uid)).toEqual({});
+
+  await context.setOffline(false);
+  await eventually(() => storedWeightSteps(uid)).toEqual({ remo: "1.5lb" });
+  // Only the refusal nobody has dismissed stays.
+  await expect
+    .poll(() => weightStepsOnDevice(page))
+    .toEqual([`sportime.outbox.weightSteps.${uid}.refused`]);
 });
 
 test("offline, signing out warns, and Stay keeps the session and sends the change later", async ({

@@ -226,7 +226,7 @@ export const es: Messages = {
   privacySections: [
     {
       heading: "Qué guardamos",
-      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión, y la fecha en que empezaste a usar Sportime, solo para saber qué novedades mostrarte; esa fecha no se guarda. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas, el peso y las medidas corporales que anotas y los músculos que asignas a un ejercicio, para que puedas usarlos en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
+      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión, y la fecha en que empezaste a usar Sportime, solo para saber qué novedades mostrarte; esa fecha no se guarda. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas, el peso y las medidas corporales que anotas y los músculos que asignas a un ejercicio, para que puedas usarlos en cualquier dispositivo. También guardamos el incremento de peso que eliges para un ejercicio, para sugerirte tu próximo peso en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
     },
     {
       heading: "Dónde se guarda",
@@ -234,7 +234,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste.",
     },
     {
       heading: "Lo que no hacemos",
@@ -242,7 +242,7 @@ export const es: Messages = {
     },
     {
       heading: "Eliminar tus datos",
-      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, los músculos que asignas a un ejercicio, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
+      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
     },
   ],
   privacyContactHeading: "Contacto",
@@ -320,7 +320,7 @@ export const es: Messages = {
   addFromQrConfirm: "Agregar contacto",
   deleteAccount: "Eliminar cuenta",
   deleteAccountWarning:
-    "Esto borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas y tus contactos, las personas que bloqueaste, tu peso y tus medidas corporales y los músculos que asignas a un ejercicio. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. No se puede deshacer.",
+    "Esto borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas y tus contactos, las personas que bloqueaste, tu peso y tus medidas corporales y los músculos que asignas a un ejercicio, así como el incremento de peso que eliges para un ejercicio. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. No se puede deshacer.",
   deleteAccountConfirmNote:
     "Google puede pedirte que confirmes que eres tú; después la eliminación termina sola.",
   confirmDeleteAccount: "Eliminar mi cuenta",
@@ -517,6 +517,41 @@ export const es: Messages = {
   },
   beatenRecord: (kind, value) => `${kind}: ${value}`,
   personalRecords: "Récords personales",
+  nextWeight: (reps, from, to) =>
+    `Llegaste a ${reps === 1 ? "1 rep" : `${reps} reps`} con ${from}. Prueba ${to}.`,
+  weightStepInUse: (step, source) =>
+    source === "own"
+      ? `Tu incremento de peso: ${step}`
+      : `Incremento de peso: ${step} (predeterminado)${source === "unread" ? ". Aún no pudimos leer el tuyo." : ""}`,
+  editWeightStep: (name) => `Editar el incremento de peso de ${name}`,
+  weightStepOf: (name) => `Incremento de peso de «${name}»`,
+  weightStepSheetNote: "Se aplica a todas las rutinas con este nombre de ejercicio.",
+  weightStepNow: (unit, step, own) =>
+    `Con pesos en ${unit} ahora se usa el ${own ? "tuyo" : "predeterminado"}: ${step}.`,
+  weightStepOtherUnit: (unit, step, own) =>
+    `Con pesos en ${unit} ahora se usa el predeterminado, ${step}: el tuyo es ${own}, y un incremento en otra unidad no se convierte. Al guardar, lo reemplazas.`,
+  weightStepAmount: "Cuánto subir",
+  invalidWeightStep: (max) =>
+    `Usa un número mayor que 0 y hasta ${max}, con un decimal como máximo, como 2,5.`,
+  useDefaultWeightStep: "Usar el predeterminado",
+  weightStepsLoading: "Leyendo tus incrementos de peso…",
+  weightStepLoadFailed:
+    "No se pudieron leer tus incrementos de peso, así que aún no puedes editar este.",
+  weightStepsListLoadFailed:
+    "No se pudieron leer tus incrementos de peso, así que no se muestran aquí.",
+  weightStepUnchecked:
+    "Sin conexión con el servidor: si elegiste el incremento de este ejercicio en otro dispositivo, al guardar lo reemplazas.",
+  weightStepChangedMeanwhile:
+    "El incremento de peso de este ejercicio cambió mientras editabas: al guardar, lo reemplazas.",
+  weightStepUnsaved: (name) => `El cambio en el incremento de peso de ${name} no se guardó.`,
+  weightStepsUnsavedUnlisted: (count) =>
+    count === 1
+      ? "El cambio en el incremento de peso de un ejercicio que no está en esta lista no se guardó."
+      : `Los cambios en los incrementos de peso de ${count} ejercicios que no están en esta lista no se guardaron.`,
+  dismissWeightStepUnsaved: (name) => `Cerrar el aviso del incremento de peso de ${name}`,
+  dismissWeightStepsUnsavedOthers: "Cerrar el aviso del incremento de peso de otros ejercicios",
+  useNextWeight: (set) => `Usar ${set}`,
+  nextWeightFilledIn: (set) => `Completamos ${set}. La serie todavía no está anotada.`,
   undoLastSet: "Deshacer la última serie",
   previousExercise: "Ejercicio anterior",
   nextExercise: "Siguiente ejercicio",
@@ -688,6 +723,7 @@ export const es: Messages = {
   myExercises: "Mis ejercicios",
   myExercisesIntro:
     "Los ejercicios de tus rutinas y de todo tu historial, con los músculos que trabajan. Toca ✎ para corregirlos.",
+  myExercisesSteps: "Toca la mancuerna para cambiar el incremento de peso de cada uno.",
   myExercisesReading: "Leyendo tus rutinas y todo tu historial: todavía pueden faltar ejercicios.",
   myExercisesHistoryFailed: "No pudimos leer todo tu historial, así que pueden faltar ejercicios.",
   myExercisesRoutinesFailed: "No pudimos leer todas tus rutinas, así que pueden faltar ejercicios.",
@@ -771,12 +807,27 @@ export const es: Messages = {
           "Abre una rutina en «Perfil» → «Rutinas» y toca «Entrenar».",
           "«Repeticiones» y «Peso» vienen con tu última serie, la de la vez anterior o el objetivo de la rutina. Cámbialos si hace falta y toca «Serie hecha».",
           "Al anotar una serie empieza la «Pausa» del ejercicio, con los avisos del timer; puedes tocar «Saltar descanso».",
-          "Verás «La última vez» y tu «Récord»; si lo superas, aparece «¡Récord nuevo!».",
+          "Verás «La última vez» y tu «Récord»; si lo superas, aparece «¡Récord nuevo!». Si la última vez llegaste al tope de repeticiones, te sugiere más peso.",
           "Muévete con «Ejercicio anterior» y «Siguiente ejercicio»; «Deshacer la última serie» borra la última que anotaste.",
           "Toca «Terminar» y confírmalo: la sesión se guarda en «Historial». Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar».",
         ],
         example:
           "Press banca: escribes 8 y 60 kg, tocas «Serie hecha» y empiezan los 90 s de pausa.",
+      },
+      nextWeight: {
+        title: "Subir el peso",
+        summary:
+          "Si la última vez llegaste al tope de repeticiones, la app te sugiere más peso. Nada cambia si no lo tocas.",
+        steps: [
+          "Al entrenar, antes de la primera serie de un ejercicio, la app mira lo que hiciste la última vez. Solo cuentan las series más pesadas: las de calentamiento, con menos peso, no influyen.",
+          "Si todas ellas llegaron al tope de repeticiones que la rutina tiene hoy (10 en 8 - 10), te sugiere más peso. En una superserie o un circuito, además tienen que ser tantas como las vueltas.",
+          "Toca la sugerencia para completar el peso nuevo y el mínimo de repeticiones del rango. Puedes cambiarlos, y nada se anota hasta «Serie hecha».",
+          "El incremento de peso es de 2,5 kg, o de 5 lb con pesos en lb. Para cambiarlo en un ejercicio, toca el ✎ que tiene al lado en la sugerencia, o la mancuerna del ejercicio en «Perfil» → «Mis ejercicios».",
+          "Escribe «Cuánto subir», hasta 100 y con un decimal como máximo, elige kg o lb y toca «Guardar»: se aplica a todas las rutinas con ese nombre de ejercicio. «Usar el predeterminado» lo deshace.",
+          "Un incremento de peso en kg no se convierte a lb, ni al revés: con pesos en la otra unidad se usa el predeterminado.",
+        ],
+        example:
+          "Press banca, 8 - 10: la última vez hiciste 3 series de 10 con 60 kg, así que te sugiere 8 con 62,5 kg.",
       },
       history: {
         title: "Historial y calendario",
@@ -858,7 +909,7 @@ export const es: Messages = {
           "Después de la primera visita, la app abre y cronometra sin conexión. Lo que guardes sin conexión se envía cuando vuelve.",
           "Si en «Perfil» aparece «Instalar app», tócala para instalarla; en iPhone te explica los pasos.",
           "«Cerrar sesión» primero envía lo pendiente; si algo no se puede enviar, te avisa y puedes elegir «Quedarme». Después borra de este dispositivo la copia de tu cuenta.",
-          "«Eliminar cuenta» borra para siempre tu cuenta y tus datos: entrenamientos guardados, rutinas, sesiones, medidas, los músculos que asignas a un ejercicio y contactos. Antes te pregunta: «Eliminar mi cuenta» la borra y «Conservar mi cuenta» cancela. No se puede deshacer.",
+          "«Eliminar cuenta» borra para siempre tu cuenta y tus datos: entrenamientos guardados, rutinas, sesiones, medidas, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio y contactos. Antes te pregunta: «Eliminar mi cuenta» la borra y «Conservar mi cuenta» cancela. No se puede deshacer.",
           "Las rutinas que compartiste se quedan con quienes las recibieron. «Privacidad» explica qué guardamos y dónde.",
         ],
         example:
@@ -910,7 +961,7 @@ export const es: Messages = {
           "Reúne los ejercicios de tus rutinas y de todo tu historial, con los músculos de cada uno, para corregirlos.",
         steps: [
           "Ve a «Perfil» → «Mis ejercicios». Necesitas conexión para ver los de todo tu historial.",
-          "Cada ejercicio muestra sus músculos y de dónde salen: «automático» si los dedujo la app, «tuyo» si los elegiste tú.",
+          "Cada ejercicio muestra sus músculos y de dónde salen: «automático» si los dedujo la app, «tuyo» si los elegiste tú. Si elegiste su incremento de peso, también lo ves; la mancuerna lo cambia.",
           "Activa «Solo los no reconocidos» para ver los que la app no reconoce y todavía no corregiste.",
           "Toca el ✎ de un ejercicio, marca cada músculo como «Principal», «Secundario» o «No» y toca «Guardar»: se aplica a todas las sesiones con ese nombre, pasadas y futuras.",
           "Los nombres que solo cambian en mayúsculas, acentos o signos son el mismo ejercicio: ves el que usaste por última vez.",

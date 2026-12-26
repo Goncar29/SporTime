@@ -45,6 +45,11 @@ const TEXT = {
     failed: "Your corrections could not be read, so this is only what the app detected.",
     tryAgain: "Try again",
     back: "Back",
+    editStep: (name: string) => `Edit ${ISOLATE(name)}'s weight step`,
+    stepSheet: (name: string) => `Weight step of “${ISOLATE(name)}”`,
+    amount: "Go up by",
+    ownStep: "Your weight step: 1.5 kg",
+    useDefault: "Use the default",
   },
   es: {
     profile: "Perfil",
@@ -63,6 +68,11 @@ const TEXT = {
     failed: "No se pudieron leer tus correcciones, así que esto es solo lo detectado por la app.",
     tryAgain: "Reintentar",
     back: "Volver",
+    editStep: (name: string) => `Editar el incremento de peso de ${ISOLATE(name)}`,
+    stepSheet: (name: string) => `Incremento de peso de «${ISOLATE(name)}»`,
+    amount: "Cuánto subir",
+    ownStep: "Tu incremento de peso: 1,5 kg",
+    useDefault: "Usar el predeterminado",
   },
 } as const;
 
@@ -168,6 +178,47 @@ for (const language of ["en", "es"] as const) {
       await expect(parts("Malabares")).toHaveText([...t.corrected]);
       await main.getByRole("button", { name: t.back }).click();
       await expect(page.getByRole("heading", { level: 1, name: t.profile })).toBeFocused();
+    });
+
+    test("edits each one's weight step beside its muscles, and shows the user's own only; it fits 320 and 390 px (next-weight T3, D11)", async ({
+      page,
+    }) => {
+      await seed(page);
+      await open(page);
+      const main = page.getByRole("main");
+      const rows = main.getByRole("listitem");
+      const edit = main.getByRole("button", { name: t.editStep(LONGEST) });
+      const sheet = page.getByRole("dialog", { name: t.stepSheet(LONGEST) });
+      const note = rows.locator('[data-part="note"]');
+      await expect(main.getByRole("status")).toHaveText(t.count(5));
+      await expect(note).toHaveCount(0);
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 640 });
+        const size = async (control: typeof edit) => {
+          const { width: across, height } = (await control.boundingBox())!;
+          return [across, height];
+        };
+        const pencil = await size(main.getByRole("button", { name: t.edit(LONGEST) }));
+        expect(pencil).toEqual([48, 48]);
+        expect(await size(edit)).toEqual(pencil);
+      }
+      await edit.click();
+      await fits(page);
+      await sheet.getByRole("textbox", { name: t.amount }).fill("1,5");
+      await page.keyboard.press("Enter");
+      await expect(sheet).toHaveCount(0);
+      await expect(edit).toBeFocused();
+      expect(await focusIsInSight(page)).toBe(true);
+      await expect(note).toHaveText([t.ownStep]);
+      await expect(rows.filter({ hasText: LONGEST })).toContainText(t.ownStep);
+      await fits(page);
+
+      await open(page);
+      await expect(note).toHaveText([t.ownStep]);
+      await edit.click();
+      await sheet.getByRole("button", { name: t.useDefault }).click();
+      await expect(note).toHaveCount(0);
+      await expect(edit).toBeFocused();
     });
 
     test("says when the corrections could not be read, and reads them again; it fits 320 and 390 px", async ({

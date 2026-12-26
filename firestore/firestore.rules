@@ -526,5 +526,29 @@ service cloud.firestore {
       allow read, delete: if isOwner(uid);
       allow create, update: if isOwner(uid) && isMuscleCorrection(key, request.resource.data);
     }
+
+    // The weight step the user chose for an exercise (next-weight D4, D7), mirroring WeightStep in
+    // src/history/domain/weightStep.ts: exactly an amount above 0 and up to 100 with at most one
+    // decimal, its unit, and updatedAt, the server's time. Rounding to tenths gives back the very
+    // same number only when it has no more decimals; the bounds come first, as they already refuse
+    // what cannot be rounded. The id is the exercise's key, bounded like the one of
+    // isMuscleCorrection. A handful of the 1000 expressions a write may evaluate.
+    // firestore/weightSteps.rules.test.ts covers each rule.
+    function isWeightStep(key, data) {
+      return hasExactly(data, ['step', 'unit', 'updatedAt'])
+        && key.size() >= 1
+        && key.size() <= 400
+        && data.step is number
+        && data.step > 0
+        && data.step <= 100
+        && math.round(data.step * 10) / 10.0 == data.step
+        && data.unit in ['kg', 'lb']
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{uid}/weightSteps/{key} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isWeightStep(key, request.resource.data);
+    }
   }
 }

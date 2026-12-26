@@ -1,32 +1,8 @@
 /*
  * Correcting muscles (muscle-map D11): the shell, title, note and plain buttons come from
- * shared/ui/Modal.module.css. Everything wraps to fit a 320 px phone.
+ * shared/ui/Modal.module.css, and what it shares with the other sheets from
+ * exerciseSettings/SettingSheet.module.css. Everything wraps to fit a 320 px phone.
  */
-
-/* Sixteen muscles, or a long session, are taller than a phone: the dialog scrolls. */
-.scroll {
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-/* The buttons stay in sight at the bottom, over the dialog's own padding, while the rest scrolls;
-   not on a phone held sideways, where they would take half the dialog. */
-@media (min-height: 480px) {
-  .scroll {
-    scroll-padding-bottom: 100px;
-  }
-
-  .actions {
-    position: sticky;
-    /* It is held inside the dialog's padding, which it covers too, so nothing shows below it. */
-    bottom: -20px;
-    margin: 0 -20px -20px;
-    padding: 12px 20px 20px;
-    border-top: 1px solid var(--line);
-    background: var(--surface);
-  }
-}
 
 /* Above the list: its corrections could not be read, and the button to read them again. */
 .unread {
@@ -34,17 +10,6 @@
   flex-direction: column;
   align-items: flex-start;
   margin-bottom: 8px;
-}
-
-.sheet {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-
-.detected {
-  align-self: flex-start;
 }
 
 .group {
@@ -118,36 +83,6 @@
     width: 18px;
     height: 18px;
   }
-}
-
-.error {
-  margin: 0 0 12px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  color: var(--ink);
-  background: #ffb4a8;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-/* What saving would replace (D12): to weigh before saving, not an error. */
-.notice {
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--accent);
-  border-radius: 12px;
-  overflow-wrap: anywhere;
-  font-size: 1.0625rem;
-}
-
-.actions > .notice {
-  margin-bottom: 12px;
-}
-
-.save {
-  border-color: var(--accent);
-  color: var(--ink);
-  background: var(--accent);
 }
 
 .choice:has(:focus-visible) {

@@ -16,10 +16,15 @@ function memoryStore(initial: string | null = null) {
   return { store, stored: () => stored };
 }
 
-const IDS = ["2026-12-my-exercises", "2026-12-supersets", "2026-12-muscle-map"];
+const IDS = [
+  "2026-12-next-weight",
+  "2026-12-my-exercises",
+  "2026-12-supersets",
+  "2026-12-muscle-map",
+];
 /** An account from before these entries, and one created on their day (local time). */
 const EXISTING = new Date(2026, 5, 1).getTime();
-const NEW = new Date(2026, 11, 25, 9).getTime();
+const NEW = new Date(2026, 11, 26, 9).getTime();
 
 describe("newsToShow (D4, D6, D7)", () => {
   it("shows an existing account every entry on a device that never saw any", () => {
@@ -44,7 +49,10 @@ describe("newsToShow (D4, D6, D7)", () => {
 
   it("shows the entries this device has not seen, in their order, until marked seen", () => {
     const memory = memoryStore(
-      JSON.stringify({ tips: ["supersets"], news: ["2026-12-my-exercises", "2026-12-muscle-map"] }),
+      JSON.stringify({
+        tips: ["supersets"],
+        news: ["2026-12-next-weight", "2026-12-my-exercises", "2026-12-muscle-map"],
+      }),
     );
     expect(newsToShow(memory.store, NEWS, EXISTING)).toEqual(["2026-12-supersets"]);
     // Asking again changes nothing: only closing the sheet marks them.
@@ -53,7 +61,12 @@ describe("newsToShow (D4, D6, D7)", () => {
     expect(newsToShow(memory.store, NEWS, EXISTING)).toEqual([]);
     expect(readHelpState(memory.store)).toEqual({
       tips: ["supersets"],
-      news: ["2026-12-my-exercises", "2026-12-muscle-map", "2026-12-supersets"],
+      news: [
+        "2026-12-next-weight",
+        "2026-12-my-exercises",
+        "2026-12-muscle-map",
+        "2026-12-supersets",
+      ],
     });
   });
 

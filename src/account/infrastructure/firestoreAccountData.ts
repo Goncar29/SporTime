@@ -89,6 +89,8 @@ export function createFirestoreAccountData({
     await eraseCollection(db, collection(db, "users", userId, "bodyLog"), isCancelled);
     // The muscles the user set for their exercises (muscle-map D10).
     await eraseCollection(db, collection(db, "users", userId, "exerciseMuscles"), isCancelled);
+    // The weight step the user chose for each exercise (next-weight D9).
+    await eraseCollection(db, collection(db, "users", userId, "weightSteps"), isCancelled);
     // Who the user blocked (T27). Before the inbox, so a copy a blocked sender got in meanwhile
     // goes with it.
     await eraseCollection(db, collection(db, "users", userId, "blocked"), isCancelled);

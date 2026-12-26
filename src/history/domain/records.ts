@@ -36,6 +36,10 @@ function inKg({ weight, unit }: WeightRecord): number {
   return unit === "kg" ? weight : weight * KG_PER_LB;
 }
 
+/** Whether a weight is heavier than another, across kg and lb. */
+export const isHeavier = (weight: WeightRecord, than: WeightRecord) =>
+  inKg(weight) - inKg(than) > SAME_WEIGHT_KG;
+
 /** Epley's estimate, weight × (1 + reps / 30), to one decimal; a single rep is the weight itself. */
 export function estimatedOneRepMax(weight: number, reps: number): number {
   if (reps === 1) return weight;
@@ -59,7 +63,7 @@ function beats(candidate: ExerciseRecords, best: ExerciseRecords, kind: RecordKi
   const current = best[kind];
   if (next === undefined || current === undefined) return false;
   if (typeof next === "number" || typeof current === "number") return next > current;
-  return inKg(next) - inKg(current) > SAME_WEIGHT_KG;
+  return isHeavier(next, current);
 }
 
 /** The records of a list of sets; a tie keeps the one found first. */

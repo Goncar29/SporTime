@@ -12,12 +12,13 @@ import type { PlateSettingsStore } from "../plates/application/ports";
 import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
 import { BodyScreen } from "../body/ui/BodyScreen";
-import type { HistoryLog, MuscleCorrections } from "../history/application/ports";
+import type { HistoryLog, MuscleCorrections, WeightSteps } from "../history/application/ports";
 import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
 import { HistoryScreen } from "../history/ui/HistoryScreen";
 import { MyExercisesScreen } from "../history/ui/MyExercisesScreen";
 import { useExerciseCorrections } from "../history/ui/muscleMap/useExerciseCorrections";
+import { useWeightSteps } from "../history/ui/useWeightSteps";
 import type { ContactStore } from "../contacts/application/ports";
 import type { Contact } from "../contacts/domain/contact";
 import { ContactsScreen } from "../contacts/ui/ContactsScreen";
@@ -124,6 +125,8 @@ interface AppProps {
   body?: BodyLog;
   /** The muscles the user set for their exercises (muscle-map D8, D9); without it, none can be set. */
   muscleCorrections?: MuscleCorrections;
+  /** The weight step of each exercise (next-weight D4, D7); without it, only the default one. */
+  weightSteps?: WeightSteps;
   /** Without it, Profile offers no Routines section. */
   routines?: RoutineLibrary;
   /** Without it, Profile offers no switch to be found by email. */
@@ -265,6 +268,7 @@ export function App({
   history,
   body,
   muscleCorrections,
+  weightSteps,
   routines,
   directory,
   contactStore,
@@ -422,6 +426,11 @@ export function App({
   // Read here once (muscle-map D9), so the map repaints at once wherever it is shown.
   const exerciseCorrections = useExerciseCorrections(muscleCorrections, {
     shown: MUSCLE_SCREENS.includes(screen) && screen,
+    blocked,
+  });
+  // Read here once too (next-weight D8), for training and My exercises (D11) to be given.
+  const exerciseSteps = useWeightSteps(weightSteps, {
+    shown: training !== null ? "training" : screen === "exercises" && screen,
     blocked,
   });
   /** A workout or a training is running, or the account's session is ending. */
@@ -648,6 +657,7 @@ export function App({
             onFinish={finishTrainingSession}
             onExit={leaveTraining}
             plateStore={timer.plateStore}
+            weightSteps={exerciseSteps}
           />
         </div>
         {overlay}
@@ -1092,6 +1102,7 @@ export function App({
               log={history}
               routines={routines.subscribe}
               corrections={exerciseCorrections}
+              steps={exerciseSteps}
               onBack={openProfile}
             />
           )

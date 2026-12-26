@@ -1,5 +1,9 @@
 const LATIN = /\p{Script=Latin}/u;
 
+/** Whether a value is a key `muscleKey` gives, of a name that has one: never empty. */
+export const isExerciseKey = (value: unknown): value is string =>
+  typeof value === "string" && value !== "" && muscleKey(value) === value;
+
 /**
  * An exercise's name as the muscle dictionary matches it (muscle-map D4): lowercase, without the
  * accents of its Latin letters, and its words separated by single spaces, any punctuation or other

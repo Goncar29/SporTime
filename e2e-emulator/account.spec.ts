@@ -10,6 +10,7 @@ import {
   googleButton,
   idTokenFor,
   leaveMusclesOnDevice,
+  leaveWeightStepsOnDevice,
   musclesOnDevice,
   openBody,
   openTab,
@@ -17,6 +18,7 @@ import {
   saveWorkout,
   savedButton,
   setMuscles,
+  setWeightStep,
   signIn,
   signInAs,
   signOut,
@@ -25,7 +27,9 @@ import {
   storedBody,
   storedMuscles,
   storedNames,
+  storedWeightSteps,
   uniqueName,
+  weightStepsOnDevice,
 } from "./helpers";
 
 const deleteLink = (page: Page) => page.getByRole("button", { name: "Delete account" });
@@ -161,6 +165,36 @@ test("deleting removes the muscles set for exercises, sent or not, and nobody el
   // Nothing held here recreates one later.
   await page.waitForTimeout(3_000);
   expect(await stored(uid, "exerciseMuscles")).toEqual([]);
+});
+
+test("deleting removes the weight steps, sent or not, and nobody else's (next-weight D9)", async ({
+  page,
+}) => {
+  const other = await signInAs(await openedPage(page), uniqueName("other"));
+  await setWeightStep("owner", other, "press banca", 5);
+  await signOut(page);
+  const name = uniqueName("leaving");
+  const uid = await signInAs(page, name);
+  const { idToken } = await idTokenFor(name);
+  // Through the rules, as the app writes them.
+  await setWeightStep(idToken, uid, "press banca", 2.5);
+  await setWeightStep(idToken, uid, "sentadilla", 10, "lb");
+  expect(await storedWeightSteps(uid)).toEqual({ "press banca": "2.5kg", sentadilla: "10lb" });
+  expect(await leaveWeightStepsOnDevice(page, uid)).toHaveLength(3);
+
+  await openDeleteDialog(page);
+  await markPage(page);
+  await acceptDeletion(page);
+  await reloaded(page);
+  await expect(googleButton(page)).toBeVisible({ timeout: 60_000 });
+
+  expect(await accountExists(uid)).toBe(false);
+  expect(await weightStepsOnDevice(page)).toEqual([]);
+  expect(await stored(uid, "weightSteps")).toEqual([]);
+  expect(await storedWeightSteps(other)).toEqual({ "press banca": "5kg" });
+  // Nothing held here recreates one later.
+  await page.waitForTimeout(3_000);
+  expect(await stored(uid, "weightSteps")).toEqual([]);
 });
 
 test("deleting more than one batch of documents leaves nothing", async ({ page }) => {

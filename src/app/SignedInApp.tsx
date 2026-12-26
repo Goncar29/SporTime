@@ -8,7 +8,7 @@ import { useAuth } from "../auth/ui/AuthGate";
 import type { BodyLog } from "../body/application/ports";
 import type { ContactStore } from "../contacts/application/ports";
 import type { DirectoryListing } from "../directory/application/ports";
-import type { HistoryLog, MuscleCorrections } from "../history/application/ports";
+import type { HistoryLog, MuscleCorrections, WeightSteps } from "../history/application/ports";
 import type { RoutineLibrary, SeenRoutines } from "../routines/application/ports";
 import type { PendingAdd } from "../share/application/ports";
 import type { BlockedSenders, InboxReceiving, RoutineSharing } from "../sharing/application/ports";
@@ -29,6 +29,11 @@ export interface UserStores {
    * from this device on sign-out. None where they cannot be set.
    */
   muscleCorrections?: MuscleCorrections;
+  /**
+   * The weight step the user chose for each exercise (next-weight D7, D9); erased with the
+   * account, and from this device on sign-out. None where they cannot be chosen.
+   */
+  weightSteps?: WeightSteps;
   routines: RoutineLibrary;
   /** Who the user keeps as contacts; erased with the account and from this device on sign-out. */
   contacts: ContactStore;
@@ -128,6 +133,7 @@ export function SignedInApp({
       history={stores.history}
       body={stores.body}
       muscleCorrections={stores.muscleCorrections}
+      weightSteps={stores.weightSteps}
       routines={stores.routines}
       directory={directory}
       contactStore={stores.contacts}

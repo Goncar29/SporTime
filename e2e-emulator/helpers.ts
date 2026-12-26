@@ -10,6 +10,7 @@ const EMULATOR_CALLS = /127\.0\.0\.1:(8080|9099)/;
 interface StoredValue {
   stringValue?: string;
   integerValue?: string;
+  doubleValue?: number;
   mapValue?: { fields?: Record<string, StoredValue> };
   arrayValue?: { values?: StoredValue[] };
 }
@@ -31,7 +32,8 @@ export async function stored(
     | "inbox"
     | "blocked"
     | "bodyLog"
-    | "exerciseMuscles",
+    | "exerciseMuscles"
+    | "weightSteps",
 ): Promise<StoredDocument[]> {
   const response = await fetch(`http://${DOCUMENTS}/users/${uid}/${kind}?pageSize=300`, {
     headers: { Authorization: "Bearer owner" },
@@ -405,6 +407,52 @@ export const leaveMusclesOnDevice = (page: Page, uid: string) =>
 export const musclesOnDevice = (page: Page) =>
   page.evaluate(() =>
     Object.keys(localStorage).filter((name) => name.startsWith("sportime.outbox.exerciseMuscles")),
+  );
+
+/** Sets an exercise's weight step, by its key, like `setMuscles`. */
+export async function setWeightStep(
+  idToken: string,
+  uid: string,
+  exercise: string,
+  step: number,
+  unit: "kg" | "lb" = "kg",
+) {
+  const status = await writeAs(idToken, `users/${uid}/weightSteps/${exercise}`, {
+    step: Number.isInteger(step) ? { integerValue: String(step) } : { doubleValue: step },
+    unit: { stringValue: unit },
+  });
+  if (status !== 200) throw new Error(`Firestore emulator answered ${status}`);
+}
+
+/** The weight steps the server holds as set by a user, by exercise key, like "2.5kg". */
+export const storedWeightSteps = async (uid: string) =>
+  Object.fromEntries(
+    (await stored(uid, "weightSteps")).map(({ name, fields: { step, unit } }) => [
+      name.split("/").pop() ?? "",
+      `${step?.doubleValue ?? step?.integerValue}${unit?.stringValue}`,
+    ]),
+  );
+
+/**
+ * Leaves on this device what an earlier visit may have: the step of remo not sent yet, the removal
+ * of press banca's neither, and the key of one the server refused. Answers their storage keys.
+ */
+export const leaveWeightStepsOnDevice = (page: Page, uid: string) =>
+  page.evaluate((who) => {
+    const outbox = "sportime.outbox.weightSteps";
+    const hold = (id: string, draft: object) => {
+      localStorage.setItem(`${outbox}#${id}.${who}`, JSON.stringify({ id, draft }));
+    };
+    hold("remo", { key: "remo", step: 1.5, unit: "lb" });
+    hold("press banca", { key: "press banca", removed: true });
+    localStorage.setItem(`${outbox}.${who}.refused`, JSON.stringify(["curl"]));
+    return Object.keys(localStorage).filter((name) => name.startsWith(outbox));
+  }, uid);
+
+/** Every storage key of the weight steps' outbox on this device, of any account. */
+export const weightStepsOnDevice = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage).filter((name) => name.startsWith("sportime.outbox.weightSteps")),
   );
 
 /**

@@ -219,7 +219,7 @@ export const en: Messages = {
   privacySections: [
     {
       heading: "What we keep",
-      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
+      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise, so you can use them on any device. We also keep the weight step you choose for an exercise, to suggest your next weight on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
     },
     {
       heading: "Where it is kept",
@@ -227,7 +227,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, the weight step you choose for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
     },
     {
       heading: "What we don't do",
@@ -235,7 +235,7 @@ export const en: Messages = {
     },
     {
       heading: "Removing your data",
-      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, the muscles you set for an exercise, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
+      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, the muscles you set for an exercise, the weight step you choose for an exercise, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
     },
   ],
   privacyContactHeading: "Contact",
@@ -311,7 +311,7 @@ export const en: Messages = {
   addFromQrConfirm: "Add contact",
   deleteAccount: "Delete account",
   deleteAccountWarning:
-    "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, the people you blocked, your body weight and measurements and the muscles you set for an exercise. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",
+    "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, the people you blocked, your body weight and measurements and the muscles you set for an exercise, as well as the weight step you choose for an exercise. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",
   deleteAccountConfirmNote:
     "Google may ask you to confirm it's you; the deletion then finishes by itself.",
   confirmDeleteAccount: "Delete my account",
@@ -498,6 +498,39 @@ export const en: Messages = {
   recordKinds: { heaviest: "Heaviest", oneRepMax: "Estimated 1RM", mostReps: "Most reps" },
   beatenRecord: (kind, value) => `${kind}: ${value}`,
   personalRecords: "Personal records",
+  nextWeight: (reps, from, to) =>
+    `You reached ${reps === 1 ? "1 rep" : `${reps} reps`} at ${from}. Try ${to}.`,
+  weightStepInUse: (step, source) =>
+    source === "own"
+      ? `Your weight step: ${step}`
+      : `Weight step: ${step} (default)${source === "unread" ? ". We couldn't read yours yet." : ""}`,
+  editWeightStep: (name) => `Edit ${name}'s weight step`,
+  weightStepOf: (name) => `Weight step of “${name}”`,
+  weightStepSheetNote: "This applies to every routine with this exercise name.",
+  weightStepNow: (unit, step, own) =>
+    `With weights in ${unit}, ${own ? "yours" : "the default"} is used now: ${step}.`,
+  weightStepOtherUnit: (unit, step, own) =>
+    `With weights in ${unit}, the default is used now, ${step}: yours is ${own}, and a step in another unit is not converted. Saving replaces it.`,
+  weightStepAmount: "Go up by",
+  invalidWeightStep: (max) =>
+    `Use a number above 0 and up to ${max}, with one decimal at most, like 2.5.`,
+  useDefaultWeightStep: "Use the default",
+  weightStepsLoading: "Reading your weight steps…",
+  weightStepLoadFailed: "Your weight steps could not be read, so this one cannot be edited yet.",
+  weightStepsListLoadFailed: "Your weight steps could not be read, so they are not shown here.",
+  weightStepUnchecked:
+    "Not connected to the server: if you set this exercise's step on another device, saving replaces it.",
+  weightStepChangedMeanwhile:
+    "This exercise's weight step changed while you were editing: saving replaces it.",
+  weightStepUnsaved: (name) => `The change to ${name}'s weight step was not saved.`,
+  weightStepsUnsavedUnlisted: (count) =>
+    count === 1
+      ? "The change to the weight step of an exercise that is not in this list was not saved."
+      : `The changes to the weight steps of ${count} exercises that are not in this list were not saved.`,
+  dismissWeightStepUnsaved: (name) => `Dismiss the notice about ${name}'s weight step`,
+  dismissWeightStepsUnsavedOthers: "Dismiss the notice about other exercises' weight steps",
+  useNextWeight: (set) => `Use ${set}`,
+  nextWeightFilledIn: (set) => `Filled in ${set}. The set is not logged yet.`,
   undoLastSet: "Undo last set",
   previousExercise: "Previous exercise",
   nextExercise: "Next exercise",
@@ -666,6 +699,7 @@ export const en: Messages = {
   myExercises: "My exercises",
   myExercisesIntro:
     "The exercises in your routines and your whole history, with the muscles they work. Tap ✎ to correct them.",
+  myExercisesSteps: "Tap the dumbbell to change how much weight each one goes up by.",
   myExercisesReading:
     "Reading your routines and your whole history: some exercises may still be missing.",
   myExercisesHistoryFailed:
@@ -747,11 +781,26 @@ export const en: Messages = {
           "Open a routine in “Profile” → “Routines” and tap “Train”.",
           "“Reps” and “Weight” come filled in with your last set, the one from last time or the routine's target. Change them if needed and tap “Set done”.",
           "Logging a set starts the exercise's “Rest”, with the timer's cues; you can tap “Skip rest”.",
-          "You'll see “Last time” and your “Record”; beat it and “New record!” shows.",
+          "You'll see “Last time” and your “Record”; beat it and “New record!” shows. If you reached the top reps last time, it suggests more weight.",
           "Move with “Previous exercise” and “Next exercise”; “Undo last set” removes the last one you logged.",
           "Tap “Finish” and confirm: the session is saved in “History”. If the app closes midway, it offers to “Resume” or “Discard” it when you come back.",
         ],
         example: "Bench press: you type 8 and 60 kg, tap “Set done” and the 90 s rest starts.",
+      },
+      nextWeight: {
+        title: "Going up in weight",
+        summary:
+          "When you reached the top reps last time, the app suggests more weight. Nothing changes unless you tap it.",
+        steps: [
+          "While training, before an exercise's first set, the app looks at what you did last time. Only the heaviest sets count, so lighter warm-up sets don't matter.",
+          "If all of them reached the top of the reps the routine has today (10 in 8 - 10), it suggests more weight. In a superset or a circuit there must also be as many as its rounds.",
+          "Tap the suggestion to fill in the new weight and the lowest reps of the range. You can still change them, and nothing is logged until “Set done”.",
+          "The weight step is 2.5 kg, or 5 lb for weights in lb. To change it for an exercise, tap the ✎ beside it in the suggestion, or the exercise's dumbbell in “Profile” → “My exercises”.",
+          "Type how much to “Go up by”, up to 100 and with one decimal at most, choose kg or lb and tap “Save”: it applies to every routine with that exercise name. “Use the default” undoes it.",
+          "A weight step in kg is not converted to lb, nor the other way round: with weights in the other unit, the default is used.",
+        ],
+        example:
+          "Bench press, 8 - 10: last time you did 3 sets of 10 at 60 kg, so it suggests 8 at 62.5 kg.",
       },
       history: {
         title: "History and calendar",
@@ -832,7 +881,7 @@ export const en: Messages = {
           "After the first visit, the app opens and times workouts offline. What you save offline is sent when the connection returns.",
           "If “Install app” shows in “Profile”, tap it to install the app; on iPhone it explains the steps.",
           "“Sign out” first sends what is pending; if something can't be sent, it warns you and you can choose “Stay”. Then it erases your account's copy from this device.",
-          "“Delete account” permanently deletes your account and your data: saved workouts, routines, sessions, measurements, the muscles you set for an exercise and contacts. It asks first: “Delete my account” deletes it and “Keep my account” cancels. It cannot be undone.",
+          "“Delete account” permanently deletes your account and your data: saved workouts, routines, sessions, measurements, the muscles you set for an exercise, the weight step you choose for an exercise and contacts. It asks first: “Delete my account” deletes it and “Keep my account” cancels. It cannot be undone.",
           "Routines you shared stay with the people who got them. “Privacy” explains what we keep and where.",
         ],
         example:
@@ -882,7 +931,7 @@ export const en: Messages = {
           "Brings together the exercises in your routines and your whole history, with each one's muscles, to correct them.",
         steps: [
           "Go to “Profile” → “My exercises”. You need a connection to see the ones from your whole history.",
-          "Each exercise shows its muscles and where they come from: “automatic” if the app guessed them, “yours” if you set them.",
+          "Each exercise shows its muscles and where they come from: “automatic” if the app guessed them, “yours” if you set them. If you chose its weight step, you see it too; the dumbbell changes it.",
           "Turn on “Only the ones not recognised” to see those the app does not recognise and you have not corrected yet.",
           "Tap an exercise's ✎, mark each muscle as “Primary”, “Secondary” or “No” and tap “Save”: it applies to every session with that name, past and future.",
           "Names that differ only in capitals, accents or symbols are the same exercise: you see the one you used last.",

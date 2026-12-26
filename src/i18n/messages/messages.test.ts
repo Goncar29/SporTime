@@ -562,6 +562,22 @@ it("says the muscles set for an exercise are kept, copied here and erased with t
   expect(deletion("es", "«Eliminar cuenta»")).toContain(spanish);
 });
 
+it("says the weight step chosen for an exercise is kept, copied here and erased with the account (next-weight D9)", () => {
+  const english = "the weight step you choose for an exercise";
+  const spanish = "el incremento de peso que eliges para un ejercicio";
+  // What we keep, on this device, and removing your data.
+  for (const index of [0, 2, 4]) {
+    expect(MESSAGES.en.privacySections[index]!.body).toContain(english);
+    expect(MESSAGES.es.privacySections[index]!.body).toContain(spanish);
+  }
+  expect(MESSAGES.en.deleteAccountWarning).toContain(english);
+  expect(MESSAGES.es.deleteAccountWarning).toContain(spanish);
+  const deletion = (language: "en" | "es", name: string) =>
+    MESSAGES[language].help.topics.data.steps.find((step) => step.startsWith(name));
+  expect(deletion("en", "“Delete account”")).toContain(english);
+  expect(deletion("es", "«Eliminar cuenta»")).toContain(spanish);
+});
+
 it("says in both languages why an edit was not saved, and which one (durable-edits S4)", () => {
   const legs = "Legs";
   expect(MESSAGES.en.editUnmade(legs, "changed")).toBe(

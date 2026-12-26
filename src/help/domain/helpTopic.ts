@@ -1,6 +1,7 @@
 /**
  * The features the help explains (feature-help D1, S4); another feature joins by adding its id.
- * Each has a "?" on its main screen, except the language, which only the guide lists.
+ * Each has a "?" on its main screen, except the language and the next weight, which only the guide
+ * and What's new list: training has its own, and its notice has no room for another.
  */
 export const HELP_TOPICS = [
   "timers",
@@ -9,6 +10,7 @@ export const HELP_TOPICS = [
   "routines",
   "supersets",
   "training",
+  "nextWeight",
   "history",
   "progress",
   "muscleMap",

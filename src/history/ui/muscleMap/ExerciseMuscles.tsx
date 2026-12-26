@@ -1,4 +1,12 @@
-import { memo, useCallback, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import { isolate } from "../../../i18n/messages/isolate";
 import { useI18n } from "../../../i18n/ui/I18nProvider";
 import { MUSCLE_GROUPS } from "../../domain/muscles/muscleGroups";
@@ -35,21 +43,26 @@ export function EditMusclesButton({ name, onEdit, ref }: EditMusclesButtonProps)
   );
 }
 
-interface TrackedPencilProps {
-  name: string;
-  /** What this ✎ is kept by in `buttons`, while it is shown. */
+/** The look of a ✎, for another button beside it. */
+export const pencilClass = styles.pencil;
+
+export interface TrackedButton {
+  /** What this button is kept by in `buttons`, while it is shown. */
   id: string;
   buttons: Map<string, HTMLButtonElement>;
-  /** Called when this ✎ goes while it has the focus, just before it does. */
+  /** Called when this button goes while it has the focus, just before it does. */
   onLost: () => void;
-  onEdit: () => void;
 }
 
 /**
- * A ✎ that correcting its exercise may take away, now or once the store repaints: the focus then
- * goes where `onLost` puts it, never to the top of the page.
+ * For a button that correcting its exercise may take away, now or once the store repaints: the
+ * focus then goes where `onLost` puts it, never to the top of the page.
  */
-export function TrackedPencil({ name, id, buttons, onLost, onEdit }: TrackedPencilProps) {
+export function useTrackedButton({
+  id,
+  buttons,
+  onLost,
+}: TrackedButton): RefObject<HTMLButtonElement | null> {
   const ref = useRef<HTMLButtonElement>(null);
   const onLostRef = useRef(onLost);
   useLayoutEffect(() => {
@@ -64,6 +77,17 @@ export function TrackedPencil({ name, id, buttons, onLost, onEdit }: TrackedPenc
       if (document.activeElement === button) onLostRef.current();
     };
   }, [buttons, id]);
+  return ref;
+}
+
+interface TrackedPencilProps extends TrackedButton {
+  name: string;
+  onEdit: () => void;
+}
+
+/** A ✎ that correcting its exercise may take away. */
+export function TrackedPencil({ name, onEdit, ...tracked }: TrackedPencilProps) {
+  const ref = useTrackedButton(tracked);
   return <EditMusclesButton ref={ref} name={name} onEdit={onEdit} />;
 }
 
@@ -171,12 +195,14 @@ export const exerciseListClass = styles.exercises;
 
 interface ExerciseItemProps extends MusclesTextProps {
   name: string;
+  /** Said after its muscles. */
+  note?: string | undefined;
   /** Its ✎, if it can be corrected. */
   children?: ReactNode;
 }
 
 /** An exercise in a list of them: its name, its muscles and its ✎. */
-export function ExerciseItem({ name, muscles, unread, children }: ExerciseItemProps) {
+export function ExerciseItem({ name, muscles, unread, note, children }: ExerciseItemProps) {
   return (
     <li className={styles.exercise}>
       <div className={styles.exerciseText}>
@@ -184,6 +210,7 @@ export function ExerciseItem({ name, muscles, unread, children }: ExerciseItemPr
           {name}
         </bdi>
         <MusclesText muscles={muscles} unread={unread} />
+        {note !== undefined && <span data-part="note">{note}</span>}
       </div>
       {children}
     </li>

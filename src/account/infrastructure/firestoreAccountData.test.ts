@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createLocalStorageMuscleCorrectionOutbox } from "../../history/infrastructure/muscleCorrectionOutboxStores";
+import { createLocalStorageWeightStepOutbox } from "../../history/infrastructure/weightStepOutboxStores";
 import { createLocalStorageOutboxStore } from "../../shared/infrastructure/localStorageOutboxStore";
 import { createFirestoreAccountData } from "./firestoreAccountData";
 
@@ -262,6 +263,41 @@ describe("createFirestoreAccountData", () => {
     mine.store.put?.({ id: "remo", draft: { key: "remo", primary: ["abs"], secondary: [] } });
     mine.refused.save(["curl"]);
     expect(localStorage).toHaveLength(2);
+
+    await createFirestoreAccountData({
+      db: {} as never,
+      userId: "u1",
+      email: () => null,
+      discardPendingWrites: mine.discard,
+    }).erase();
+
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it("erases the weight step of each exercise (next-weight D9), before the blocked list and the inbox, and no other account's", async () => {
+    for (const name of ["exerciseMuscles", "weightSteps", "blocked", "inbox"]) {
+      server.set(`users/u1/${name}`, [name, `${name} 2`]);
+    }
+    server.set("users/u2/weightSteps", ["press banca"]);
+
+    await accountData(null).erase();
+
+    expect(server.get("users/u1/weightSteps")).toEqual([]);
+    expect(server.get("users/u2/weightSteps")).toEqual(["press banca"]);
+    expect(directory.calls.filter((call) => call.startsWith("batch"))).toEqual([
+      "batch users/u1/exerciseMuscles",
+      "batch users/u1/weightSteps",
+      "batch users/u1/blocked",
+      "batch users/u1/inbox",
+    ]);
+  });
+
+  it("leaves no held or refused weight step on this device (next-weight D9)", async () => {
+    const mine = createLocalStorageWeightStepOutbox("u1");
+    mine.store.put?.({ id: "remo", draft: { key: "remo", step: 5, unit: "kg" } });
+    mine.store.put?.({ id: "curl", draft: { key: "curl", removed: true } });
+    mine.refused.save(["press banca"]);
+    expect(localStorage).toHaveLength(3);
 
     await createFirestoreAccountData({
       db: {} as never,
