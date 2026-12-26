@@ -115,5 +115,18 @@ describe("LineChart (body log T3, S6, D5)", () => {
     expect(wide.line).toBe(wide.first! - 8);
     expect(wide.last).toBe(308);
     expect(from(12345678.9).first).toBeGreaterThan(wide.first!);
+    // The lowest value may be the longer text: "99999.9 kg" is longer than "100000 kg".
+    render(
+      <LineChart
+        {...props}
+        points={[
+          { value: 99999.9, time: on(1) },
+          { value: 100000, time: on(5) },
+        ]}
+        format={(value) => `${value} kg`}
+        spacing="index"
+      />,
+    );
+    expect(dots()[0]).toBe(69);
   });
 });

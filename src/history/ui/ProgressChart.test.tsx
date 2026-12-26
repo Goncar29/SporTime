@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vite-plus/test";
 import type { Language } from "../../i18n/domain/language";
@@ -300,5 +300,48 @@ describe("the views of the Progress chart (progress-over-time S2, D1, D5-D7)", (
         "Todavía no hay volumen: necesita una serie con repeticiones y peso.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the history changes while a view is shown (progress-over-time D5, D6)", () => {
+  it("charts the new session, and keeps the view when the exercise shown is gone", () => {
+    let tell: (entries: HistoryEntry[]) => void = () => undefined;
+    const log: HistoryLog = {
+      subscribe(onData) {
+        tell = onData;
+        onData(HISTORY);
+        return () => undefined;
+      },
+      add: () => Promise.resolve(),
+      remove: () => Promise.resolve(),
+      update: () => Promise.resolve(),
+      countFinishedBetween: () => new Promise(() => undefined),
+      listAll: () => Promise.resolve(HISTORY),
+    };
+    render(
+      <I18nProvider store={{ get: () => "en", set: () => undefined }} browserLanguages={["en"]}>
+        <HistoryScreen log={log} now={() => NOW} />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Progress" }));
+    const exercise = screen.getByLabelText("Exercise");
+    const volume = screen.getByRole("button", { name: "Volume" });
+    fireEvent.click(volume);
+    volume.focus();
+    expect(screen.getByRole("img")).toHaveAccessibleName(/from 1800 kg to 965 kg/);
+
+    act(() => {
+      tell([session(10, { "Press banca": [kg(5, 80)] }), ...HISTORY]);
+    });
+    expect(screen.getByRole("img")).toHaveAccessibleName(/from 1800 kg to 400 kg/);
+    expect(volume).toHaveFocus();
+
+    fireEvent.change(exercise, { target: { value: "Sentadilla" } });
+    act(() => {
+      tell(HISTORY.slice(1));
+    });
+    expect(exercise).toHaveValue("Press banca");
+    expect(screen.getByRole("button", { name: "Volume" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("img")).toHaveAccessibleName(/from 1800 kg to 1200 kg/);
   });
 });
