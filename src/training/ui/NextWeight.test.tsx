@@ -234,6 +234,14 @@ describe("while the weight steps are not read (next-weight D8)", () => {
 });
 
 describe("applying it (next-weight S4, S6, D6)", () => {
+  it("puts the focus on the exercise when the click did not focus the button, as in Safari", () => {
+    setup();
+    weight().focus();
+    fireEvent.click(use()!);
+    expect(weight()).toHaveValue("62.5");
+    expect(heading()).toHaveFocus();
+  });
+
   it("fills the weight, its unit and the bottom of the range, and logs nothing", () => {
     const { onChange } = setup();
     type(reps(), "3");

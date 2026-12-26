@@ -72,6 +72,9 @@ const now = async (change: () => void) => {
 const PLACES = ["training", "My exercises"] as const;
 type Place = (typeof PLACES)[number];
 
+/** Set, the pages opened never finish reading the whole history. */
+let holdHistory = false;
+
 /**
  * Loads the app as a page of this device: a routine whose exercises, Press banca and Remo, got to
  * the top of their range last time, with 60 kg and 100 lb.
@@ -127,7 +130,10 @@ function openPage(place: Place, language: Language = "en") {
     screenAwake: { acquire: vi.fn(), release: vi.fn() },
   };
   const workouts = createFakeWorkoutLibrary("u1");
-  const history = createFakeHistoryLog("u1");
+  const fakeHistory = createFakeHistoryLog("u1");
+  const history = holdHistory
+    ? { ...fakeHistory, listAll: () => new Promise<never>(() => undefined) }
+    : fakeHistory;
   const routines = createFakeRoutineLibrary("u1");
   const corrections = createFakeMuscleCorrections("u1");
   const updater = createAppUpdater(() => undefined);
@@ -216,6 +222,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
+  holdHistory = false;
   vi.restoreAllMocks();
 });
 
@@ -572,6 +579,14 @@ describe.each(PLACES)("while the account's session ends in another tab, from %s"
       expect(remove).not.toHaveBeenCalled();
     },
   );
+});
+
+it("tells of a refusal of none listed only once everything is read (muscle-map D13)", async () => {
+  localStorage.setItem("sportime.outbox.weightSteps.u1.refused", JSON.stringify(["curl", "remo"]));
+  holdHistory = true;
+  openPage("My exercises");
+  await settle();
+  expect(alerts()).toEqual([unsaved("Remo")]);
 });
 
 it("says it all in Spanish, with a decimal comma", async () => {
