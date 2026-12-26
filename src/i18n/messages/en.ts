@@ -219,7 +219,7 @@ export const en: Messages = {
   privacySections: [
     {
       heading: "What we keep",
-      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise, so you can use them on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
+      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise, so you can use them on any device. We also keep the weight step you choose for an exercise, to suggest your next weight on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
     },
     {
       heading: "Where it is kept",
@@ -227,7 +227,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, the weight step you choose for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
     },
     {
       heading: "What we don't do",
@@ -235,7 +235,7 @@ export const en: Messages = {
     },
     {
       heading: "Removing your data",
-      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, the muscles you set for an exercise, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
+      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, the muscles you set for an exercise, the weight step you choose for an exercise, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
     },
   ],
   privacyContactHeading: "Contact",
@@ -311,7 +311,7 @@ export const en: Messages = {
   addFromQrConfirm: "Add contact",
   deleteAccount: "Delete account",
   deleteAccountWarning:
-    "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, the people you blocked, your body weight and measurements and the muscles you set for an exercise. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",
+    "This permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions and your contacts, the people you blocked, your body weight and measurements and the muscles you set for an exercise, as well as the weight step you choose for an exercise. Routines you shared stay with the people you sent them to, with your Google name, email and photo. It cannot be undone.",
   deleteAccountConfirmNote:
     "Google may ask you to confirm it's you; the deletion then finishes by itself.",
   confirmDeleteAccount: "Delete my account",
@@ -832,7 +832,7 @@ export const en: Messages = {
           "After the first visit, the app opens and times workouts offline. What you save offline is sent when the connection returns.",
           "If “Install app” shows in “Profile”, tap it to install the app; on iPhone it explains the steps.",
           "“Sign out” first sends what is pending; if something can't be sent, it warns you and you can choose “Stay”. Then it erases your account's copy from this device.",
-          "“Delete account” permanently deletes your account and your data: saved workouts, routines, sessions, measurements, the muscles you set for an exercise and contacts. It asks first: “Delete my account” deletes it and “Keep my account” cancels. It cannot be undone.",
+          "“Delete account” permanently deletes your account and your data: saved workouts, routines, sessions, measurements, the muscles you set for an exercise, the weight step you choose for an exercise and contacts. It asks first: “Delete my account” deletes it and “Keep my account” cancels. It cannot be undone.",
           "Routines you shared stay with the people who got them. “Privacy” explains what we keep and where.",
         ],
         example:

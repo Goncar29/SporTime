@@ -30,7 +30,7 @@ Branch: feat/next-weight, from main at a9ed46d (the version in production). Road
 
 ## Tasks
 
-- [ ] T1 (S3, S5, D4, D7-D10) Storage: domain, port, Firestore/outbox/fake adapters over the mechanism of the muscle corrections, rules with their tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, own commit. Commit:
+- [x] T1 (S3, S5, D4, D7-D10) Storage: domain, port, Firestore/outbox/fake adapters over the mechanism of the muscle corrections, rules with their tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, own commit. Commit: 75c78f2 (shared storage), and the one that holds L3
 - [ ] T2 (S1-S4, S6, D1-D6) The rule in the domain, and the notice in training with the default step or the user's. Route: worker, test-first. Commit:
 - [ ] T3 (S3, D4, D8, D11) The sheet to edit the step, from the notice and from Mis ejercicios; refusals; help topic, What's new, README, e2e. Route: worker, test-first. Commit:
 - [ ] T4 Independent verify, native review, the user's OK for the rules, pruebas, evidence at phone size, PR. Route: parent. Evidence:
@@ -39,3 +39,8 @@ Branch: feat/next-weight, from main at a9ed46d (the version in production). Road
 
 - L1 (2026-12-25): The user agreed to the feature in the roadmap of 2026-12-22 and, after #55, answered the questions quoted in S2-S6.
 - L2 (2026-12-25): Map of the code (gentle-ai-explore), what weighed most: a 7th field on a routine's exercise makes older versions drop the exercise; sessions keep neither the range nor planned sets; applying through `change()` marks the set as typed (TrainingScreen.tsx:233-237); prefilled reps are last time's last set, so raising only the weight would leave the top reps one tap from being logged.
+- L3 (2026-12-25): T1 by gentle-ai-worker, test-first; reviewed by the parent.
+  - The muscle corrections' adapter, outbox, fake and hook are now generic (`*ExerciseSettings*`), with the corrections as thin wrappers; none of their tests changed, and that step alone passes 491 tests.
+  - RED: domain 33, adapters, hook, App, account and texts 33, rules 7 without the rule and 26 with an owner-only one. 16 of 17 mutations caught; the other is a line of the shared adapter that no test covered before either.
+  - Checks: vp check clean; unit 3190/3190; rules 349/349; emulator account, signOut and muscle-corrections 38/38. With the old rules account deletion fails, which confirms D10.
+  - For T2 and T3: `useWeightSteps` is called in App.tsx, its result still unused; `weightStepFor(name, unit, list)` and `isStepAmount`. Saving 2.5 kg stores a document; only `restoreDefault` deletes it.

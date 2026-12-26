@@ -2,6 +2,7 @@ import type { SubscribeToList } from "../../shared/application/liveList";
 import type { UnmadeEdits } from "../../shared/application/unmadeEdits";
 import type { HistoryDraft, HistoryEntry } from "../domain/historyEntry";
 import type { MuscleCorrection } from "../domain/muscles/corrections";
+import type { WeightStep } from "../domain/weightStep";
 
 /** How many of the newest sessions the history loads; older ones are only counted (S15). */
 export const HISTORY_WINDOW = 100;
@@ -90,3 +91,9 @@ export interface ExerciseSettings<Setting extends ExerciseSetting> {
 
 /** The muscles one user set for their exercises (muscle-map D6, D8), instead of the app's guess. */
 export type MuscleCorrections = ExerciseSettings<MuscleCorrection>;
+
+/**
+ * How much weight one user goes up by at once in each exercise (next-weight D4, D7), instead of
+ * the default step. A key `muscleKey` never gives, such as an empty one, is refused.
+ */
+export type WeightSteps = ExerciseSettings<WeightStep>;
