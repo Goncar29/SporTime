@@ -1,5 +1,5 @@
 import { MUSCLE_GROUPS, type ExerciseMuscles, type MuscleGroupId } from "./muscleGroups";
-import { muscleKey } from "./normalize";
+import { isExerciseKey } from "./normalize";
 
 /**
  * The muscles the user set for an exercise (muscle-map D6, D8), replacing the dictionary's guess
@@ -39,8 +39,7 @@ export const INVALID_MUSCLE_CORRECTION =
  */
 export function storableMuscleCorrection(correction: MuscleCorrection): MuscleCorrection {
   const { key } = correction;
-  const isKey = typeof key === "string" && key !== "" && muscleKey(key) === key;
-  const stored = isKey ? parseStoredMuscleCorrection(key, correction) : undefined;
+  const stored = isExerciseKey(key) ? parseStoredMuscleCorrection(key, correction) : undefined;
   if (
     stored === undefined ||
     stored.primary.length !== correction.primary?.length ||
