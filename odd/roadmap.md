@@ -19,14 +19,14 @@ This file is the shared roadmap, so both PCs see it. Engram memory is per PC and
 | 11  | Muscle corrections (T4a) and My exercises (T4b)  | muscle-map.md                                              | #50, #54 |
 | 12  | No silent data loss: changes, removals and edits | silent-data-loss.md, durable-removals.md, durable-edits.md | #51–#53  |
 | 13  | Suggest the next weight                          | next-weight.md                                             | #56      |
+| 14  | Estimated 1RM and volume over time               | progress-over-time.md                                      | #57      |
 
 ## Next, in the agreed order (2026-12-22)
 
-1. **e1RM and volume over time** per exercise. Progress shows only the heaviest set today.
-2. **Welcome tour** for new users, reusing the guide's texts.
-3. **Weekly volume per muscle**: the muscle map over a week.
-4. **Lock-screen timer** (Media Session API).
-5. **In-app feedback, last.** The app is free for now, so it would be a free `mailto:` link that opens the user's email with the device details filled in, with no Firebase cost. Storing feedback in Firestore fits the free plan. Automatic notifications need Cloud Functions, which means the paid Blaze plan.
+1. **Welcome tour** for new users, reusing the guide's texts.
+2. **Weekly volume per muscle**: the muscle map over a week.
+3. **Lock-screen timer** (Media Session API).
+4. **In-app feedback, last.** The app is free for now, so it would be a free `mailto:` link that opens the user's email with the device details filled in, with no Firebase cost. Storing feedback in Firestore fits the free plan. Automatic notifications need Cloud Functions, which means the paid Blaze plan.
 
 ## Housekeeping
 

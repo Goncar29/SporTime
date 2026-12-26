@@ -25,7 +25,7 @@ Branch: feat/progress-over-time, from main at 473a550 (the version in production
 ## Tasks
 
 - [x] T1 (S1-S4, D1-D8) The calculations in the domain, the control and the three views in Progress, texts, help, What's new, README, e2e. Route: worker, test-first. Commit: the one that holds L2
-- [ ] T2 Independent check against the records, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+- [x] T2 Independent check against the records, pruebas, evidence at phone size, PR. Route: parent. Evidence: L2-L4
 
 ## Log
 
@@ -37,3 +37,4 @@ Branch: feat/progress-over-time, from main at 473a550 (the version in production
   - Agent-owned: a set with weight 0 adds 0 to the volume; a session that ties the record is drawn with the record's value, as rounding from lb could write it 0.1 higher; the view goes back to Weight on leaving Progress, as the exercise did.
 - L3 (2026-12-26): Native review of 014a33f approved; its two suggestions on naming and the view switch are applied (7a50506). Independent verify at 7a50506: fit for release, no regression. 208 of 208 screenshots of History and My body byte-identical to production with the new control hidden; on screen, the highest estimated 1RM equals the record in 3,870 cases; 29 of 35 mutations caught by unit tests. Its two proposed tests, on live updates and the chart's margin, are added.
   - Accepted, low: a session that nearly ties a record in the other unit can read 0.1 apart between Weight and Estimated 1RM.
+- L4 (2026-12-26): On hosting:pruebas at b1fed75 (index-uAwVq4cJ.js, 111 files identical to the build made from that commit), Brave at 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firestore: 5 of 5, reading only. The three views of the user's 12 exercises with weight say what their own 7 routine sessions add up to, taken from the app's JSON export and calculated apart: 18 charts, 18 single sessions, and in all 12 the highest estimated 1RM is the record on screen. It fits 320 and 390 px, works offline, and What's new tells of it once. Not proven: a phone, Safari.
