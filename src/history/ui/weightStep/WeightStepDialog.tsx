@@ -165,6 +165,8 @@ function WeightStepSheet({
               aria-describedby={invalid ? `${id}-invalid` : `${id}-in-use`}
               onChange={(event) => {
                 setTyped(event.target.value);
+                // The amount is in the unit shown: another device's step must not change it.
+                setChosen(unit);
                 touch();
               }}
             />

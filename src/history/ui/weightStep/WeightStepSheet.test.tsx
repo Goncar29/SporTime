@@ -501,6 +501,20 @@ describe.each(PLACES)("while the steps are not read (muscle-map D12 a), from %s"
     await settle();
     expect(stored(PRESS)).toBe("3 kg");
   });
+
+  it("keeps an amount typed in the unit it was typed in when another device's is in the other", async () => {
+    await openSheet(place);
+    type("3");
+    await now(() => {
+      device.serverSets(PRESS, { step: 10, unit: "lb" });
+    });
+    expect(amount()).toHaveValue("3");
+    expect(unit()).toHaveValue("kg");
+    expect(sheet().getByRole("alert")).toHaveTextContent(CHANGED);
+    save();
+    await settle();
+    expect(stored(PRESS)).toBe("3 kg");
+  });
 });
 
 describe.each(PLACES)("a change that was refused (D8), from %s", (place) => {
