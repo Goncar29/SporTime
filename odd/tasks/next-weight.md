@@ -1,0 +1,41 @@
+# Suggest the next weight
+
+Objective: when the last session reached the top of the rep range, training suggests going up in weight, by a step the user can change for each exercise.
+Branch: feat/next-weight, from main at a9ed46d (the version in production). Roadmap, "Next", item 1.
+
+## Specs
+
+- S1. Roadmap, agreed with the user: "**Suggest the next weight**: when the top of the rep range was reached, propose raising the weight. Training already prefills the last session's sets."
+- S2. When (user's choice): "All sets at the top of the range (recommended)". Of the warm-up sets, which the app cannot tell apart: "Only those at the heaviest weight (recommended)": "Lighter warm-up sets don't block the suggestion".
+- S3. How much (user's choice): "2.5 kg, editable per exercise (recommended)": "A squat and a lateral raise don't go up by the same amount".
+- S4. How it shows (user's choice): "Notice with a button to apply it (recommended)": "Your weight only changes if you tap it".
+- S5. Where the step is saved (user's choice): "In your account (recommended)": "Same on every device, in every routine. Needs new Firestore rules, published before the app, and more work".
+- S6. Reps on apply (user's choice): "Back to the bottom of the range (recommended)": "For 8-10, goes from 10 to 8, as usual with more weight".
+- S7. User, standing rule: "cuando veas que los test salen en verdes no confies, hay que tener evidencia de que todo salga correctamente".
+
+## Decisions (agent-owned)
+
+- D1. The rule. "Last time" is what training already shows: `lastSets`, from any routine. Of its sets, those at the heaviest weight count, compared across kg and lb; all of them must have reps, and at least as many as the top of the range in the training now open. A single value (8) is its own top. Without reps in the routine, or without a weight above 0, nothing is suggested. In a superset or circuit, the sets at the heaviest weight must also be at least its rounds: fewer means it was cut short. Elsewhere nobody knows how many sets were planned, so one set can be enough; accepted.
+- D2. The range is today's: a stored session keeps no range, and storing one would change its format and rules. The help says so.
+- D3. The suggestion is the heaviest weight plus the step, in the unit of last time, with at most one decimal and at most 1000; past that, nothing.
+- D4. The step: 2.5 kg, or 5 lb for a weight in lb. The user's own is one number with its unit, above 0 and at most 100, with at most one decimal. One saved in the other unit is not converted: the default applies, and the sheet to edit it says which one is in use.
+- D5. When: before the first set of that exercise in this training, and only once the history is known. It hides while the weight typed already reaches the suggestion. It shows again after leaving the exercise or reloading, as applying it stores nothing.
+- D6. Applying fills the weight, its unit and the bottom of the range, all still editable, and logs nothing. A set filled only by the button does not count as "typed and not logged" when finishing. The focus goes to a sensible place, and the change is announced.
+- D7. Storage: `users/{uid}/weightSteps/{muscleKey}`, fields exactly `step`, `unit` and `updatedAt` (the server's time). `muscleKey`, as exerciseKey can contain "/" and depends on the device's language. An exercise with an empty key uses the default and cannot be edited. Going back to the default deletes the document. Reading is lenient: a value out of bounds counts as none.
+- D8. It follows the muscle corrections in everything that prevents silent losses (muscle-map.md D8, D10 and D12): held on the device until Firestore has it, a durable removal, refusals kept until dismissed, nothing written after the account's data is discarded. The mechanism is shared with them, not copied, and the corrections do not change behavior. Until the steps are read, the notice uses the default only if it says so; one that cannot be read never blocks training.
+- D9. Everything that erases or lists user data learns the new collection: account deletion, outbox discard, the check before sign-out, other tabs, the fake adapters, the privacy texts, the delete warning and the help. The export stays as it is.
+- D10. HARD deploy order: the rules go out before any build that uses them, on pruebas too, as it shares the live project; account deletion reads the collection. Publishing them needs the user's OK.
+- D11. The step is edited from the notice, and from each row of "Mis ejercicios" with the same sheet. Not in the routine: the format would change and an older version would drop the exercise.
+- D12. Not included: matching the user's plates (the Plates button is there), warm-up marks, lowering the weight after a bad day.
+
+## Tasks
+
+- [ ] T1 (S3, S5, D4, D7-D10) Storage: domain, port, Firestore/outbox/fake adapters over the mechanism of the muscle corrections, rules with their tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, own commit. Commit:
+- [ ] T2 (S1-S4, S6, D1-D6) The rule in the domain, and the notice in training with the default step or the user's. Route: worker, test-first. Commit:
+- [ ] T3 (S3, D4, D8, D11) The sheet to edit the step, from the notice and from Mis ejercicios; refusals; help topic, What's new, README, e2e. Route: worker, test-first. Commit:
+- [ ] T4 Independent verify, native review, the user's OK for the rules, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+
+## Log
+
+- L1 (2026-12-25): The user agreed to the feature in the roadmap of 2026-12-22 and, after #55, answered the questions quoted in S2-S6.
+- L2 (2026-12-25): Map of the code (gentle-ai-explore), what weighed most: a 7th field on a routine's exercise makes older versions drop the exercise; sessions keep neither the range nor planned sets; applying through `change()` marks the set as typed (TrainingScreen.tsx:233-237); prefilled reps are last time's last set, so raising only the weight would leave the top reps one tap from being logged.
