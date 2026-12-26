@@ -1,0 +1,32 @@
+# Estimated 1RM and volume over time
+
+Objective: the Progress chart of an exercise, which shows only the heaviest set of each session, can also show its estimated 1RM and its volume.
+Branch: feat/progress-over-time, from main at 473a550 (the version in production). Roadmap, "Next", item 1.
+
+## Specs
+
+- S1. Roadmap, agreed with the user: "**e1RM and volume over time** per exercise. Progress shows only the heaviest set today."
+- S2. What to show (user's choice): "Peso, 1RM estimado y volumen (recomendado)": "Un selector para cambiar entre los tres en el mismo gráfico".
+- S3. Volume (user's choice): "Peso × repeticiones, todas las series (recomendado)": "Es la forma habitual: 3 series de 10 con 60 kg son 1800 kg. Las de calentamiento también suman".
+- S4. How far back (user's choice): "Las sesiones ya cargadas (recomendado)": "Como hoy: las 100 más recientes, rápido y también sin conexión".
+- S5. User, standing rule: "cuando veas que los test salen en verdes no confies, hay que tener evidencia de que todo salga correctamente".
+
+## Decisions (agent-owned)
+
+- D1. The weight view stays exactly as it is, and is the one shown first.
+- D2. The estimated 1RM of a session is the best of its sets, with the formula of the personal records (`estimatedOneRepMax`), so the highest point of the chart is the record shown below it. Sets without reps, or without a weight above 0, do not count.
+- D3. The volume of a session adds weight × reps of every set that has both, from every time the exercise was done in it, supersets and circuits included. Mixed kg and lb are added without rounding each set; only the total is rounded.
+- D4. The unit is the one the weight view uses for that exercise, so changing the view never changes it.
+- D5. A session without what a view needs has no point in it. With one point it is said, not charted, as today; with none, the view says why. The exercise list does not change with the view.
+- D6. The view chosen stays while the exercise changes, and is not stored. The control follows the one of History's own views (Sessions, Calendar, Progress), told apart from it by name.
+- D7. Numbers are written as the weight view writes them. The text alternative of the chart says what is charted. "From your last N sessions" stays in every view.
+- D8. No change to stored data, rules, records, the export or training. The help topic of Progress explains the three views, that the 1RM is an estimate, and that warm-up sets add to the volume.
+
+## Tasks
+
+- [ ] T1 (S1-S4, D1-D8) The calculations in the domain, the control and the three views in Progress, texts, help, What's new, README, e2e. Route: worker, test-first. Commit:
+- [ ] T2 Independent check against the records, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+
+## Log
+
+- L1 (2026-12-26): The user agreed to the feature in the roadmap of 2026-12-22 and, after #56, answered the questions quoted in S2-S4.
