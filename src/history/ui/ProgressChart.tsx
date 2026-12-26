@@ -90,7 +90,7 @@ export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
           spacing="index"
         />
       )}
-      {charted && <p className={styles.last}>{t.lastWeight(written(last))}</p>}
+      {charted && <p className={styles.last}>{t.lastValue(written(last))}</p>}
       {only !== undefined && (
         <p className={styles.first}>
           {measure === "weight"

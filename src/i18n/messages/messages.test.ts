@@ -423,8 +423,8 @@ it("says the weekly streak and the weight progress in both languages (T4, S4, S5
   );
   expect(MESSAGES.es.progressSummary("Remo", "65 kg", "65 kg", 1)).toBe("Remo: 65 kg en 1 sesión");
   expect(MESSAGES.en.progressSummary("Row", "65 kg", "65 kg", 1)).toBe("Row: 65 kg in 1 session");
-  expect(MESSAGES.es.lastWeight("65 kg")).toBe("Último: 65 kg");
-  expect(MESSAGES.en.lastWeight("65 kg")).toBe("Last: 65 kg");
+  expect(MESSAGES.es.lastValue("65 kg")).toBe("Último: 65 kg");
+  expect(MESSAGES.en.lastValue("65 kg")).toBe("Last: 65 kg");
   expect(MESSAGES.es.firstRecord("35 kg", "7 dic")).toBe(
     "Primera marca: 35 kg el 7 dic. Vuelve a entrenarlo para ver tu progreso.",
   );

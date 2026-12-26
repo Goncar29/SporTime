@@ -186,7 +186,7 @@ export const es: Messages = {
       "Todavía no hay 1RM estimado: necesita una serie con repeticiones y un peso mayor que 0.",
     volume: "Todavía no hay volumen: necesita una serie con repeticiones y peso.",
   },
-  lastWeight: (weight) => `Último: ${weight}`,
+  lastValue: (weight) => `Último: ${weight}`,
   firstRecord: (weight, day) =>
     `Primera marca: ${weight} el ${day}. Vuelve a entrenarlo para ver tu progreso.`,
   confirmDeleteSession: "¿Eliminar esta sesión?",

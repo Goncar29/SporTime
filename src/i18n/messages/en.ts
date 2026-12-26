@@ -177,7 +177,7 @@ export const en: Messages = {
     oneRepMax: "No estimated 1RM yet: it needs a set with reps and a weight above 0.",
     volume: "No volume yet: it needs a set with both reps and weight.",
   },
-  lastWeight: (weight) => `Last: ${weight}`,
+  lastValue: (weight) => `Last: ${weight}`,
   firstRecord: (weight, day) =>
     `First record: ${weight} on ${day}. Train it again to see your progress.`,
   confirmDeleteSession: "Delete this session?",

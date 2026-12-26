@@ -39,7 +39,7 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
     const built = [
       t.weeklyStreak(2),
       t.perSide("25 + 15"),
-      t.lastWeight("70 kg"),
+      t.lastValue("70 kg"),
       t.applyLoad(""),
       t.recordToBeat(""),
       t.lastTime(""),

@@ -180,7 +180,7 @@ export interface Messages {
   /** Why the chart has nothing to show for a measure of an exercise (progress-over-time D5). */
   progressMissing: Record<Exclude<ProgressMeasure, "weight">, string>;
   /** The newest value of the chart, already written like "65 kg". */
-  lastWeight(weight: string): string;
+  lastValue(weight: string): string;
   /** Instead of a chart when the exercise was trained with a weight in one session only. */
   firstRecord(weight: string, day: string): string;
   confirmDeleteSession: string;

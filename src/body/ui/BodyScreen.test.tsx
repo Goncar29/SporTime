@@ -452,7 +452,7 @@ describe("BodyScreen (body log T3)", () => {
       ).toBeInTheDocument();
     });
 
-    // T4b, R2-lastWeight-reused-for-lengths: the chart's last value has its own message.
+    // T4b, R2-lastValue-reused-for-lengths: the chart's last value has its own message.
     it("says the last value of a length with the body chart's own message", () => {
       seed([
         { date: "2026-12-10", waistMm: 860 },
@@ -463,7 +463,7 @@ describe("BodyScreen (body log T3)", () => {
       expect(MESSAGES.es.bodyChartLast("85 cm")).toBe("Último: 85 cm");
       expect(screen.getByText(MESSAGES.en.bodyChartLast("85 cm"))).toBeInTheDocument();
       // History's own message is left as it was.
-      expect(MESSAGES.en.lastWeight("65 kg")).toBe("Last: 65 kg");
+      expect(MESSAGES.en.lastValue("65 kg")).toBe("Last: 65 kg");
     });
 
     it("offers no chart without entries", () => {
