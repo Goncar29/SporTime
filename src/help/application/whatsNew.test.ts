@@ -17,6 +17,7 @@ function memoryStore(initial: string | null = null) {
 }
 
 const IDS = [
+  "2026-12-progress-measures",
   "2026-12-next-weight",
   "2026-12-my-exercises",
   "2026-12-supersets",
@@ -51,7 +52,12 @@ describe("newsToShow (D4, D6, D7)", () => {
     const memory = memoryStore(
       JSON.stringify({
         tips: ["supersets"],
-        news: ["2026-12-next-weight", "2026-12-my-exercises", "2026-12-muscle-map"],
+        news: [
+          "2026-12-progress-measures",
+          "2026-12-next-weight",
+          "2026-12-my-exercises",
+          "2026-12-muscle-map",
+        ],
       }),
     );
     expect(newsToShow(memory.store, NEWS, EXISTING)).toEqual(["2026-12-supersets"]);
@@ -62,6 +68,7 @@ describe("newsToShow (D4, D6, D7)", () => {
     expect(readHelpState(memory.store)).toEqual({
       tips: ["supersets"],
       news: [
+        "2026-12-progress-measures",
         "2026-12-next-weight",
         "2026-12-my-exercises",
         "2026-12-muscle-map",

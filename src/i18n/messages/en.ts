@@ -165,7 +165,19 @@ export const en: Messages = {
     sessions === 1
       ? `${name}: ${to} in 1 session`
       : `${name}: from ${from} to ${to} in ${sessions} sessions`,
-  lastWeight: (weight) => `Last: ${weight}`,
+  chartView: "Chart view",
+  progressMeasures: { weight: "Weight", oneRepMax: "Estimated 1RM", volume: "Volume" },
+  progressCharted: {
+    oneRepMax: (name) => `${name}, estimated 1RM`,
+    volume: (name) => `${name}, volume`,
+  },
+  onlyMeasured: (measure, value, day) =>
+    `${measure}: ${value} on ${day}. Train it again to see your progress.`,
+  progressMissing: {
+    oneRepMax: "No estimated 1RM yet: it needs a set with reps and a weight above 0.",
+    volume: "No volume yet: it needs a set with both reps and weight.",
+  },
+  lastValue: (weight) => `Last: ${weight}`,
   firstRecord: (weight, day) =>
     `First record: ${weight} on ${day}. Train it again to see your progress.`,
   confirmDeleteSession: "Delete this session?",
@@ -819,13 +831,13 @@ export const en: Messages = {
       progress: {
         title: "Progress and records",
         summary:
-          "See how each exercise's weight goes up and your personal records, from the routines you train.",
+          "See how the weight, the estimated 1RM and the volume of each exercise go up, and your personal records, from the routines you train.",
         steps: [
           "In “History”, tap “Progress”.",
-          "Choose the “Exercise”: the chart shows the heaviest set of each routine session, with the first and last day below it.",
-          "With a single session it tells you that weight and its day; from the second one on you see the chart.",
-          "“Personal records” shows, for each exercise, “Heaviest”, “Estimated 1RM” and “Most reps” (in sets without weight).",
-          "While you train, each exercise shows its “Record” and celebrates when you beat it.",
+          "Choose the “Exercise” and what the chart shows. “Weight” is the heaviest set of each routine session. With a single session it tells you the value and its day; from the second one on you see the chart.",
+          "“Estimated 1RM” is the most you could lift once, worked out from the weight and reps of your best set of the session: it is an estimate.",
+          "“Volume” adds up weight × reps of every set of the session, warm-up sets included: 3 sets of 10 at 60 kg are 1800 kg.",
+          "“Personal records” shows, for each exercise, “Heaviest”, “Estimated 1RM” and “Most reps” (in sets without weight). While you train, each exercise shows its “Record” and celebrates when you beat it.",
           "They come from your last 100 sessions; if you edit a session, they are recalculated.",
         ],
         example:

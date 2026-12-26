@@ -423,13 +423,41 @@ it("says the weekly streak and the weight progress in both languages (T4, S4, S5
   );
   expect(MESSAGES.es.progressSummary("Remo", "65 kg", "65 kg", 1)).toBe("Remo: 65 kg en 1 sesión");
   expect(MESSAGES.en.progressSummary("Row", "65 kg", "65 kg", 1)).toBe("Row: 65 kg in 1 session");
-  expect(MESSAGES.es.lastWeight("65 kg")).toBe("Último: 65 kg");
-  expect(MESSAGES.en.lastWeight("65 kg")).toBe("Last: 65 kg");
+  expect(MESSAGES.es.lastValue("65 kg")).toBe("Último: 65 kg");
+  expect(MESSAGES.en.lastValue("65 kg")).toBe("Last: 65 kg");
   expect(MESSAGES.es.firstRecord("35 kg", "7 dic")).toBe(
     "Primera marca: 35 kg el 7 dic. Vuelve a entrenarlo para ver tu progreso.",
   );
   expect(MESSAGES.en.firstRecord("35 kg", "Dec 7")).toBe(
     "First record: 35 kg on Dec 7. Train it again to see your progress.",
+  );
+});
+
+it("names the measures of the Progress chart and what each one lacks, in both languages (progress-over-time S2, D5-D7)", () => {
+  expect(MESSAGES.en.chartView).toBe("Chart view");
+  expect(MESSAGES.es.chartView).toBe("Vista del gráfico");
+  for (const { chartView, historyView, progressMeasures, recordKinds } of Object.values(MESSAGES)) {
+    expect(chartView).not.toBe(historyView);
+    // The chart and the records below it call the same thing by the same name.
+    expect(progressMeasures.oneRepMax).toBe(recordKinds.oneRepMax);
+  }
+  expect(MESSAGES.en.progressMeasures).toEqual({
+    weight: "Weight",
+    oneRepMax: "Estimated 1RM",
+    volume: "Volume",
+  });
+  expect(MESSAGES.es.progressMeasures).toEqual({
+    weight: "Peso",
+    oneRepMax: "1RM estimado",
+    volume: "Volumen",
+  });
+  expect(MESSAGES.en.progressCharted.oneRepMax("Row")).toBe("Row, estimated 1RM");
+  expect(MESSAGES.es.progressCharted.volume("Remo")).toBe("Remo, volumen");
+  expect(MESSAGES.en.onlyMeasured("Volume", "500 kg", "Dec 9")).toBe(
+    "Volume: 500 kg on Dec 9. Train it again to see your progress.",
+  );
+  expect(MESSAGES.es.onlyMeasured("Volumen", "500 kg", "9 dic")).toBe(
+    "Volumen: 500 kg el 9 dic. Vuelve a entrenarlo para ver tu progreso.",
   );
 });
 

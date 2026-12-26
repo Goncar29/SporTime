@@ -24,7 +24,12 @@ interface LineChartProps {
 
 const WIDTH = 320;
 const HEIGHT = 156;
+/** Where the plot starts, right of the highest and lowest value, unless they need more room. */
 const LEFT = 64;
+/** Between those values and the plot, with the value axis in it. */
+const VALUE_GAP = 14;
+/** The room a character of those values takes, at their font size, a little over the widest digit. */
+const CHARACTER = 5.5;
 const RIGHT = 12;
 const TOP = 16;
 /** Room under the plot for the time axis and its first and last day. */
@@ -43,11 +48,14 @@ export function LineChart({ points, label, format, day, spacing }: LineChartProp
   const firstTime = points[0]?.time ?? 0;
   const lastTime = points.at(-1)?.time ?? 0;
 
+  const longest = Math.max(format(max).length, format(min).length);
+  const left = Math.max(LEFT, VALUE_GAP + longest * CHARACTER);
+
   const x = (index: number) => {
-    const plot = WIDTH - LEFT - RIGHT;
-    if (spacing === "index") return LEFT + (index * plot) / (points.length - 1);
-    if (lastTime === firstTime) return LEFT + plot / 2;
-    return LEFT + ((points[index]!.time - firstTime) * plot) / (lastTime - firstTime);
+    const plot = WIDTH - left - RIGHT;
+    if (spacing === "index") return left + (index * plot) / (points.length - 1);
+    if (lastTime === firstTime) return left + plot / 2;
+    return left + ((points[index]!.time - firstTime) * plot) / (lastTime - firstTime);
   };
   const y = (value: number) =>
     max === min
@@ -57,9 +65,9 @@ export function LineChart({ points, label, format, day, spacing }: LineChartProp
 
   return (
     <svg className={styles.chart} role="img" aria-label={label} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
-      <line className={styles.axis} x1={LEFT - 8} y1={TOP} x2={LEFT - 8} y2={BASELINE} />
-      <line className={styles.axis} x1={LEFT - 8} y1={BASELINE} x2={WIDTH - RIGHT} y2={BASELINE} />
-      <text className={styles.tick} x={LEFT} y={HEIGHT - 8} textAnchor="start">
+      <line className={styles.axis} x1={left - 8} y1={TOP} x2={left - 8} y2={BASELINE} />
+      <line className={styles.axis} x1={left - 8} y1={BASELINE} x2={WIDTH - RIGHT} y2={BASELINE} />
+      <text className={styles.tick} x={left} y={HEIGHT - 8} textAnchor="start">
         {day(firstTime)}
       </text>
       <text className={styles.tick} x={WIDTH - RIGHT} y={HEIGHT - 8} textAnchor="end">
@@ -67,7 +75,7 @@ export function LineChart({ points, label, format, day, spacing }: LineChartProp
       </text>
       <text
         className={styles.tick}
-        x={LEFT - 14}
+        x={left - VALUE_GAP}
         y={y(max)}
         textAnchor="end"
         dominantBaseline="middle"
@@ -77,7 +85,7 @@ export function LineChart({ points, label, format, day, spacing }: LineChartProp
       {max !== min && (
         <text
           className={styles.tick}
-          x={LEFT - 14}
+          x={left - VALUE_GAP}
           y={y(min)}
           textAnchor="end"
           dominantBaseline="middle"

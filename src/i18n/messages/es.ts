@@ -173,7 +173,20 @@ export const es: Messages = {
     sessions === 1
       ? `${name}: ${to} en 1 sesión`
       : `${name}: de ${from} a ${to} en ${sessions} sesiones`,
-  lastWeight: (weight) => `Último: ${weight}`,
+  chartView: "Vista del gráfico",
+  progressMeasures: { weight: "Peso", oneRepMax: "1RM estimado", volume: "Volumen" },
+  progressCharted: {
+    oneRepMax: (name) => `${name}, 1RM estimado`,
+    volume: (name) => `${name}, volumen`,
+  },
+  onlyMeasured: (measure, value, day) =>
+    `${measure}: ${value} el ${day}. Vuelve a entrenarlo para ver tu progreso.`,
+  progressMissing: {
+    oneRepMax:
+      "Todavía no hay 1RM estimado: necesita una serie con repeticiones y un peso mayor que 0.",
+    volume: "Todavía no hay volumen: necesita una serie con repeticiones y peso.",
+  },
+  lastValue: (weight) => `Último: ${weight}`,
   firstRecord: (weight, day) =>
     `Primera marca: ${weight} el ${day}. Vuelve a entrenarlo para ver tu progreso.`,
   confirmDeleteSession: "¿Eliminar esta sesión?",
@@ -846,13 +859,13 @@ export const es: Messages = {
       progress: {
         title: "Progreso y récords",
         summary:
-          "Mira cómo sube el peso de cada ejercicio y tus récords personales, a partir de las rutinas que entrenas.",
+          "Mira cómo suben el peso, el 1RM estimado y el volumen de cada ejercicio, y tus récords personales, a partir de las rutinas que entrenas.",
         steps: [
           "En «Historial», toca «Progreso».",
-          "Elige el «Ejercicio»: el gráfico muestra la serie más pesada de cada sesión de rutina, con el primer y el último día debajo.",
-          "Con una sola sesión te dice ese peso y su día; desde la segunda ves el gráfico.",
-          "«Récords personales» muestra, por ejercicio, «Mayor peso», «1RM estimado» y «Más repeticiones» (en series sin peso).",
-          "Mientras entrenas, cada ejercicio muestra su «Récord» y lo celebra cuando lo superas.",
+          "Elige el «Ejercicio» y qué muestra el gráfico. «Peso» es la serie más pesada de cada sesión de rutina. Con una sola sesión te dice el valor y su día; desde la segunda ves el gráfico.",
+          "«1RM estimado» es lo máximo que podrías levantar una vez, calculado con el peso y las repeticiones de tu mejor serie de la sesión: es una estimación.",
+          "«Volumen» suma peso × repeticiones de todas las series de la sesión, también las de calentamiento: 3 series de 10 con 60 kg son 1800 kg.",
+          "«Récords personales» muestra, por ejercicio, «Mayor peso», «1RM estimado» y «Más repeticiones» (en series sin peso). Mientras entrenas, cada ejercicio muestra su «Récord» y lo celebra cuando lo superas.",
           "Se calculan con tus últimas 100 sesiones; si editas una sesión, se recalculan.",
         ],
         example:

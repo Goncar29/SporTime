@@ -63,6 +63,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     const sheet = page.getByRole("dialog", { name: "Novedades" });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("heading", { level: 3 })).toHaveText([
+      "Progreso y récords",
       "Subir el peso",
       "Mis ejercicios",
       "Superseries y circuitos",
@@ -74,6 +75,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await close.click();
     await expect(sheet).toHaveCount(0);
     expect(await storedNews(page)).toEqual([
+      "2026-12-progress-measures",
       "2026-12-next-weight",
       "2026-12-my-exercises",
       "2026-12-supersets",
@@ -84,10 +86,15 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("a device that saw the previous entry sees only the new one, and its help fits (next-weight T3)", async ({
+  test("a device that missed only the next weight sees only it, and its help fits (next-weight T3)", async ({
     page,
   }) => {
-    const before = ["2026-12-my-exercises", "2026-12-supersets", "2026-12-muscle-map"];
+    const before = [
+      "2026-12-progress-measures",
+      "2026-12-my-exercises",
+      "2026-12-supersets",
+      "2026-12-muscle-map",
+    ];
     await startAs(page, [2026, 0, 15, 12], before);
     await page.goto("/");
     const sheet = page.getByRole("dialog", { name: "Novedades" });
@@ -107,6 +114,34 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("a device that saw the previous entry sees only the new one, and its help fits (progress-over-time T1)", async ({
+    page,
+  }) => {
+    const before = [
+      "2026-12-next-weight",
+      "2026-12-my-exercises",
+      "2026-12-supersets",
+      "2026-12-muscle-map",
+    ];
+    await startAs(page, [2026, 0, 15, 12], before);
+    await page.goto("/");
+    const sheet = page.getByRole("dialog", { name: "Novedades" });
+    await expect(sheet.getByRole("heading", { level: 3 })).toHaveText(["Progreso y récords"]);
+    await noSidewaysScroll(page);
+    await sheet.getByRole("button", { name: "Cómo funciona: Progreso y récords" }).click();
+    const help = page.getByRole("dialog", { name: "Progreso y récords" });
+    const close = help.getByRole("button", { name: "Cerrar" });
+    await close.scrollIntoViewIfNeeded();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await noSidewaysScroll(page);
+    await close.click();
+    await sheet.getByRole("button", { name: "Cerrar" }).click();
+    expect(await storedNews(page)).toEqual([...before, "2026-12-progress-measures"]);
+    await page.reload();
+    await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   test("a returning device sees the entry it missed once; closed, it is gone after a reload", async ({
     page,
   }) => {
@@ -114,7 +149,12 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await startAs(
       page,
       [2026, 0, 15, 12],
-      ["2026-12-next-weight", "2026-12-my-exercises", "2026-12-muscle-map"],
+      [
+        "2026-12-progress-measures",
+        "2026-12-next-weight",
+        "2026-12-my-exercises",
+        "2026-12-muscle-map",
+      ],
     );
     await page.goto("/");
     const sheet = page.getByRole("dialog", { name: "Novedades" });
@@ -141,6 +181,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await close.click();
     await expect(sheet).toHaveCount(0);
     expect(await storedNews(page)).toEqual([
+      "2026-12-progress-measures",
       "2026-12-next-weight",
       "2026-12-my-exercises",
       "2026-12-muscle-map",
@@ -156,6 +197,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await page.getByRole("button", { name: "Novedades", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Novedades" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+      "Progreso y récords",
       "Subir el peso",
       "Mis ejercicios",
       "Superseries y circuitos",

@@ -42,10 +42,18 @@ export function lastSets(
   return undefined;
 }
 
-function convert(weight: number, from: WeightUnit, to: WeightUnit): number {
+/** A weight in another unit, not rounded, to add it up. */
+export function inUnit(weight: number, from: WeightUnit, to: WeightUnit): number {
   if (from === to) return weight;
-  const converted = to === "kg" ? weight * KG_PER_LB : weight / KG_PER_LB;
-  return Math.round(converted * 10) / 10;
+  return to === "kg" ? weight * KG_PER_LB : weight / KG_PER_LB;
+}
+
+/** Rounded to the one decimal weights are written with. */
+export const toTenth = (value: number) => Math.round(value * 10) / 10;
+
+/** A weight as written in another unit; in its own, as it was logged. */
+export function convert(weight: number, from: WeightUnit, to: WeightUnit): number {
+  return from === to ? weight : toTenth(inUnit(weight, from, to));
 }
 
 export interface WeightProgress {

@@ -13,6 +13,7 @@ export interface NewsEntry {
 
 /** Every What's new entry, newest first. A new feature adds its entry at the top. */
 export const NEWS: readonly NewsEntry[] = [
+  { id: "2026-12-progress-measures", topic: "progress", date: "2026-12-26" },
   { id: "2026-12-next-weight", topic: "nextWeight", date: "2026-12-26" },
   { id: "2026-12-my-exercises", topic: "myExercises", date: "2026-12-25" },
   { id: "2026-12-supersets", topic: "supersets", date: "2026-12-22" },

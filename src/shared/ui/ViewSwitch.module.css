@@ -1,0 +1,38 @@
+.views {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  /* A section that is itself a surface sets its own track. */
+  background: var(--view-switch-track, var(--surface));
+}
+
+.view {
+  min-height: var(--view-switch-height, 44px);
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  /* Three labels share a 320 px phone (about 89 px each): smaller there, never overflowing. */
+  min-width: 0;
+  padding: 0 4px;
+  font-size: clamp(0.875rem, 4.5vw, 1.125rem);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.view[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.view:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
