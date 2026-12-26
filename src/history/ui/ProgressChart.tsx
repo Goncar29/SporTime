@@ -2,8 +2,14 @@ import { useId, useState } from "react";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { LineChart } from "../../shared/ui/LineChart";
+import { ViewSwitch } from "../../shared/ui/ViewSwitch";
+import {
+  PROGRESS_MEASURES,
+  exerciseProgress,
+  type ProgressMeasure,
+} from "../domain/exerciseProgress";
 import type { HistoryEntry } from "../domain/historyEntry";
-import { trainedExercises, weightProgress } from "../domain/progress";
+import { trainedExercises } from "../domain/progress";
 import styles from "./ProgressChart.module.css";
 
 interface ProgressChartProps {
@@ -16,28 +22,33 @@ interface ProgressChartProps {
   fromLast?: number | undefined;
 }
 
-/** How the weight of an exercise evolved, from routine sessions only (T4, S4, S6). */
+/**
+ * How the weight of an exercise evolved, from routine sessions only (T4, S4, S6), or its estimated
+ * 1RM or its volume (progress-over-time S2). The measure chosen stays while the exercise changes.
+ */
 export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
   const { t, language } = useI18n();
   const id = useId();
   const exercises = trainedExercises(entries);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [measure, setMeasure] = useState<ProgressMeasure>("weight");
   if (exercises.length === 0) return null;
 
   const name = chosen !== null && exercises.includes(chosen) ? chosen : exercises[0]!;
-  const { unit, points } = weightProgress(entries, name);
+  const { unit, points } = exerciseProgress(entries, name, measure);
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1, useGrouping: false });
-  const weight = (value: number) => `${number.format(value)} ${unit}`;
+  const written = (value: number) => `${number.format(value)} ${unit}`;
   const dayFormat = new Intl.DateTimeFormat(language, { day: "numeric", month: "short" });
   const day = (finishedAt: number) => dayFormat.format(finishedAt);
-  const weights = points.map((point) => point.weight);
-  // Without points (never expected: every listed exercise has one), nothing is charted rather
-  // than a chart of NaN and -Infinity (JD-A-005).
+  // Without points nothing is charted, rather than a chart of NaN and -Infinity (JD-A-005): every
+  // listed exercise has one for its weight, but may have none for the other measures, which say why.
   // A single session is said, not charted: a lone dot shows no progress.
-  const charted = weights.length > 1;
-  const only = weights.length === 1 ? points[0] : undefined;
-  const first = weights[0] ?? 0;
-  const last = weights.at(-1) ?? 0;
+  const charted = points.length > 1;
+  const only = points.length === 1 ? points[0] : undefined;
+  const first = points[0]?.value ?? 0;
+  const last = points.at(-1)?.value ?? 0;
+  const isolated = isolate(name);
+  const subject = measure === "weight" ? isolated : t.progressCharted[measure](isolated);
 
   return (
     <section className={styles.section} aria-labelledby={`${id}-title`}>
@@ -63,18 +74,36 @@ export function ProgressChart({ entries, fromLast }: ProgressChartProps) {
           ))}
         </select>
       </div>
+      <ViewSwitch
+        label={t.chartView}
+        views={PROGRESS_MEASURES}
+        names={t.progressMeasures}
+        shown={measure}
+        onShow={setMeasure}
+      />
       {charted && (
         <LineChart
-          points={points.map(({ weight: value, finishedAt: time }) => ({ value, time }))}
-          label={t.progressSummary(isolate(name), weight(first), weight(last), points.length)}
-          format={weight}
+          points={points.map(({ value, finishedAt: time }) => ({ value, time }))}
+          label={t.progressSummary(subject, written(first), written(last), points.length)}
+          format={written}
           day={day}
           spacing="index"
         />
       )}
-      {charted && <p className={styles.last}>{t.lastWeight(weight(last))}</p>}
+      {charted && <p className={styles.last}>{t.lastWeight(written(last))}</p>}
       {only !== undefined && (
-        <p className={styles.first}>{t.firstRecord(weight(only.weight), day(only.finishedAt))}</p>
+        <p className={styles.first}>
+          {measure === "weight"
+            ? t.firstRecord(written(only.value), day(only.finishedAt))
+            : t.onlyMeasured(
+                t.progressMeasures[measure],
+                written(only.value),
+                day(only.finishedAt),
+              )}
+        </p>
+      )}
+      {points.length === 0 && measure !== "weight" && (
+        <p className={styles.first}>{t.progressMissing[measure]}</p>
       )}
       {fromLast !== undefined && <p className={styles.window}>{t.progressWindow(fromLast)}</p>}
     </section>

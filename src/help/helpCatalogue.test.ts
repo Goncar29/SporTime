@@ -136,6 +136,23 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
     );
   });
 
+  it("explains the three measures of the Progress chart: that the 1RM is an estimate, and that warm-ups add to the volume (progress-over-time D8)", () => {
+    const { summary, steps } = t.help.topics.progress;
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    for (const label of Object.values(t.progressMeasures))
+      expect(steps.join(" ")).toContain(quoted(label));
+    const step = (measure: "oneRepMax" | "volume") =>
+      steps.find((text) => text.startsWith(quoted(t.progressMeasures[measure])));
+    expect(step("oneRepMax")).toMatch(
+      language === "es" ? /es una estimación/ : /it is an estimate/,
+    );
+    expect(step("volume")).toMatch(/1800 kg/);
+    expect(step("volume")).toMatch(language === "es" ? /calentamiento/ : /warm-up/);
+    // The summary is What's new's text, so it names what was added.
+    for (const measure of ["oneRepMax", "volume"] as const)
+      expect(summary.toLowerCase()).toContain(t.progressMeasures[measure].toLowerCase());
+  });
+
   it("titles each topic as its feature is named in the app", () => {
     expect(t.help.topics.muscleMap.title).not.toBe(t.musclesWorked);
   });

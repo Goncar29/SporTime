@@ -433,6 +433,34 @@ it("says the weekly streak and the weight progress in both languages (T4, S4, S5
   );
 });
 
+it("names the measures of the Progress chart and what each one lacks, in both languages (progress-over-time S2, D5-D7)", () => {
+  expect(MESSAGES.en.chartView).toBe("Chart view");
+  expect(MESSAGES.es.chartView).toBe("Vista del gráfico");
+  for (const { chartView, historyView, progressMeasures, recordKinds } of Object.values(MESSAGES)) {
+    expect(chartView).not.toBe(historyView);
+    // The chart and the records below it call the same thing by the same name.
+    expect(progressMeasures.oneRepMax).toBe(recordKinds.oneRepMax);
+  }
+  expect(MESSAGES.en.progressMeasures).toEqual({
+    weight: "Weight",
+    oneRepMax: "Estimated 1RM",
+    volume: "Volume",
+  });
+  expect(MESSAGES.es.progressMeasures).toEqual({
+    weight: "Peso",
+    oneRepMax: "1RM estimado",
+    volume: "Volumen",
+  });
+  expect(MESSAGES.en.progressCharted.oneRepMax("Row")).toBe("Row, estimated 1RM");
+  expect(MESSAGES.es.progressCharted.volume("Remo")).toBe("Remo, volumen");
+  expect(MESSAGES.en.onlyMeasured("Volume", "500 kg", "Dec 9")).toBe(
+    "Volume: 500 kg on Dec 9. Train it again to see your progress.",
+  );
+  expect(MESSAGES.es.onlyMeasured("Volumen", "500 kg", "9 dic")).toBe(
+    "Volumen: 500 kg el 9 dic. Vuelve a entrenarlo para ver tu progreso.",
+  );
+});
+
 it("names a streak longer than what could be counted, and the progress window (T13, S15)", () => {
   expect(MESSAGES.en.weeklyStreakAtLeast(1)).toBe("1+ week in a row");
   expect(MESSAGES.en.weeklyStreakAtLeast(100)).toBe("100+ weeks in a row");

@@ -14,6 +14,7 @@ import { createFakeWorkoutLibrary } from "../workouts/infrastructure/fakeWorkout
 import { App } from "./App";
 
 const ALL = [
+  "2026-12-progress-measures",
   "2026-12-next-weight",
   "2026-12-my-exercises",
   "2026-12-supersets",
@@ -92,7 +93,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
   it("an existing account sees every entry on a device that never saw any, once", async () => {
     await start();
     const shown = sheet()!;
-    expect(within(shown).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(5);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(storedNews()).toEqual(ALL);
     cleanup();
@@ -116,7 +117,12 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
   });
 
   it("a returning device sees the entry it missed once; closing marks it seen", async () => {
-    seen("2026-12-next-weight", "2026-12-my-exercises", "2026-12-muscle-map");
+    seen(
+      "2026-12-progress-measures",
+      "2026-12-next-weight",
+      "2026-12-my-exercises",
+      "2026-12-muscle-map",
+    );
     await start();
     const shown = sheet()!;
     expect(within(shown).getAllByRole("listitem")).toHaveLength(1);
@@ -124,6 +130,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(sheet()).not.toBeInTheDocument();
     expect(storedNews()).toEqual([
+      "2026-12-progress-measures",
       "2026-12-next-weight",
       "2026-12-my-exercises",
       "2026-12-muscle-map",
@@ -134,18 +141,43 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     expect(sheet()).not.toBeInTheDocument();
   });
 
-  it("a device that saw the previous entry sees only the new one (next-weight T3)", async () => {
-    seen("2026-12-my-exercises", "2026-12-supersets", "2026-12-muscle-map");
+  it("a device that missed only the next weight sees only it (next-weight T3)", async () => {
+    seen(
+      "2026-12-progress-measures",
+      "2026-12-my-exercises",
+      "2026-12-supersets",
+      "2026-12-muscle-map",
+    );
     await start();
     const shown = sheet()!;
     expect(within(shown).getAllByRole("listitem")).toHaveLength(1);
     expect(shown).toHaveTextContent(MESSAGES.en.help.topics.nextWeight.summary);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(storedNews()).toEqual([
+      "2026-12-progress-measures",
       "2026-12-my-exercises",
       "2026-12-supersets",
       "2026-12-muscle-map",
       "2026-12-next-weight",
+    ]);
+    cleanup();
+    await start();
+    expect(sheet()).not.toBeInTheDocument();
+  });
+
+  it("a device that saw the previous entry sees only the new one (progress-over-time T1)", async () => {
+    seen("2026-12-next-weight", "2026-12-my-exercises", "2026-12-supersets", "2026-12-muscle-map");
+    await start();
+    const shown = sheet()!;
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(1);
+    expect(shown).toHaveTextContent(MESSAGES.en.help.topics.progress.summary);
+    fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
+    expect(storedNews()).toEqual([
+      "2026-12-next-weight",
+      "2026-12-my-exercises",
+      "2026-12-supersets",
+      "2026-12-muscle-map",
+      "2026-12-progress-measures",
     ]);
     cleanup();
     await start();
@@ -156,7 +188,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     seen();
     await start({ language: "es" });
     const shown = sheet("Novedades")!;
-    expect(within(shown).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(5);
     fireEvent.click(within(shown).getByRole("button", { name: "Cerrar" }));
     expect(storedNews()).toEqual(ALL);
   });
@@ -238,7 +270,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
     click("What's new");
     expect(screen.getByRole("heading", { level: 1, name: "What's new" })).toBeInTheDocument();
     const { help } = MESSAGES.en;
-    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(5);
     opensHelp(`How it works: ${help.topics.supersets.title}`, help.topics.supersets.title, "Close");
     opensHelp(`How it works: ${help.topics.muscleMap.title}`, help.topics.muscleMap.title, "Close");
     click("Back");

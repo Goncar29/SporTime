@@ -1,4 +1,7 @@
 .section {
+  /* The switch stands out from this surface, and is as high as the exercise list above it. */
+  --view-switch-track: var(--ground);
+  --view-switch-height: 48px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -51,7 +54,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A single session: its weight and day, said instead of charted. */
+/* A single session, its value and day said instead of charted, or why there is nothing to show. */
 .first {
   margin: 0;
   font-size: 1.125rem;

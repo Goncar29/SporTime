@@ -24,9 +24,14 @@ Branch: feat/progress-over-time, from main at 473a550 (the version in production
 
 ## Tasks
 
-- [ ] T1 (S1-S4, D1-D8) The calculations in the domain, the control and the three views in Progress, texts, help, What's new, README, e2e. Route: worker, test-first. Commit:
+- [x] T1 (S1-S4, D1-D8) The calculations in the domain, the control and the three views in Progress, texts, help, What's new, README, e2e. Route: worker, test-first. Commit: the one that holds L2
 - [ ] T2 Independent check against the records, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
 
 - L1 (2026-12-26): The user agreed to the feature in the roadmap of 2026-12-22 and, after #56, answered the questions quoted in S2-S4.
+- L2 (2026-12-26): T1 by gentle-ai-worker, test-first; reviewed by the parent.
+  - `exerciseProgress` in src/history/domain gives the three measures over the records' own functions; History's row of views became the shared `ViewSwitch`; `LineChart` widens its left margin only for values over 9 characters.
+  - RED: 30 domain, 28 screen, texts, help and news. Checks: vp check clean; unit 3449/3449; e2e 104/104. No existing test of the weight view, the records or the body log changed.
+  - An oracle written apart by the parent agreed in 20,000 random histories, kg and lb mixed.
+  - Agent-owned: a set with weight 0 adds 0 to the volume; a session that ties the record is drawn with the record's value, as rounding from lb could write it 0.1 higher; the view goes back to Weight on leaving Progress, as the exercise did.

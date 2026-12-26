@@ -86,4 +86,34 @@ describe("LineChart (body log T3, S6, D5)", () => {
     );
     expect(heights).toEqual(["66", "66"]);
   });
+
+  it("gives longer values the room they need, and only those (progress-over-time D7)", () => {
+    const axis = () => Number(screen.getByRole("img").querySelector("line")!.getAttribute("x1"));
+    /** Where the plot starts for a chart from 900 to `top`, written with their unit. */
+    const from = (top: number, unit = "kg") => {
+      render(
+        <LineChart
+          {...props}
+          points={[
+            { value: 900, time: on(1) },
+            { value: top, time: on(5) },
+          ]}
+          format={(value) => `${value} ${unit}`}
+          spacing="index"
+        />,
+      );
+      const [first, last] = dots();
+      const line = axis();
+      cleanup();
+      return { first, last, line };
+    };
+    // The longest weight there was, 1000 kg shown in lb, is drawn exactly as before.
+    expect(from(2204.6, "lb")).toEqual({ first: 64, last: 308, line: 56 });
+    // A volume of six digits moves the plot to the right, never the last point.
+    const wide = from(123456.7);
+    expect(wide.first).toBeGreaterThan(64);
+    expect(wide.line).toBe(wide.first! - 8);
+    expect(wide.last).toBe(308);
+    expect(from(12345678.9).first).toBeGreaterThan(wide.first!);
+  });
 });

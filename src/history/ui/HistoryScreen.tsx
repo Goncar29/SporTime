@@ -11,6 +11,7 @@ import {
 } from "../../shared/ui/storeFailure";
 import { UnmadeEditNotices } from "../../shared/ui/UnmadeEditNotices";
 import { useLiveList } from "../../shared/ui/useLiveList";
+import { ViewSwitch } from "../../shared/ui/ViewSwitch";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { HISTORY_WINDOW, type HistoryLog } from "../application/ports";
 import { loadedSince } from "../domain/calendar";
@@ -253,20 +254,13 @@ export function HistoryScreen({ log, corrections, now, saveFailure = null }: His
         {items?.length === 0 && !failed && <p className={styles.empty}>{t.historyEmpty}</p>}
 
         {items && items.length > 0 && (
-          <div className={styles.views} role="group" aria-label={t.historyView}>
-            {HISTORY_VIEWS.map((option) => (
-              <button
-                key={option}
-                className={styles.view}
-                aria-pressed={option === view}
-                onClick={() => {
-                  setView(option);
-                }}
-              >
-                {viewLabels[option]}
-              </button>
-            ))}
-          </div>
+          <ViewSwitch
+            label={t.historyView}
+            views={HISTORY_VIEWS}
+            names={viewLabels}
+            shown={view}
+            onShow={setView}
+          />
         )}
 
         {items && items.length > 0 && view === "calendar" && (

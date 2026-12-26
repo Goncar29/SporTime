@@ -70,12 +70,14 @@ describe("NewsScreen, every What's new entry at any time (D4)", () => {
     expect(
       items.map((item) => within(item).getByRole("heading", { level: 2 }).textContent),
     ).toEqual([
+      help.topics.progress.title,
       help.topics.nextWeight.title,
       help.topics.myExercises.title,
       help.topics.supersets.title,
       help.topics.muscleMap.title,
     ]);
-    expect(items[3]).toHaveTextContent(help.topics.muscleMap.summary);
+    expect(items[4]).toHaveTextContent(help.topics.muscleMap.summary);
+    opensHelp(`How it works: ${help.topics.progress.title}`, "progress", "en");
     opensHelp(`How it works: ${help.topics.nextWeight.title}`, "nextWeight", "en");
     opensHelp(`How it works: ${help.topics.myExercises.title}`, "myExercises", "en");
     opensHelp(`How it works: ${help.topics.supersets.title}`, "supersets", "en");

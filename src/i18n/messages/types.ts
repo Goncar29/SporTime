@@ -8,6 +8,7 @@ import type { HelpTopic, TipTopic } from "../../help/domain/helpTopic";
 import type { ExportColumn } from "../../history/domain/export";
 import type { MuscleRole } from "../../history/domain/muscles/muscleLoad";
 import type { MuscleGroupId } from "../../history/domain/muscles/muscleGroups";
+import type { ProgressMeasure } from "../../history/domain/exerciseProgress";
 import type { RecordKind } from "../../history/domain/records";
 import type { GroupError } from "../../routines/domain/groups";
 import type { SoundSwitch } from "../../timer/domain/soundSettings";
@@ -159,7 +160,26 @@ export interface Messages {
    * "50 kg". With one session only `to` is said.
    */
   progressSummary(name: string, from: string, to: string, sessions: number): string;
-  /** The newest weight of the chart, already written like "65 kg". */
+  /**
+   * The switch of what the Progress chart shows (progress-over-time S2, D6), named apart from
+   * `historyView`, which is on the same screen.
+   */
+  chartView: string;
+  progressMeasures: Record<ProgressMeasure, string>;
+  /**
+   * The `name` of `progressSummary` when the chart shows another measure than the weight, like
+   * "Bench press, volume" (progress-over-time D7).
+   */
+  progressCharted: Record<Exclude<ProgressMeasure, "weight">, (name: string) => string>;
+  /**
+   * `firstRecord` for the other measures (progress-over-time D5): `measure` from
+   * `progressMeasures`, `value` already written like "1800 kg". The weight may have more sessions,
+   * so it does not say it is the first.
+   */
+  onlyMeasured(measure: string, value: string, day: string): string;
+  /** Why the chart has nothing to show for a measure of an exercise (progress-over-time D5). */
+  progressMissing: Record<Exclude<ProgressMeasure, "weight">, string>;
+  /** The newest value of the chart, already written like "65 kg". */
   lastWeight(weight: string): string;
   /** Instead of a chart when the exercise was trained with a weight in one session only. */
   firstRecord(weight: string, day: string): string;
