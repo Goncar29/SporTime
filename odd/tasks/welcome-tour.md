@@ -1,0 +1,33 @@
+# Welcome tour
+
+Objective: a new user sees, once, what Sportime does and where to start.
+Branch: feat/welcome-tour, from main at 029a868 (the version in production). Roadmap, "Next", item 1.
+
+## Specs
+
+- S1. Roadmap, agreed with the user: "**Welcome tour** for new users, reusing the guide's texts."
+- S2. Format (user's choice): "3 o 4 pantallas cortas al entrar (recomendado)": "Qué es Sportime, el temporizador, las rutinas y el historial. Se puede saltar en cualquier momento".
+- S3. Who sees it (user's choice): "Solo a cuentas nuevas (recomendado)": "Una vez por dispositivo. Los demás pueden verlo desde Perfil".
+- S4. At the end (user's choice): "Ofrecer crear la primera rutina (recomendado)": "Un botón para crear una rutina y otro para ir directo a la app".
+- S5. User, standing rule: "cuando veas que los test salen en verdes no confies, hay que tener evidencia de que todo salga correctamente".
+
+## Decisions (agent-owned)
+
+- D1. Four steps: what Sportime is, the timers, the routines, the history with its progress. Each has a title, one or two short sentences and a simple drawing from what the app already has (its icons, or small pieces in its style); no images to download and no dependency.
+- D2. Texts come from the help catalogue where it says the same (titles and summaries of `timers`, `routines`, `history`), so each text exists once; only the first step and the buttons are new.
+- D3. A new account is one created on or after the day this ships and at most 30 days ago, by the account's creation date, which What's new already uses. While it is unknown, nothing is shown. An account that existed before never sees it by itself.
+- D4. Seen once per device: finishing, skipping, Escape and leaving for the first routine all mark it, in the list of dismissed ids that `sportime.help` already keeps, so no stored format changes and an older version open in another tab keeps it. Where nothing can be remembered (storage blocked or full), it is not shown by itself, as What's new does.
+- D5. It never covers something in progress: a running workout or training, one to resume, a session that is ending, a deletion, a contact or routine being added from a QR or a link. It waits, and shows after. Never together with What's new in the same start: the tour goes first.
+- D6. Buttons: "Saltar" on every step but the last, "Atrás" from the second, "Siguiente"; on the last, "Crear mi primera rutina" (the primary one) opens the new routine editor, and "Ir a la app" closes it. Where routines are not available, only the second.
+- D7. In Profile, next to "Cómo usar", an item to see it again, for anyone. Seen from there it goes back to Profile at the end, and offers the first routine only to someone without routines.
+- D8. Accessible: a dialog announced by its title, the step said ("Paso 2 de 4"), the focus moved with the step, keyboard and Escape, no motion for who asked for less. It fits 320×640 without scrolling where possible, in Spanish and English.
+- D9. No change to stored data, rules, or what is sent to Google. No What's new entry: those are for existing users, and it is for new ones.
+
+## Tasks
+
+- [ ] T1 (S1-S4, D1-D9) The tour, when it shows, the Profile item, texts, README, unit and e2e tests, and the emulator suite with new accounts. Route: worker, test-first. Commit:
+- [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+
+## Log
+
+- L1 (2026-12-26): The user agreed to the feature in the roadmap of 2026-12-22 and, after #57, answered the questions quoted in S2-S4.
