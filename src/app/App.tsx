@@ -1102,6 +1102,7 @@ export function App({
               log={history}
               routines={routines.subscribe}
               corrections={exerciseCorrections}
+              steps={exerciseSteps}
               onBack={openProfile}
             />
           )

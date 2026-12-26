@@ -116,6 +116,26 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
     expect(myExercises.steps.some((step) => step.includes(editor))).toBe(true);
   });
 
+  it("tells what the next weight looks at, that nothing changes by itself, and how to edit the step (next-weight T3)", () => {
+    const { nextWeight, training, myExercises } = t.help.topics;
+    const steps = nextWeight.steps.join(" ");
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    for (const label of [t.profile, t.myExercises, t.musclesSave, t.useDefaultWeightStep])
+      expect(steps).toContain(quoted(label));
+    const told =
+      language === "es"
+        ? [/más pesadas/, /hoy/, /2,5 kg/, /5 lb/, /incremento de peso/, /mancuerna/]
+        : [/heaviest/, /today/, /2\.5 kg/, /5 lb/, /weight step/, /dumbbell/];
+    for (const part of told) expect(steps).toMatch(part);
+    const nothing = language === "es" ? /[Nn]ada cambia/ : /[Nn]othing changes/;
+    expect(`${nextWeight.summary} ${steps}`).toMatch(nothing);
+    // The screens it shows on say so in their own help.
+    expect(training.steps.join(" ")).toMatch(language === "es" ? /más peso/ : /more weight/);
+    expect(myExercises.steps.join(" ")).toMatch(
+      language === "es" ? /incremento de peso/ : /weight step/,
+    );
+  });
+
   it("titles each topic as its feature is named in the app", () => {
     expect(t.help.topics.muscleMap.title).not.toBe(t.musclesWorked);
   });

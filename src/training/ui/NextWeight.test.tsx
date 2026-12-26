@@ -4,6 +4,8 @@ import type { HistoryEntry } from "../../history/domain/historyEntry";
 import type { LoggedSet } from "../../history/domain/routineSession";
 import type { WeightStep } from "../../history/domain/weightStep";
 import type { SettingsState } from "../../history/ui/useExerciseSettings";
+import type { ExerciseWeightSteps } from "../../history/ui/useWeightSteps";
+import { isolate } from "../../i18n/messages/isolate";
 import { I18nProvider } from "../../i18n/ui/I18nProvider";
 import type { PlateSettingsStore } from "../../plates/application/ports";
 import type { Exercise, Routine } from "../../routines/domain/routine";
@@ -33,6 +35,17 @@ const session = (...exercises: { name: string; sets: LoggedSet[] }[]): HistoryEn
   finishedAt: 1,
   activeMs: 60_000,
 });
+/** The steps as the App gives them, with nothing set and nothing refused. */
+const STEPS: ExerciseWeightSteps = {
+  list: [],
+  state: "confirmed",
+  blocked: false,
+  retry: vi.fn(),
+  unsaved: [],
+  dismiss: vi.fn(),
+  save: vi.fn(),
+  restoreDefault: vi.fn(),
+};
 /** The top of 8 - 10 reached in every set, after a warm-up and before a lighter last set. */
 const REACHED = [
   session(
@@ -45,7 +58,7 @@ interface SetupOptions {
   trained?: Routine;
   entries?: HistoryEntry[];
   history?: SubscribeToList<HistoryEntry>;
-  steps?: { list?: WeightStep[]; state?: SettingsState } | null;
+  steps?: Partial<ExerciseWeightSteps> | null;
   languages?: string[];
   plateStore?: PlateSettingsStore;
 }
@@ -71,7 +84,7 @@ function setup({
         onChange={onChange}
         now={() => 0}
         history={history}
-        weightSteps={given ? { list: [], state: "confirmed", ...given } : undefined}
+        weightSteps={given ? { ...STEPS, ...given } : undefined}
         startRest={(seconds) =>
           createTimerController({
             timeline: restTimeline(seconds),
@@ -441,4 +454,103 @@ it("suggests it for each place of an exercise listed twice, by that place's own 
   press("Set done");
   press("Next exercise");
   expect(use()).toHaveTextContent("Use 8 × 62.5 kg");
+});
+
+describe("editing the step from the notice (next-weight T3, D11)", () => {
+  const edit = () => screen.queryByRole("button", { name: /weight step$/ });
+  const sheet = () => within(screen.getByRole("dialog"));
+  const amount = () => sheet().getByLabelText("Go up by");
+  /** Has the steps the App would then give: the user's own, just saved. */
+  const own = (step: number): WeightStep[] => [{ key: "bench press", step, unit: "kg" }];
+
+  it("is offered on the step used, named by it and by its exercise", () => {
+    const { giveSteps } = setup();
+    expect(edit()).toHaveAccessibleName(
+      `Weight step: 2.5 kg (default) Edit ${isolate("Bench press")}'s weight step`,
+    );
+    expect(edit()).toHaveAttribute("aria-haspopup", "dialog");
+    giveSteps({ list: own(1) });
+    expect(edit()).toHaveAccessibleName(
+      `Your weight step: 1 kg Edit ${isolate("Bench press")}'s weight step`,
+    );
+  });
+
+  it("is not offered for a name with an empty key, nor without a place for the steps", () => {
+    const { giveSteps } = setup({
+      trained: routineOf({ ...BENCH, name: "!!!" }),
+      entries: [session({ name: "!!!", sets: [kg(60, 10)] })],
+    });
+    expect(use()).toBeInTheDocument();
+    expect(edit()).not.toBeInTheDocument();
+    giveSteps(null);
+    expect(edit()).not.toBeInTheDocument();
+    cleanup();
+    setup({ steps: null });
+    expect(use()).toBeInTheDocument();
+    expect(edit()).not.toBeInTheDocument();
+  });
+
+  it("the suggestion follows the new step at once; nothing is logged and the set typed stays", () => {
+    const save = vi.fn();
+    const { onChange, onFinish, giveSteps } = setup({ steps: { save } });
+    type(reps(), "7");
+    type(weight(), "55");
+    fireEvent.change(unit(), { target: { value: "lb" } });
+    fireEvent.click(edit()!);
+    fireEvent.change(amount(), { target: { value: "5" } });
+    fireEvent.click(sheet().getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledExactlyOnceWith("Bench press", { step: 5, unit: "kg" });
+    giveSteps({ save, list: own(5) });
+    expect(use()).toHaveTextContent("Use 8 × 65 kg");
+    expect(reps()).toHaveValue("7");
+    expect(weight()).toHaveValue("55");
+    expect(unit()).toHaveValue("lb");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onFinish).not.toHaveBeenCalled();
+    expect(screen.queryByRole("list", { name: "Sets done" })).not.toBeInTheDocument();
+    // What was typed still counts as typed.
+    press("Finish");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("7 × 55 lb");
+  });
+
+  it("does not stop the rest of the exercise before", () => {
+    setup({ trained: routineOf(BENCH, ROW) });
+    press("Set done");
+    press("Next exercise");
+    expect(screen.getByRole("timer")).toBeInTheDocument();
+    fireEvent.click(edit()!);
+    fireEvent.change(amount(), { target: { value: "10" } });
+    fireEvent.click(sheet().getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("timer")).toBeInTheDocument();
+    expect(heading()).toHaveAccessibleName("Row");
+  });
+
+  it("puts the focus on the exercise when the new step takes the notice away", () => {
+    // 61 kg typed is under 62.5 kg, and reaches 61 kg.
+    let given: (steps: Partial<ExerciseWeightSteps>) => void = () => undefined;
+    const save = vi.fn(() => {
+      given({ save, list: own(1) });
+    });
+    const { giveSteps } = setup({ steps: { save } });
+    given = giveSteps;
+    type(weight(), "61");
+    fireEvent.click(edit()!);
+    fireEvent.change(amount(), { target: { value: "1" } });
+    fireEvent.click(sheet().getByRole("button", { name: "Save" }));
+    expect(use()).not.toBeInTheDocument();
+    expect(heading()).toHaveFocus();
+    expect(weight()).toHaveValue("61");
+  });
+
+  it("does the same when the step changes only later, with the focus still in the notice", () => {
+    const { giveSteps } = setup();
+    type(weight(), "61");
+    fireEvent.click(edit()!);
+    fireEvent.change(amount(), { target: { value: "1" } });
+    fireEvent.click(sheet().getByRole("button", { name: "Save" }));
+    expect(edit()).toHaveFocus();
+    giveSteps({ list: own(1) });
+    expect(use()).not.toBeInTheDocument();
+    expect(heading()).toHaveFocus();
+  });
 });

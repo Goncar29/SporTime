@@ -1,4 +1,4 @@
-import { WEIGHT_UNITS, type WeightUnit } from "../../routines/domain/routine";
+import { WEIGHT_UNITS, parseWeightInput, type WeightUnit } from "../../routines/domain/routine";
 import { isExerciseKey, muscleKey } from "./muscles/normalize";
 
 /** How much weight to go up by at once. Never converted to the other unit. */
@@ -25,6 +25,12 @@ export const isStepAmount = (value: unknown): value is number =>
   value > 0 &&
   value <= MAX_WEIGHT_STEP &&
   Math.round(value * 10) / 10 === value;
+
+/** Reads a step as typed, like 2.5 or 2,5; null when it may not be this much, or is empty. */
+export function parseStepInput(text: string): number | null {
+  const step = parseWeightInput(text);
+  return isStepAmount(step) ? step : null;
+}
 
 const isWeightUnit = (value: unknown): value is WeightUnit =>
   (WEIGHT_UNITS as readonly unknown[]).includes(value);
@@ -57,6 +63,12 @@ export interface StepInUse extends StepAmount {
   own: boolean;
 }
 
+/** The user's own step for an exercise, by its name, in whatever unit; none for an empty key (D7). */
+export function ownWeightStep(name: string, steps: readonly WeightStep[]): WeightStep | undefined {
+  const key = muscleKey(name);
+  return key === "" ? undefined : steps.find((each) => each.key === key);
+}
+
 /**
  * The step of an exercise, by its name, for a weight in `unit`: the user's own when it is in that
  * unit, otherwise the default one (D4), as for a name with an empty key (D7).
@@ -66,7 +78,8 @@ export function weightStepFor(
   unit: WeightUnit,
   steps: readonly WeightStep[],
 ): StepInUse {
-  const key = muscleKey(name);
-  const own = key === "" ? undefined : steps.find((each) => each.key === key && each.unit === unit);
-  return { step: own?.step ?? DEFAULT_WEIGHT_STEPS[unit], unit, own: own !== undefined };
+  const own = ownWeightStep(name, steps);
+  return own?.unit === unit
+    ? { step: own.step, unit, own: true }
+    : { step: DEFAULT_WEIGHT_STEPS[unit], unit, own: false };
 }

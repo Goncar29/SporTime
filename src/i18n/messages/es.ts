@@ -523,6 +523,33 @@ export const es: Messages = {
     source === "own"
       ? `Tu incremento de peso: ${step}`
       : `Incremento de peso: ${step} (predeterminado)${source === "unread" ? ". Aún no pudimos leer el tuyo." : ""}`,
+  editWeightStep: (name) => `Editar el incremento de peso de ${name}`,
+  weightStepOf: (name) => `Incremento de peso de «${name}»`,
+  weightStepSheetNote: "Se aplica a todas las rutinas con este nombre de ejercicio.",
+  weightStepNow: (unit, step, own) =>
+    `Con pesos en ${unit} ahora se usa el ${own ? "tuyo" : "predeterminado"}: ${step}.`,
+  weightStepOtherUnit: (unit, step, own) =>
+    `Con pesos en ${unit} ahora se usa el predeterminado, ${step}: el tuyo es ${own}, y un incremento en otra unidad no se convierte. Al guardar, lo reemplazas.`,
+  weightStepAmount: "Cuánto subir",
+  invalidWeightStep: (max) =>
+    `Usa un número mayor que 0 y hasta ${max}, con un decimal como máximo, como 2,5.`,
+  useDefaultWeightStep: "Usar el predeterminado",
+  weightStepsLoading: "Leyendo tus incrementos de peso…",
+  weightStepLoadFailed:
+    "No se pudieron leer tus incrementos de peso, así que aún no puedes editar este.",
+  weightStepsListLoadFailed:
+    "No se pudieron leer tus incrementos de peso, así que no se muestran aquí.",
+  weightStepUnchecked:
+    "Sin conexión con el servidor: si elegiste el incremento de este ejercicio en otro dispositivo, al guardar lo reemplazas.",
+  weightStepChangedMeanwhile:
+    "El incremento de peso de este ejercicio cambió mientras editabas: al guardar, lo reemplazas.",
+  weightStepUnsaved: (name) => `El cambio en el incremento de peso de ${name} no se guardó.`,
+  weightStepsUnsavedUnlisted: (count) =>
+    count === 1
+      ? "El cambio en el incremento de peso de un ejercicio que no está en esta lista no se guardó."
+      : `Los cambios en los incrementos de peso de ${count} ejercicios que no están en esta lista no se guardaron.`,
+  dismissWeightStepUnsaved: (name) => `Cerrar el aviso del incremento de peso de ${name}`,
+  dismissWeightStepsUnsavedOthers: "Cerrar el aviso del incremento de peso de otros ejercicios",
   useNextWeight: (set) => `Usar ${set}`,
   nextWeightFilledIn: (set) => `Completamos ${set}. La serie todavía no está anotada.`,
   undoLastSet: "Deshacer la última serie",
@@ -696,6 +723,7 @@ export const es: Messages = {
   myExercises: "Mis ejercicios",
   myExercisesIntro:
     "Los ejercicios de tus rutinas y de todo tu historial, con los músculos que trabajan. Toca ✎ para corregirlos.",
+  myExercisesSteps: "Toca la mancuerna para cambiar el incremento de peso de cada uno.",
   myExercisesReading: "Leyendo tus rutinas y todo tu historial: todavía pueden faltar ejercicios.",
   myExercisesHistoryFailed: "No pudimos leer todo tu historial, así que pueden faltar ejercicios.",
   myExercisesRoutinesFailed: "No pudimos leer todas tus rutinas, así que pueden faltar ejercicios.",
@@ -779,12 +807,27 @@ export const es: Messages = {
           "Abre una rutina en «Perfil» → «Rutinas» y toca «Entrenar».",
           "«Repeticiones» y «Peso» vienen con tu última serie, la de la vez anterior o el objetivo de la rutina. Cámbialos si hace falta y toca «Serie hecha».",
           "Al anotar una serie empieza la «Pausa» del ejercicio, con los avisos del timer; puedes tocar «Saltar descanso».",
-          "Verás «La última vez» y tu «Récord»; si lo superas, aparece «¡Récord nuevo!».",
+          "Verás «La última vez» y tu «Récord»; si lo superas, aparece «¡Récord nuevo!». Si la última vez llegaste al tope de repeticiones, te sugiere más peso.",
           "Muévete con «Ejercicio anterior» y «Siguiente ejercicio»; «Deshacer la última serie» borra la última que anotaste.",
           "Toca «Terminar» y confírmalo: la sesión se guarda en «Historial». Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar».",
         ],
         example:
           "Press banca: escribes 8 y 60 kg, tocas «Serie hecha» y empiezan los 90 s de pausa.",
+      },
+      nextWeight: {
+        title: "Subir el peso",
+        summary:
+          "Si la última vez llegaste al tope de repeticiones, la app te sugiere más peso. Nada cambia si no lo tocas.",
+        steps: [
+          "Al entrenar, antes de la primera serie de un ejercicio, la app mira lo que hiciste la última vez. Solo cuentan las series más pesadas: las de calentamiento, con menos peso, no influyen.",
+          "Si todas ellas llegaron al tope de repeticiones que la rutina tiene hoy (10 en 8 - 10), te sugiere más peso. En una superserie o un circuito, además tienen que ser tantas como las vueltas.",
+          "Toca la sugerencia para completar el peso nuevo y el mínimo de repeticiones del rango. Puedes cambiarlos, y nada se anota hasta «Serie hecha».",
+          "El incremento de peso es de 2,5 kg, o de 5 lb con pesos en lb. Para cambiarlo en un ejercicio, toca el ✎ que tiene al lado en la sugerencia, o la mancuerna del ejercicio en «Perfil» → «Mis ejercicios».",
+          "Escribe «Cuánto subir», hasta 100 y con un decimal como máximo, elige kg o lb y toca «Guardar»: se aplica a todas las rutinas con ese nombre de ejercicio. «Usar el predeterminado» lo deshace.",
+          "Un incremento de peso en kg no se convierte a lb, ni al revés: con pesos en la otra unidad se usa el predeterminado.",
+        ],
+        example:
+          "Press banca, 8 - 10: la última vez hiciste 3 series de 10 con 60 kg, así que te sugiere 8 con 62,5 kg.",
       },
       history: {
         title: "Historial y calendario",
@@ -918,7 +961,7 @@ export const es: Messages = {
           "Reúne los ejercicios de tus rutinas y de todo tu historial, con los músculos de cada uno, para corregirlos.",
         steps: [
           "Ve a «Perfil» → «Mis ejercicios». Necesitas conexión para ver los de todo tu historial.",
-          "Cada ejercicio muestra sus músculos y de dónde salen: «automático» si los dedujo la app, «tuyo» si los elegiste tú.",
+          "Cada ejercicio muestra sus músculos y de dónde salen: «automático» si los dedujo la app, «tuyo» si los elegiste tú. Si elegiste su incremento de peso, también lo ves; la mancuerna lo cambia.",
           "Activa «Solo los no reconocidos» para ver los que la app no reconoce y todavía no corregiste.",
           "Toca el ✎ de un ejercicio, marca cada músculo como «Principal», «Secundario» o «No» y toca «Guardar»: se aplica a todas las sesiones con ese nombre, pasadas y futuras.",
           "Los nombres que solo cambian en mayúsculas, acentos o signos son el mismo ejercicio: ves el que usaste por última vez.",

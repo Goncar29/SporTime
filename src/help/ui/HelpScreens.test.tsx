@@ -32,12 +32,12 @@ function opensHelp(name: string, topic: HelpTopic, language: Language) {
 }
 
 describe("GuideScreen, How to use (D5, S4)", () => {
-  it("lists the 15 topics in order, with title and summary, each opening its help", () => {
+  it("lists the 16 topics in order, with title and summary, each opening its help", () => {
     const onBack = renderIn("en", (back) => <GuideScreen onBack={back} />);
     const { help } = MESSAGES.en;
     expect(screen.getByRole("heading", { level: 1, name: "How to use" })).toBeInTheDocument();
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    expect(items).toHaveLength(15);
+    expect(items).toHaveLength(16);
     items.forEach((item, index) => {
       const { title, summary } = help.topics[HELP_TOPICS[index]!];
       const button = within(item).getByRole("button");
@@ -70,11 +70,13 @@ describe("NewsScreen, every What's new entry at any time (D4)", () => {
     expect(
       items.map((item) => within(item).getByRole("heading", { level: 2 }).textContent),
     ).toEqual([
+      help.topics.nextWeight.title,
       help.topics.myExercises.title,
       help.topics.supersets.title,
       help.topics.muscleMap.title,
     ]);
-    expect(items[2]).toHaveTextContent(help.topics.muscleMap.summary);
+    expect(items[3]).toHaveTextContent(help.topics.muscleMap.summary);
+    opensHelp(`How it works: ${help.topics.nextWeight.title}`, "nextWeight", "en");
     opensHelp(`How it works: ${help.topics.myExercises.title}`, "myExercises", "en");
     opensHelp(`How it works: ${help.topics.supersets.title}`, "supersets", "en");
     opensHelp(`How it works: ${help.topics.muscleMap.title}`, "muscleMap", "en");

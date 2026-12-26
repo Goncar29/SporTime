@@ -32,7 +32,7 @@ Branch: feat/next-weight, from main at a9ed46d (the version in production). Road
 
 - [x] T1 (S3, S5, D4, D7-D10) Storage: domain, port, Firestore/outbox/fake adapters over the mechanism of the muscle corrections, rules with their tests, wiring, account deletion, sign-out, privacy and deletion texts, emulator e2e. Route: worker, test-first; risk 1 and 2, own commit. Commit: 75c78f2 (shared storage), and the one that holds L3
 - [x] T2 (S1-S4, S6, D1-D6) The rule in the domain, and the notice in training with the default step or the user's. Route: worker, test-first. Commit: the one that holds L4
-- [ ] T3 (S3, D4, D8, D11) The sheet to edit the step, from the notice and from Mis ejercicios; refusals; help topic, What's new, README, e2e. Route: worker, test-first. Commit:
+- [x] T3 (S3, D4, D8, D11) The sheet to edit the step, from the notice and from Mis ejercicios; refusals; help topic, What's new, README, e2e. Route: worker, test-first. Commit: the one that holds L6
 - [ ] T4 Independent verify, native review, the user's OK for the rules, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
@@ -48,3 +48,11 @@ Branch: feat/next-weight, from main at a9ed46d (the version in production). Road
   - The rule is `nextWeight` in src/history/domain/nextWeight.ts; kg and lb compare as the records do. "Before the first set" is of that place in the routine, so a warm-up in a row of its own does not block the working one.
   - RED: 30 domain, 26 of 27 screen, 2 App tests. 30 of 31 mutations caught. Checks: vp check clean; unit 3274/3274; e2e 91/91. No existing test changed.
   - The button comes before the step, so a double tap never lands on "Serie hecha". With the notice that button ends at 636 px of a 640 px screen in the usual case: T3 has no height to spare there.
+- L5 (2026-12-26): Independent verify of T1 at acdf90d: no blockers. The corrections gave identical traces to production over 2,800 random sequences and 600 with versions mixed, and the hook over 700; 4,000 sequences of steps lost nothing; 3,379 amounts, no disagreement between the rules and the domain. With the old rules, deleting an account fails midway even without steps (D10).
+  - A line of the shared adapter that protects a step saved after a removal whose cache read failed had no test: added. Rules mutations, by the parent: 13 of 15 caught; the other two change nothing, as an empty id cannot exist and the other conditions refuse what is not a number.
+  - Accepted, low, as production does with the corrections: a refusal that comes while signing out is wiped with the rest; one listener for everybody.
+  - The user approved publishing the rules ("Sí, publicalas"); released from that verified copy, with no line of the previous rules changed.
+- L6 (2026-12-26): T3 by gentle-ai-worker, test-first; reviewed by the parent.
+  - One sheet from the notice and from Mis ejercicios. Its shell, unread states and refusal notices were extracted from the muscles sheet, which matches the previous one in DOM and pixels over 48 states.
+  - Found on the way: Save sits over "Serie hecha", so a double tap logged a set. Taps are ignored for 400 ms after the sheet opens and closes.
+  - RED: 97 without the sheet and rows, 17 without help and news. Mutations: 20 of 20 after fixing a weak test. Checks: vp check clean; unit 3376/3376; e2e 98/98; emulator next-weight, my-exercises and muscle-corrections 6/6.

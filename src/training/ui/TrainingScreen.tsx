@@ -17,7 +17,11 @@ import {
   type LoggedSet,
   type RoutineSessionDraft,
 } from "../../history/domain/routineSession";
+import { muscleKey } from "../../history/domain/muscles/normalize";
 import type { ExerciseWeightSteps } from "../../history/ui/useWeightSteps";
+import { TapShield } from "../../history/ui/weightStep/TapShield";
+import { UnsavedWeightSteps } from "../../history/ui/weightStep/UnsavedWeightSteps";
+import { WeightStepDialog } from "../../history/ui/weightStep/WeightStepDialog";
 import { isolate } from "../../i18n/messages/isolate";
 import { focusIsLost } from "../../shared/ui/useHeadingFocus";
 import { useI18n } from "../../i18n/ui/I18nProvider";
@@ -69,8 +73,11 @@ interface TrainingScreenProps {
   onExit: () => void;
   /** The saved bar and plates; without it no plate calculator is offered (plate calculator T3). */
   plateStore?: PlateSettingsStore;
-  /** The user's weight steps, for the next weight (next-weight D4); without them, the default. */
-  weightSteps?: Pick<ExerciseWeightSteps, "list" | "state">;
+  /**
+   * The user's weight steps, for the next weight (next-weight D4), edited from its notice (D11);
+   * without them, the default, which cannot be changed.
+   */
+  weightSteps?: ExerciseWeightSteps;
 }
 
 /** What the inputs hold, as typed. */
@@ -108,6 +115,10 @@ export function TrainingScreen({
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [confirmingFinish, setConfirmingFinish] = useState(false);
   const [platesOpen, setPlatesOpen] = useState(false);
+  /** The exercise whose weight step is open, and the unit of the weight suggested (next-weight D11). */
+  const [editingStep, setEditingStep] = useState<{ name: string; unit: WeightUnit } | null>(null);
+  /** How many times that sheet closed: each one shields what was under it from a double tap. */
+  const [stepSheetsClosed, setStepSheetsClosed] = useState(0);
   /** Said once in a polite live region when the exercise shown changes (JD-A-008). */
   const [shownNote, setShownNote] = useState("");
   /** The records the last set done beat, and what that set holds, until the next set or move. */
@@ -123,6 +134,13 @@ export function TrainingScreen({
     focusHeading.current = false;
     headingRef.current?.focus();
   });
+  // The sheet gives the focus back to the step it was opened from, which some browsers do not focus
+  // when clicked, or to the exercise if the notice went. After the dialog's own cleanup.
+  const editStepRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (stepSheetsClosed === 0) return;
+    (editStepRef.current ?? headingRef.current)?.focus({ preventScroll: true });
+  }, [stepSheetsClosed]);
   const [rest, setRest] = useState<TimerController | null>(null);
   /** Said once in a live region: the rest started, or it ended by itself. */
   const [restNote, setRestNote] = useState<"resting" | "over" | null>(null);
@@ -494,6 +512,23 @@ export function TrainingScreen({
             // The button goes away with the notice. The page stays put, to see the fields change.
             headingRef.current?.focus({ preventScroll: true });
           }}
+          onLost={() => {
+            headingRef.current?.focus({ preventScroll: true });
+          }}
+          edit={
+            weightSteps !== undefined &&
+            exercise.name !== undefined &&
+            muscleKey(exercise.name) !== ""
+              ? {
+                  label: t.editWeightStep(isolate(exercise.name)),
+                  ref: editStepRef,
+                  onEdit: () => {
+                    if (exercise.name === undefined) return;
+                    setEditingStep({ name: exercise.name, unit: suggestion.set.weightUnit });
+                  },
+                }
+              : undefined
+          }
         />
       )}
 
@@ -590,6 +625,22 @@ export function TrainingScreen({
         </p>
       )}
 
+      {/* Below Set done: one that arrives late must not move it from under the finger. */}
+      {weightSteps !== undefined && (
+        <UnsavedWeightSteps
+          unsaved={weightSteps.unsaved}
+          nameOf={(refused) =>
+            training.exercises.find(
+              ({ exercise: { name } }) => name !== undefined && muscleKey(name) === refused,
+            )?.exercise.name
+          }
+          onDismiss={weightSteps.dismiss}
+          onDismissed={() => {
+            headingRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+
       <div className={styles.row}>
         <button
           type="button"
@@ -681,6 +732,19 @@ export function TrainingScreen({
           }}
         />
       )}
+
+      {editingStep !== null && weightSteps !== undefined && (
+        <WeightStepDialog
+          name={editingStep.name}
+          unit={editingStep.unit}
+          steps={weightSteps}
+          onClose={() => {
+            setEditingStep(null);
+            setStepSheetsClosed((times) => times + 1);
+          }}
+        />
+      )}
+      {stepSheetsClosed > 0 && <TapShield key={stepSheetsClosed} />}
 
       {confirmingDiscard && (
         <ConfirmDialog

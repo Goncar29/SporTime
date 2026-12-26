@@ -4,6 +4,8 @@ import { muscleKey } from "./muscles/normalize";
 import {
   DEFAULT_WEIGHT_STEPS,
   INVALID_WEIGHT_STEP,
+  ownWeightStep,
+  parseStepInput,
   parseStoredWeightStep,
   storableWeightStep,
   weightStepFor,
@@ -137,4 +139,34 @@ describe("weightStepFor (next-weight D4)", () => {
     const broken: WeightStep[] = [{ key: "", step: 7, unit: "kg" }];
     expect(weightStepFor("!!!", "kg", broken)).toEqual({ step: 2.5, unit: "kg", own: false });
   });
+});
+
+describe("ownWeightStep (next-weight D4)", () => {
+  const steps: WeightStep[] = [{ key: KEY, step: 10, unit: "lb" }];
+
+  it("is the user's own in whatever unit, however the name is written, and none for the rest", () => {
+    expect(ownWeightStep(" PRESS-banca", steps)).toEqual(steps[0]);
+    expect(ownWeightStep("Remo", steps)).toBeUndefined();
+    expect(ownWeightStep("!!!", [{ key: "", step: 7, unit: "kg" }])).toBeUndefined();
+  });
+});
+
+describe("parseStepInput (next-weight D4)", () => {
+  it.each([
+    ["2.5", 2.5],
+    ["2,5", 2.5],
+    [" 1 ", 1],
+    ["0,1", 0.1],
+    ["100", 100],
+    ["100.0", 100],
+  ])("reads “%s”", (text, step) => {
+    expect(parseStepInput(text)).toBe(step);
+  });
+
+  it.each(["", " ", "0", "0,0", "100,1", "101", "1000", "10000", "-1", "2.55", "1e1", "2.", "kg"])(
+    "refuses “%s”",
+    (text) => {
+      expect(parseStepInput(text)).toBeNull();
+    },
+  );
 });

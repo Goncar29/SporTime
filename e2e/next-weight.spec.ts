@@ -227,3 +227,140 @@ for (const width of [320, 390]) {
     });
   }
 }
+
+/** The step in the notice, which is the button that edits it. */
+const editStep = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Editar el incremento de peso de \u2068${name}\u2069` });
+const stepSheet = (page: Page, name: string) =>
+  page.getByRole("dialog", { name: `Incremento de peso de «\u2068${name}\u2069»` });
+
+test.describe("editing the step from the notice (next-weight T3, D11)", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a new step changes the suggestion at once and is kept; a double tap on what opens or closes the sheet does nothing else", async ({
+    page,
+  }) => {
+    await train(page, {
+      exercises: [ROW, PRESS],
+      last: { "Press banca": kg(60, 10, 10), "Remo con barra": kg(50, 9) },
+    });
+    // A rest is running while the next exercise's step is edited.
+    await setDone(page).click();
+    await page.getByRole("button", { name: "Siguiente ejercicio" }).click();
+    const { reps, weight, unit } = fields(page);
+    await reps.fill("7");
+    await weight.fill("55");
+    const edit = editStep(page, "Press banca");
+    const sheet = stepSheet(page, "Press banca");
+    const amount = sheet.getByRole("textbox", { name: "Cuánto subir" });
+    const doubleTap = async (control: ReturnType<typeof setDone>) => {
+      const box = (await control.boundingBox())!;
+      const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
+      await page.touchscreen.tap(...spot);
+      await page.touchscreen.tap(...spot);
+    };
+
+    await doubleTap(edit);
+    await expect(sheet).toBeVisible();
+    await expect(amount).toBeFocused();
+    await expect(amount).toHaveValue("2,5");
+    await amount.fill("0");
+    await sheet.getByRole("button", { name: "Guardar" }).click();
+    await expect(sheet.getByRole("alert")).toContainText("Usa un número mayor que 0");
+    await amount.fill("5");
+    await doubleTap(sheet.getByRole("button", { name: "Guardar" }));
+    await expect(sheet).toHaveCount(0);
+    await expect(edit).toBeFocused();
+    await expect(page.getByText("Tu incremento de peso: 5 kg")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Usar 8 × 65 kg" })).toBeVisible();
+    // Past the moment a second tap could take to act.
+    await page.waitForTimeout(500);
+    await expect(edit).toBeFocused();
+    await expect(setsDone(page)).toHaveCount(0);
+    await expect(reps).toHaveValue("7");
+    await expect(weight).toHaveValue("55");
+    await expect(unit).toHaveValue("kg");
+    await expect(page.getByRole("timer")).toBeVisible();
+
+    await page.reload();
+    await page.getByRole("button", { name: "Reanudar" }).click();
+    await expect(page.getByText("Tu incremento de peso: 5 kg")).toBeVisible();
+    await edit.click();
+    await sheet.getByRole("button", { name: "Usar el predeterminado" }).click();
+    await expect(page.getByRole("button", { name: "Usar 8 × 62,5 kg" })).toBeVisible();
+    await expect(page.getByText("Incremento de peso: 2,5 kg (predeterminado)")).toBeVisible();
+  });
+
+  test("what is under the sheet's Save is never pressed, wherever it is (next-weight T3)", async ({
+    page,
+  }) => {
+    await train(page, { exercises: [PRESS], last: { "Press banca": kg(60, 10, 10) } });
+    // Set done right under Save, whatever the size of the phone.
+    await editStep(page, "Press banca").click();
+    const save = stepSheet(page, "Press banca").getByRole("button", { name: "Guardar" });
+    const box = (await save.boundingBox())!;
+    const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    // Past the moment after it opened, in which it takes no tap either.
+    await page.waitForTimeout(500);
+    await setDone(page).evaluate((button, [x, y]) => {
+      Object.assign(button.style, {
+        position: "fixed",
+        left: `${x - 60}px`,
+        top: `${y - 32}px`,
+        width: "120px",
+      });
+    }, spot);
+    await page.touchscreen.tap(...spot);
+    await page.touchscreen.tap(...spot);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await expect(setsDone(page)).toHaveCount(0);
+    // It is only for that moment.
+    await page.touchscreen.tap(...spot);
+    await expect(setsDone(page)).toHaveText("Serie 1: 10 × 60 kg");
+  });
+});
+
+for (const width of [320, 390]) {
+  test(`the step is big enough to tap and its sheet fits ${width} px, with the longest name and every notice (next-weight T3)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await train(page, {
+      exercises: [{ ...PRESS, name: LONGEST }],
+      last: { [LONGEST]: kg(100.5, 10) },
+      steps: [{ key: LONGEST.toLowerCase(), step: 99.9, unit: "lb" }],
+    });
+    const edit = editStep(page, LONGEST);
+    await edit.scrollIntoViewIfNeeded();
+    const target = (await edit.boundingBox())!;
+    expect(target.height).toBeGreaterThanOrEqual(48);
+    expect(target.width).toBeGreaterThanOrEqual(48);
+    expect(target.x + target.width).toBeLessThanOrEqual(width);
+    await edit.click();
+    const sheet = stepSheet(page, LONGEST);
+    await expect(
+      sheet.getByText(
+        /^Con pesos en kg ahora se usa el predeterminado, 2,5 kg: el tuyo es 99,9 lb/,
+      ),
+    ).toBeVisible();
+    await sheet.getByRole("textbox", { name: "Cuánto subir" }).fill("100,1");
+    await page.evaluate((key) => {
+      const steps = JSON.parse(localStorage.getItem(key)!) as { step: number }[];
+      localStorage.setItem(key, JSON.stringify(steps.map((step) => ({ ...step, step: 7 }))));
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    }, STEPS_KEY);
+    await expect(sheet.getByRole("alert")).toContainText("cambió mientras editabas");
+    const sizes = await sheet.evaluate((dialog) => ({
+      overflow: dialog.scrollWidth - dialog.clientWidth,
+      page: document.documentElement.scrollWidth,
+      right: dialog.getBoundingClientRect().right,
+    }));
+    expect(sizes.overflow).toBeLessThanOrEqual(0);
+    expect(sizes.page).toBeLessThanOrEqual(width);
+    expect(sizes.right).toBeLessThanOrEqual(width);
+    const save = sheet.getByRole("button", { name: "Guardar" });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  });
+}

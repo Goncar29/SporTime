@@ -10,14 +10,16 @@ import { createFakeRoutineLibrary } from "../../routines/infrastructure/fakeRout
 import { createAppUpdater } from "../../update/application/appUpdater";
 import { UpdateProvider } from "../../update/ui/UpdateProvider";
 import { createFakeWorkoutLibrary } from "../../workouts/infrastructure/fakeWorkoutLibrary";
-import type { HistoryLog, MuscleCorrections } from "../application/ports";
+import type { HistoryLog, MuscleCorrections, WeightSteps } from "../application/ports";
 import type { MuscleCorrection } from "../domain/muscles/corrections";
 import type { HistoryEntry } from "../domain/historyEntry";
+import type { WeightStep } from "../domain/weightStep";
 import { createFakeHistoryLog } from "../infrastructure/fakeHistoryLog";
 import {
   createFakeMuscleCorrections,
   fakeCorrectionsReadKey,
 } from "../infrastructure/fakeMuscleCorrections";
+import { createFakeWeightSteps, fakeWeightStepsReadKey } from "../infrastructure/fakeWeightSteps";
 
 /** "My exercises" in Profile (muscle-map T4b; S4, D13), through the whole App, which wires it. */
 
@@ -61,6 +63,7 @@ interface Stores {
   routines: RoutineLibrary;
   history: HistoryLog;
   corrections: MuscleCorrections;
+  steps?: WeightSteps;
 }
 
 /** The device's stores, some of whose functions a test replaces. */
@@ -93,7 +96,7 @@ function press(name: string | RegExp, scope: Pick<typeof screen, "getByRole"> = 
 
 /** The app, on Profile. */
 function openProfile(
-  { routines, history, corrections }: Omit<Stores, "corrections"> & Partial<Stores>,
+  { routines, history, corrections, steps }: Omit<Stores, "corrections"> & Partial<Stores>,
   language: Language = "en",
 ) {
   const timer = {
@@ -115,6 +118,7 @@ function openProfile(
           history={history}
           routines={routines}
           muscleCorrections={corrections}
+          weightSteps={steps}
           otherTabs={otherTabs}
           deleteAccount={() => Promise.resolve()}
           deletionConfirmedByRedirect={() => Promise.resolve(false)}
@@ -566,4 +570,103 @@ it("says it all in Spanish, in its alphabetical order", async () => {
   expect(status()).toBe("No queda ningún ejercicio sin reconocer.");
   press("Volver");
   expect(screen.getByRole("heading", { level: 1, name: "Perfil" })).toBeInTheDocument();
+});
+
+describe("the weight step of each exercise (next-weight T3, D11)", () => {
+  const withSteps = (kept: Stores, list: WeightStep[] = []): Stores => {
+    localStorage.setItem(
+      "sportime.fakeWeightSteps.u1",
+      JSON.stringify(list.map((step) => ({ ...step, id: step.key }))),
+    );
+    return { ...kept, steps: createFakeWeightSteps("u1") };
+  };
+  const editStep = (name: string) => `Edit ${isolate(name)}'s weight step`;
+  const stepsRead = (how: string) => {
+    localStorage.setItem(fakeWeightStepsReadKey("u1"), how);
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: fakeWeightStepsReadKey("u1") }));
+    });
+  };
+
+  it("shows the user's own only, and offers each one that can have it, apart from its muscles", async () => {
+    const kept = stores({ routines: [routine("Push", 1, "!!!", "Press banca", "Zumba")] });
+    await open(withSteps(kept, [{ key: "zumba", step: 1.5, unit: "lb" }]));
+    expect(rows()).toEqual([
+      ["!!!", "not recognised"],
+      ["Press banca", "Primary: Chest", "Secondary: Shoulders, Triceps", "automatic"],
+      ["Zumba", "not recognised", "Your weight step: 1.5 lb"],
+    ]);
+    const buttons = main()
+      .getAllByRole("listitem")
+      .map((row) => within(row).queryAllByRole("button"))
+      .map((each) => each.map((button) => button.getAttribute("aria-label")));
+    expect(buttons).toEqual([
+      [],
+      [TEXT.en.edit("Press banca"), editStep("Press banca")],
+      [TEXT.en.edit("Zumba"), editStep("Zumba")],
+    ]);
+  });
+
+  it("is not offered without a place for the steps", async () => {
+    await open(stores({ routines: [routine("Push", 1, "Zumba")] }));
+    expect(pencil("Zumba")).toBeInTheDocument();
+    expect(main().queryByRole("button", { name: editStep("Zumba") })).not.toBeInTheDocument();
+  });
+
+  it("shows one just saved in its row, and takes it away with the default, with the focus back", async () => {
+    await open(withSteps(stores({ routines: [routine("Push", 1, "Remo", "Zumba")] })));
+    press(editStep("Zumba"));
+    fireEvent.change(dialog().getByLabelText("Go up by"), { target: { value: "3" } });
+    press("Save", dialog());
+    expect(rows()[1]).toEqual(["Zumba", "not recognised", "Your weight step: 3 kg"]);
+    expect(main().getByRole("button", { name: editStep("Zumba") })).toHaveFocus();
+    press(editStep("Zumba"));
+    press("Use the default", dialog());
+    expect(rows()[1]).toEqual(["Zumba", "not recognised"]);
+    expect(main().getByRole("button", { name: editStep("Zumba") })).toHaveFocus();
+    // The muscles of the same row are edited apart, and give the focus to their own button.
+    press(TEXT.en.edit("Zumba"));
+    press("Cancel", dialog());
+    expect(pencil("Zumba")).toHaveFocus();
+  });
+
+  it("says when they are being read or could not be, until trying again works", async () => {
+    const kept = stores({ routines: [routine("Push", 1, "Zumba")] });
+    localStorage.setItem(fakeWeightStepsReadKey("u1"), "loading");
+    await open(withSteps(kept, [{ key: "zumba", step: 1, unit: "kg" }]));
+    expect(status()).toBe("Reading your weight steps…");
+    stepsRead("failed");
+    expect(alerts()).toEqual(["Your weight steps could not be read, so they are not shown here."]);
+    expect(rows()).toEqual([["Zumba", "not recognised"]]);
+    localStorage.removeItem(fakeWeightStepsReadKey("u1"));
+    press("Try again");
+    await settle();
+    expect(alerts()).toEqual([]);
+    expect(status()).toBe("1 exercise");
+    expect(rows()).toEqual([["Zumba", "not recognised", "Your weight step: 1 kg"]]);
+  });
+
+  it("goes on to the next row when its exercise leaves the list while the sheet is open", async () => {
+    const kept = stores({ routines: [routine("Push", 1, "Remar", "Zumba")] });
+    await open(withSteps(kept));
+    fireEvent.click(filter());
+    const [first, second] = names();
+    press(editStep(first!));
+    await act(() =>
+      kept.corrections.save({ key: first!.toLowerCase(), primary: ["calves"], secondary: [] }),
+    );
+    expect(names()).toEqual([second]);
+    press("Cancel", dialog());
+    expect(pencil(second!)).toHaveFocus();
+  });
+
+  it("says it in Spanish", async () => {
+    const kept = stores({ routines: [routine("Push", 1, "Zumba")] });
+    await open(withSteps(kept, [{ key: "zumba", step: 2.5, unit: "kg" }]), "es");
+    expect(rows()).toEqual([["Zumba", "no reconocido", "Tu incremento de peso: 2,5 kg"]]);
+    press(`Editar el incremento de peso de ${isolate("Zumba")}`);
+    expect(
+      screen.getByRole("dialog", { name: `Incremento de peso de «${isolate("Zumba")}»` }),
+    ).toBeInTheDocument();
+  });
 });

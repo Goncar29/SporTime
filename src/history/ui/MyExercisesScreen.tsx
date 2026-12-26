@@ -15,6 +15,11 @@ import { ExerciseItem, exerciseListClass, TrackedPencil } from "./muscleMap/Exer
 import { MuscleCorrectionDialog } from "./muscleMap/MuscleCorrectionDialog";
 import { UnsavedMuscles } from "./muscleMap/UnsavedMuscles";
 import type { ExerciseCorrections } from "./muscleMap/useExerciseCorrections";
+import type { ExerciseWeightSteps } from "./useWeightSteps";
+import { stepFormat } from "./weightStep/stepFormat";
+import { TrackedStepButton } from "./weightStep/TrackedStepButton";
+import { UnsavedWeightSteps } from "./weightStep/UnsavedWeightSteps";
+import { WeightStepDialog } from "./weightStep/WeightStepDialog";
 import styles from "./MyExercisesScreen.module.css";
 
 type WholeHistory =
@@ -60,7 +65,16 @@ const NO_ENTRIES: HistoryEntry[] = [];
 /** What tells an exercise from the others here: its key, or its name when it has none (D8). */
 const idOf = ({ key, name }: UserExercise) => (key === "" ? `!${name}` : key);
 
-/** Where the focus goes once nothing covers the list: this exercise's ✎, or what took its place. */
+/** What tells an exercise's weight step button from its ✎; no key has a colon. */
+const stepIdOf = (id: string) => `step:${id}`;
+
+/** The exercise whose sheet is open, and which of its sheets. */
+interface Editing {
+  name: string;
+  what: "muscles" | "step";
+}
+
+/** Where the focus goes once nothing covers the list: this button, or the ✎ that took its place. */
 interface FocusPlace {
   id: string;
   index: number;
@@ -71,24 +85,34 @@ interface MyExercisesScreenProps {
   /** Every routine, not only the newest. */
   routines: SubscribeToList<Routine>;
   corrections: ExerciseCorrections;
+  /** The user's weight steps (next-weight D11); without them, none is shown nor edited. */
+  steps?: ExerciseWeightSteps | undefined;
   onBack: () => void;
 }
+
+const NO_STEPS: ExerciseWeightSteps["list"] = [];
 
 /**
  * "My exercises" (muscle-map T4b; S4, D13), from Profile: every distinct exercise of the user's
  * routines and whole history with its muscles, each corrected from its ✎, and only the ones not
  * recognised if asked. While something is still being read or could not be, it says so, and never
- * counts what is shown as if it were all.
+ * counts what is shown as if it were all. Each one's weight step is edited here too (next-weight
+ * D11), and shown when the user has their own.
  */
-export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExercisesScreenProps) {
+export function MyExercisesScreen({
+  log,
+  routines,
+  corrections,
+  steps,
+  onBack,
+}: MyExercisesScreenProps) {
   const { t, language } = useI18n();
   // Asked for before the history, which is the longer read: the routines a cache answers with may
   // still lack some, and nothing says so but the history's own reading (D13).
   const routineList = useLiveList(routines, "Loading every routine");
   const { history, readAgain } = useWholeHistory(log);
   const [filtered, setFiltered] = useState(false);
-  /** The name of the exercise whose sheet is open. */
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
 
   const known = routineList.items ?? NO_ROUTINES;
   const entries = history.state === "read" ? history.entries : NO_ENTRIES;
@@ -101,6 +125,12 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
     () => exercises.map((exercise) => ({ ...exercise, muscles: resolve(exercise.name) })),
     [exercises, resolve],
   );
+  const ownSteps = steps?.list ?? NO_STEPS;
+  /** What is said of the user's own steps, by exercise. */
+  const stepTexts = useMemo(() => {
+    const { write } = stepFormat(language);
+    return new Map(ownSteps.map((step) => [step.key, t.weightStepInUse(write(step), "own")]));
+  }, [ownSteps, language, t]);
   const shown = useMemo(
     () => (filtered ? all.filter(({ muscles }) => muscles === undefined) : all),
     [all, filtered],
@@ -116,7 +146,7 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
     const place = focusPlace.current;
     if (place === null || editing !== null) return;
     focusPlace.current = null;
-    // Its own ✎, else the next one's, which is now where it was, else the one before.
+    // Its own button, else the next one's ✎, which is now where it was, else the one before.
     const candidates = [
       place.id,
       ...shown.slice(place.index).map(idOf),
@@ -125,9 +155,9 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
     const found = candidates.map((id) => pencils.current.get(id)).find(Boolean);
     (found ?? filterRef.current ?? headingRef.current)?.focus();
   });
-  const onEdit = useCallback((name: string, place: FocusPlace) => {
+  const onEdit = useCallback((next: Editing, place: FocusPlace) => {
     focusPlace.current = place;
-    setEditing(name);
+    setEditing(next);
   }, []);
   const onLost = useCallback((place: FocusPlace) => {
     focusPlace.current = place;
@@ -147,12 +177,18 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
     ...(corrections.state === "failed"
       ? [{ text: t.musclesListLoadFailed, kind: "unknown" as const }]
       : []),
+    ...(steps?.state === "failed"
+      ? [{ text: t.weightStepsListLoadFailed, kind: "unknown" as const }]
+      : []),
   ];
+
+  const nameOf = (refused: string) => exercises.find(({ key }) => key === refused)?.name;
 
   /** What the list is, said again whenever it changes; nothing when it could be wrong. */
   const summary = () => {
     if (reading) return t.myExercisesReading;
     if (corrections.state === "loading") return t.musclesLoading;
+    if (steps?.state === "loading") return t.weightStepsLoading;
     if (!complete) return "";
     if (all.length === 0) return t.myExercisesNone;
     if (!filtered) return t.myExercisesCount(all.length);
@@ -173,11 +209,13 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
           {t.back}
         </button>
       </header>
-      <p className={styles.intro}>{t.myExercisesIntro}</p>
+      <p className={styles.intro}>
+        {steps === undefined ? t.myExercisesIntro : `${t.myExercisesIntro} ${t.myExercisesSteps}`}
+      </p>
 
       <UnsavedMuscles
         unsaved={corrections.unsaved}
-        nameOf={(refused) => exercises.find(({ key }) => key === refused)?.name}
+        nameOf={nameOf}
         // Until all is read, one that is not listed may still come.
         others={reading ? undefined : (count) => t.musclesUnsavedUnlisted(count)}
         onDismiss={corrections.dismiss}
@@ -185,6 +223,17 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
           headingRef.current?.focus();
         }}
       />
+      {steps !== undefined && (
+        <UnsavedWeightSteps
+          unsaved={steps.unsaved}
+          nameOf={nameOf}
+          others={reading ? undefined : (count) => t.weightStepsUnsavedUnlisted(count)}
+          onDismiss={steps.dismiss}
+          onDismissed={() => {
+            headingRef.current?.focus();
+          }}
+        />
+      )}
 
       {failures.length > 0 && (
         <div className={styles.failures}>
@@ -204,6 +253,7 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
               // Each does nothing unless its read failed.
               routineList.retry();
               corrections.retry();
+              steps?.retry();
               // This button goes with the failures.
               headingRef.current?.focus();
             }}
@@ -244,6 +294,8 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
                 name={name}
                 editable={key !== ""}
                 muscles={muscles}
+                step={stepTexts.get(key)}
+                stepEditable={steps !== undefined}
                 unread={unread}
                 pencils={pencils.current}
                 onEdit={onEdit}
@@ -254,12 +306,21 @@ export function MyExercisesScreen({ log, routines, corrections, onBack }: MyExer
         </ul>
       )}
 
-      {editing !== null && (
+      {editing?.what === "muscles" && (
         <MuscleCorrectionDialog
-          view={{ kind: "sheet", name: editing, from: "page" }}
+          view={{ kind: "sheet", name: editing.name, from: "page" }}
           resolve={resolve}
           corrections={corrections}
           onView={() => {
+            setEditing(null);
+          }}
+        />
+      )}
+      {editing?.what === "step" && steps !== undefined && (
+        <WeightStepDialog
+          name={editing.name}
+          steps={steps}
+          onClose={() => {
             setEditing(null);
           }}
         />
@@ -274,9 +335,13 @@ interface ExerciseRowProps {
   name: string;
   editable: boolean;
   muscles: ResolvedMuscles | undefined;
+  /** What is said of the user's own weight step, if there is one. */
+  step: string | undefined;
+  stepEditable: boolean;
   unread: boolean;
+  /** The buttons shown, by `idOf` and `stepIdOf`. */
   pencils: Map<string, HTMLButtonElement>;
-  onEdit: (name: string, place: FocusPlace) => void;
+  onEdit: (editing: Editing, place: FocusPlace) => void;
   onLost: (place: FocusPlace) => void;
 }
 
@@ -287,25 +352,32 @@ const ExerciseRow = memo(function ExerciseRow({
   name,
   editable,
   muscles,
+  step,
+  stepEditable,
   unread,
   pencils,
   onEdit,
   onLost,
 }: ExerciseRowProps) {
+  /** One of its buttons, by its id, which opens one of its sheets. */
+  const button = (buttonId: string, what: Editing["what"]) => ({
+    name,
+    id: buttonId,
+    buttons: pencils,
+    onLost: () => {
+      onLost({ id: buttonId, index });
+    },
+    onEdit: () => {
+      onEdit({ name, what }, { id: buttonId, index });
+    },
+  });
   return (
-    <ExerciseItem name={name} muscles={muscles} unread={unread}>
+    <ExerciseItem name={name} muscles={muscles} unread={unread} note={step}>
       {editable && (
-        <TrackedPencil
-          name={name}
-          id={id}
-          buttons={pencils}
-          onLost={() => {
-            onLost({ id, index });
-          }}
-          onEdit={() => {
-            onEdit(name, { id, index });
-          }}
-        />
+        <div className={styles.edits}>
+          <TrackedPencil {...button(id, "muscles")} />
+          {stepEditable && <TrackedStepButton {...button(stepIdOf(id), "step")} />}
+        </div>
       )}
     </ExerciseItem>
   );

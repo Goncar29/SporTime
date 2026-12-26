@@ -1,0 +1,15 @@
+/* Over a dialog too. Once its animation ends, or where there is none, nothing is covered. */
+.shield {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  visibility: hidden;
+  animation: shield 400ms;
+}
+
+@keyframes shield {
+  from,
+  to {
+    visibility: visible;
+  }
+}

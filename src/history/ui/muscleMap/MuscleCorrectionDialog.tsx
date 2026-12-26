@@ -1,13 +1,4 @@
-import {
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type RefObject,
-} from "react";
-import { createPortal } from "react-dom";
+import { useId, useState, type FormEvent } from "react";
 import { isolate } from "../../../i18n/messages/isolate";
 import { useI18n } from "../../../i18n/ui/I18nProvider";
 import { Modal, modalClass } from "../../../shared/ui/Modal";
@@ -19,6 +10,12 @@ import {
 import type { ExerciseSets, MuscleRole } from "../../domain/muscles/muscleLoad";
 import { muscleKey } from "../../domain/muscles/normalize";
 import type { ResolvedMuscles } from "../../domain/muscles/resolveMuscles";
+import {
+  SettingDialog,
+  sheetClass,
+  UnreadSheet,
+  type FocusStart,
+} from "../exerciseSettings/SettingSheet";
 import { EditMusclesButton, ExerciseItem, exerciseListClass, ROLES } from "./ExerciseMuscles";
 import styles from "./MuscleCorrectionDialog.module.css";
 import type { CorrectionsState, ExerciseCorrections } from "./useExerciseCorrections";
@@ -41,19 +38,11 @@ interface MuscleCorrectionDialogProps {
   onView: (view: CorrectionView | null) => void;
 }
 
-/** The control the focus starts at in the view shown, which each view sets with `set`. */
-interface FocusStart {
-  ref: RefObject<HTMLElement | null>;
-  set: (control: HTMLElement | null) => void;
-}
-
 /**
  * The one dialog to correct muscles (muscle-map D11), with two views: the session's exercises and
  * the sheet of one. A sheet opened from the list goes back to it, on that exercise's ✎; one opened
  * from the page closes. Each view is a Modal of its own, so it is announced by its title and starts
- * at the top; at the end of the page, so the tab bar never covers it (as HelpDialog). That is
- * outside what the App blocks while the account's session ends, so it is blocked here (D12 f), and
- * stays as it was in case the session does not end.
+ * at the top.
  */
 export function MuscleCorrectionDialog({
   view,
@@ -63,36 +52,12 @@ export function MuscleCorrectionDialog({
   onView,
 }: MuscleCorrectionDialogProps) {
   const { blocked } = corrections;
-  const rootRef = useRef<HTMLDivElement>(null);
-  const startRef = useRef<HTMLElement>(null);
-  const setStart = useCallback((control: HTMLElement | null) => {
-    startRef.current = control;
-  }, []);
-  const start: FocusStart = { ref: startRef, set: setStart };
-  const wasBlocked = useRef(false);
-  /** What had the focus when the dialog was blocked, which the browser takes it from. */
-  const focusedBefore = useRef<Element | null>(null);
-  useLayoutEffect(() => {
-    if (blocked) {
-      wasBlocked.current = true;
-      focusedBefore.current = document.activeElement;
-      return;
-    }
-    if (!wasBlocked.current) return;
-    wasBlocked.current = false;
-    const focused = focusedBefore.current;
-    focusedBefore.current = null;
-    // The corrections may have arrived or failed meanwhile, which replaces the sheet's content.
-    if (focused instanceof HTMLElement && rootRef.current?.contains(focused)) focused.focus();
-    else startRef.current?.focus();
-  }, [blocked]);
-
   // Escape is heard by the whole page, so the shell still asks to close while it is blocked.
   const show = (next: CorrectionView | null) => {
     if (!blocked) onView(next);
   };
 
-  const content = () => {
+  const content = (start: FocusStart) => {
     if (view.kind === "list") {
       return (
         <SessionExercises
@@ -136,12 +101,7 @@ export function MuscleCorrectionDialog({
     );
   };
 
-  return createPortal(
-    <div ref={rootRef} inert={blocked}>
-      {content()}
-    </div>,
-    document.body,
-  );
+  return <SettingDialog blocked={blocked}>{content}</SettingDialog>;
 }
 
 interface SessionExercisesProps {
@@ -180,7 +140,7 @@ function SessionExercises({
       title={t.musclesReview}
       initialFocus={start.ref}
       onClose={onClose}
-      className={styles.scroll}
+      className={sheetClass.scroll}
     >
       {state === "loading" && (
         <p className={modalClass.message} role="status">
@@ -189,7 +149,7 @@ function SessionExercises({
       )}
       {state === "failed" && (
         <div className={styles.unread}>
-          <p className={styles.error} role="alert">
+          <p className={sheetClass.error} role="alert">
             {t.musclesListLoadFailed}
           </p>
           <button
@@ -223,7 +183,7 @@ function SessionExercises({
           );
         })}
       </ul>
-      <div className={`${modalClass.actions} ${styles.actions}`}>
+      <div className={`${modalClass.actions} ${sheetClass.actions}`}>
         <button
           ref={focused === undefined ? start.set : undefined}
           type="button"
@@ -247,58 +207,6 @@ const choicesOf = (muscles: ExerciseMuscles | undefined) =>
       ROLES.find((role) => muscles?.[role].includes(group)) ?? "none",
     ]),
   ) as Record<MuscleGroupId, Choice>;
-
-interface UnreadSheetProps {
-  name: string;
-  start: FocusStart;
-  failed: boolean;
-  fromList: boolean;
-  onRetry: () => void;
-  onLeave: () => void;
-}
-
-/** The sheet while the corrections are not read (D12 a): it says so, and there is nothing to save. */
-function UnreadSheet({ name, start, failed, fromList, onRetry, onLeave }: UnreadSheetProps) {
-  const { t } = useI18n();
-  const messageId = useId();
-  return (
-    <Modal
-      title={t.musclesOf(isolate(name))}
-      initialFocus={start.ref}
-      onClose={onLeave}
-      className={styles.scroll}
-    >
-      <p
-        id={messageId}
-        className={failed ? styles.error : modalClass.message}
-        role={failed ? "alert" : "status"}
-      >
-        {failed ? t.musclesLoadFailed : t.musclesLoading}
-      </p>
-      <div className={modalClass.actions}>
-        <button
-          ref={failed ? undefined : start.set}
-          type="button"
-          className={modalClass.button}
-          aria-describedby={failed ? undefined : messageId}
-          onClick={onLeave}
-        >
-          {fromList ? t.back : t.cancel}
-        </button>
-        {failed && (
-          <button
-            ref={start.set}
-            type="button"
-            className={`${modalClass.button} ${styles.save}`}
-            onClick={onRetry}
-          >
-            {t.tryAgain}
-          </button>
-        )}
-      </div>
-    </Modal>
-  );
-}
 
 interface MuscleSheetProps {
   name: string;
@@ -363,10 +271,11 @@ function MuscleSheet({
     return (
       <UnreadSheet
         key={state}
-        name={name}
+        title={t.musclesOf(isolate(name))}
         start={start}
         failed={state === "failed"}
-        fromList={fromList}
+        texts={{ loading: t.musclesLoading, failed: t.musclesLoadFailed }}
+        leaveLabel={fromList ? t.back : t.cancel}
         onRetry={onRetry}
         onLeave={onLeave}
       />
@@ -379,18 +288,18 @@ function MuscleSheet({
       description={t.musclesSheetNote}
       initialFocus={start.ref}
       onClose={onLeave}
-      className={styles.scroll}
+      className={sheetClass.scroll}
     >
-      <form className={styles.sheet} noValidate onSubmit={save}>
+      <form className={sheetClass.sheet} noValidate onSubmit={save}>
         {unchecked && (
-          <p id={`${id}-unchecked`} className={styles.notice}>
+          <p id={`${id}-unchecked`} className={sheetClass.notice}>
             {t.musclesUnchecked}
           </p>
         )}
         {muscles?.corrected && (
           <button
             type="button"
-            className={`${modalClass.button} ${styles.detected}`}
+            className={`${modalClass.button} ${sheetClass.restore}`}
             onClick={onUseDetected}
           >
             {t.musclesUseDetected}
@@ -421,14 +330,14 @@ function MuscleSheet({
             </div>
           </fieldset>
         ))}
-        <div className={styles.actions}>
+        <div className={sheetClass.actions}>
           {changedMeanwhile && (
-            <p className={styles.notice} role="alert">
+            <p className={sheetClass.notice} role="alert">
               {t.musclesChangedMeanwhile}
             </p>
           )}
           {empty && (
-            <p className={styles.error} role="alert">
+            <p className={sheetClass.error} role="alert">
               {t.musclesNoneMarked}
             </p>
           )}
@@ -438,7 +347,7 @@ function MuscleSheet({
             </button>
             <button
               type="submit"
-              className={`${modalClass.button} ${styles.save}`}
+              className={`${modalClass.button} ${sheetClass.save}`}
               aria-describedby={unchecked ? `${id}-unchecked` : undefined}
             >
               {t.musclesSave}

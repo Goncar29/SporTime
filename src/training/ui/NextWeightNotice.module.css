@@ -44,6 +44,40 @@
   flex-basis: 150px;
 }
 
+/* The step as a button, in no more room than its text: its ✎ says that it can be edited. */
+.edit {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.15;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* In the corner, with the text around it: beside it, the text would take a line more at 320 px. */
+.pencil {
+  float: inline-end;
+  /* No taller than its line. */
+  height: 1rem;
+  color: var(--accent);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+/* Said, not shown. */
+.editLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .use {
   flex: 0 1 auto;
   min-height: 48px;
@@ -59,7 +93,8 @@
   cursor: pointer;
 }
 
-.use:focus-visible {
+.use:focus-visible,
+.edit:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }

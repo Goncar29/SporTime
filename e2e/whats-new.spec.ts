@@ -45,7 +45,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
   test("an account created on the entries' day sees no What's new, and nothing is marked", async ({
     page,
   }) => {
-    await startAs(page, [2026, 11, 25, 12]);
+    await startAs(page, [2026, 11, 26, 12]);
     await page.goto("/");
     await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -63,6 +63,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     const sheet = page.getByRole("dialog", { name: "Novedades" });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("heading", { level: 3 })).toHaveText([
+      "Subir el peso",
       "Mis ejercicios",
       "Superseries y circuitos",
       "Mapa muscular",
@@ -73,6 +74,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await close.click();
     await expect(sheet).toHaveCount(0);
     expect(await storedNews(page)).toEqual([
+      "2026-12-next-weight",
       "2026-12-my-exercises",
       "2026-12-supersets",
       "2026-12-muscle-map",
@@ -82,11 +84,38 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("a device that saw the previous entry sees only the new one, and its help fits (next-weight T3)", async ({
+    page,
+  }) => {
+    const before = ["2026-12-my-exercises", "2026-12-supersets", "2026-12-muscle-map"];
+    await startAs(page, [2026, 0, 15, 12], before);
+    await page.goto("/");
+    const sheet = page.getByRole("dialog", { name: "Novedades" });
+    await expect(sheet.getByRole("heading", { level: 3 })).toHaveText(["Subir el peso"]);
+    await noSidewaysScroll(page);
+    await sheet.getByRole("button", { name: "Cómo funciona: Subir el peso" }).click();
+    const help = page.getByRole("dialog", { name: "Subir el peso" });
+    const close = help.getByRole("button", { name: "Cerrar" });
+    await close.scrollIntoViewIfNeeded();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await noSidewaysScroll(page);
+    await close.click();
+    await sheet.getByRole("button", { name: "Cerrar" }).click();
+    expect(await storedNews(page)).toEqual([...before, "2026-12-next-weight"]);
+    await page.reload();
+    await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   test("a returning device sees the entry it missed once; closed, it is gone after a reload", async ({
     page,
   }) => {
     // An account from before the entries, whose device saw all but one in an earlier version.
-    await startAs(page, [2026, 0, 15, 12], ["2026-12-my-exercises", "2026-12-muscle-map"]);
+    await startAs(
+      page,
+      [2026, 0, 15, 12],
+      ["2026-12-next-weight", "2026-12-my-exercises", "2026-12-muscle-map"],
+    );
     await page.goto("/");
     const sheet = page.getByRole("dialog", { name: "Novedades" });
     await expect(sheet).toBeVisible();
@@ -112,6 +141,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await close.click();
     await expect(sheet).toHaveCount(0);
     expect(await storedNews(page)).toEqual([
+      "2026-12-next-weight",
       "2026-12-my-exercises",
       "2026-12-muscle-map",
       "2026-12-supersets",
@@ -126,6 +156,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await page.getByRole("button", { name: "Novedades", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Novedades" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+      "Subir el peso",
       "Mis ejercicios",
       "Superseries y circuitos",
       "Mapa muscular",
@@ -138,13 +169,13 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await expect(page.getByRole("heading", { level: 1, name: "Perfil" })).toBeVisible();
   });
 
-  test("How to use lists the 15 topics and opens one", async ({ page }) => {
+  test("How to use lists the 16 topics and opens one", async ({ page }) => {
     await page.goto("/");
     await openTab(page, "Perfil");
     await page.getByRole("button", { name: "Cómo usar", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Cómo usar" })).toBeVisible();
     const topics = page.getByRole("main").getByRole("listitem");
-    await expect(topics).toHaveCount(15);
+    await expect(topics).toHaveCount(16);
     await expect(topics.first()).toContainText("Timers");
     await expect(topics.last()).toContainText("Idioma");
     await noSidewaysScroll(page);

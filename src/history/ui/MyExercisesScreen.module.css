@@ -19,6 +19,13 @@
   position: absolute;
 }
 
+/* An exercise's muscles and weight step, side by side. */
+.edits {
+  flex-shrink: 0;
+  display: flex;
+  gap: 8px;
+}
+
 .failures {
   display: flex;
   flex-direction: column;

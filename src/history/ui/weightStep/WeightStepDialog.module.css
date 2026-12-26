@@ -1,0 +1,24 @@
+/*
+ * Editing a weight step (next-weight T3): the shell comes from shared/ui/Modal.module.css, the
+ * fields from shared/ui/Field.module.css and the rest from exerciseSettings/SettingSheet.module.css.
+ */
+
+.inUse {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.fields {
+  display: flex;
+  gap: 12px;
+}
+
+.amount {
+  flex: 1 1 0;
+}
+
+.unit {
+  flex: 0 0 auto;
+}

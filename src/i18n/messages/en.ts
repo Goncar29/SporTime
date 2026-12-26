@@ -504,6 +504,31 @@ export const en: Messages = {
     source === "own"
       ? `Your weight step: ${step}`
       : `Weight step: ${step} (default)${source === "unread" ? ". We couldn't read yours yet." : ""}`,
+  editWeightStep: (name) => `Edit ${name}'s weight step`,
+  weightStepOf: (name) => `Weight step of “${name}”`,
+  weightStepSheetNote: "This applies to every routine with this exercise name.",
+  weightStepNow: (unit, step, own) =>
+    `With weights in ${unit}, ${own ? "yours" : "the default"} is used now: ${step}.`,
+  weightStepOtherUnit: (unit, step, own) =>
+    `With weights in ${unit}, the default is used now, ${step}: yours is ${own}, and a step in another unit is not converted. Saving replaces it.`,
+  weightStepAmount: "Go up by",
+  invalidWeightStep: (max) =>
+    `Use a number above 0 and up to ${max}, with one decimal at most, like 2.5.`,
+  useDefaultWeightStep: "Use the default",
+  weightStepsLoading: "Reading your weight steps…",
+  weightStepLoadFailed: "Your weight steps could not be read, so this one cannot be edited yet.",
+  weightStepsListLoadFailed: "Your weight steps could not be read, so they are not shown here.",
+  weightStepUnchecked:
+    "Not connected to the server: if you set this exercise's step on another device, saving replaces it.",
+  weightStepChangedMeanwhile:
+    "This exercise's weight step changed while you were editing: saving replaces it.",
+  weightStepUnsaved: (name) => `The change to ${name}'s weight step was not saved.`,
+  weightStepsUnsavedUnlisted: (count) =>
+    count === 1
+      ? "The change to the weight step of an exercise that is not in this list was not saved."
+      : `The changes to the weight steps of ${count} exercises that are not in this list were not saved.`,
+  dismissWeightStepUnsaved: (name) => `Dismiss the notice about ${name}'s weight step`,
+  dismissWeightStepsUnsavedOthers: "Dismiss the notice about other exercises' weight steps",
   useNextWeight: (set) => `Use ${set}`,
   nextWeightFilledIn: (set) => `Filled in ${set}. The set is not logged yet.`,
   undoLastSet: "Undo last set",
@@ -674,6 +699,7 @@ export const en: Messages = {
   myExercises: "My exercises",
   myExercisesIntro:
     "The exercises in your routines and your whole history, with the muscles they work. Tap ✎ to correct them.",
+  myExercisesSteps: "Tap the dumbbell to change how much weight each one goes up by.",
   myExercisesReading:
     "Reading your routines and your whole history: some exercises may still be missing.",
   myExercisesHistoryFailed:
@@ -755,11 +781,26 @@ export const en: Messages = {
           "Open a routine in “Profile” → “Routines” and tap “Train”.",
           "“Reps” and “Weight” come filled in with your last set, the one from last time or the routine's target. Change them if needed and tap “Set done”.",
           "Logging a set starts the exercise's “Rest”, with the timer's cues; you can tap “Skip rest”.",
-          "You'll see “Last time” and your “Record”; beat it and “New record!” shows.",
+          "You'll see “Last time” and your “Record”; beat it and “New record!” shows. If you reached the top reps last time, it suggests more weight.",
           "Move with “Previous exercise” and “Next exercise”; “Undo last set” removes the last one you logged.",
           "Tap “Finish” and confirm: the session is saved in “History”. If the app closes midway, it offers to “Resume” or “Discard” it when you come back.",
         ],
         example: "Bench press: you type 8 and 60 kg, tap “Set done” and the 90 s rest starts.",
+      },
+      nextWeight: {
+        title: "Going up in weight",
+        summary:
+          "When you reached the top reps last time, the app suggests more weight. Nothing changes unless you tap it.",
+        steps: [
+          "While training, before an exercise's first set, the app looks at what you did last time. Only the heaviest sets count, so lighter warm-up sets don't matter.",
+          "If all of them reached the top of the reps the routine has today (10 in 8 - 10), it suggests more weight. In a superset or a circuit there must also be as many as its rounds.",
+          "Tap the suggestion to fill in the new weight and the lowest reps of the range. You can still change them, and nothing is logged until “Set done”.",
+          "The weight step is 2.5 kg, or 5 lb for weights in lb. To change it for an exercise, tap the ✎ beside it in the suggestion, or the exercise's dumbbell in “Profile” → “My exercises”.",
+          "Type how much to “Go up by”, up to 100 and with one decimal at most, choose kg or lb and tap “Save”: it applies to every routine with that exercise name. “Use the default” undoes it.",
+          "A weight step in kg is not converted to lb, nor the other way round: with weights in the other unit, the default is used.",
+        ],
+        example:
+          "Bench press, 8 - 10: last time you did 3 sets of 10 at 60 kg, so it suggests 8 at 62.5 kg.",
       },
       history: {
         title: "History and calendar",
@@ -890,7 +931,7 @@ export const en: Messages = {
           "Brings together the exercises in your routines and your whole history, with each one's muscles, to correct them.",
         steps: [
           "Go to “Profile” → “My exercises”. You need a connection to see the ones from your whole history.",
-          "Each exercise shows its muscles and where they come from: “automatic” if the app guessed them, “yours” if you set them.",
+          "Each exercise shows its muscles and where they come from: “automatic” if the app guessed them, “yours” if you set them. If you chose its weight step, you see it too; the dumbbell changes it.",
           "Turn on “Only the ones not recognised” to see those the app does not recognise and you have not corrected yet.",
           "Tap an exercise's ✎, mark each muscle as “Primary”, “Secondary” or “No” and tap “Save”: it applies to every session with that name, past and future.",
           "Names that differ only in capitals, accents or symbols are the same exercise: you see the one you used last.",

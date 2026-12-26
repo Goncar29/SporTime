@@ -540,6 +540,34 @@ export interface Messages {
    * user's own, the default one, or the default because the user's could not be read yet.
    */
   weightStepInUse(step: string, source: "own" | "default" | "unread"): string;
+  /** The button that opens an exercise's step (D11), and that sheet's title; `name` isolated. */
+  editWeightStep(name: string): string;
+  weightStepOf(name: string): string;
+  weightStepSheetNote: string;
+  /**
+   * The step that applies now with weights in a unit (D4), already written like "2.5 kg": the
+   * user's `own` or the default one.
+   */
+  weightStepNow(unit: string, step: string, own: boolean): string;
+  /** The same when the user's is in the other unit, so the default applies, and why. */
+  weightStepOtherUnit(unit: string, step: string, own: string): string;
+  /** The amount's field; the unit's is `weightUnit`. */
+  weightStepAmount: string;
+  invalidWeightStep(max: number): string;
+  useDefaultWeightStep: string;
+  /** While the user's steps are being read, or after they could not be: nothing can be saved. */
+  weightStepsLoading: string;
+  weightStepLoadFailed: string;
+  weightStepsListLoadFailed: string;
+  /** Known only from this device, with no step of the user's: what saving may do. */
+  weightStepUnchecked: string;
+  weightStepChangedMeanwhile: string;
+  /** A change to an exercise's step that was refused; `name` isolated. Why follows apart. */
+  weightStepUnsaved(name: string): string;
+  /** The same for the exercises that are not in "My exercises". */
+  weightStepsUnsavedUnlisted(count: number): string;
+  dismissWeightStepUnsaved(name: string): string;
+  dismissWeightStepsUnsavedOthers: string;
   /** The button that fills the set in with the suggestion, `set` like "8 × 62.5 kg". */
   useNextWeight(set: string): string;
   /** Said once it is filled in (next-weight D6); `set` like "8 × 62.5 kg". */
@@ -751,6 +779,8 @@ export interface Messages {
   /** "My exercises" (muscle-map D13): every exercise of the user's routines and whole history. */
   myExercises: string;
   myExercisesIntro: string;
+  /** Goes after the intro: the button with a dumbbell (next-weight D11). */
+  myExercisesSteps: string;
   /** Said while the list may lack some: still being read, or part of it could not be. */
   myExercisesReading: string;
   myExercisesHistoryFailed: string;
