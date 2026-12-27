@@ -34,7 +34,7 @@ const seen = (...news: string[]) => JSON.stringify({ tips: [], news });
 
 /** An account from before the entries, and one created on their day (local time, D7). */
 const EXISTING = new Date(2026, 0, 15).getTime();
-const NEW = new Date(2027, 11, 27, 10).getTime();
+const NEW = new Date(2026, 11, 27, 10).getTime();
 
 function renderSheet(
   store: HelpStore,

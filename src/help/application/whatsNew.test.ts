@@ -26,7 +26,7 @@ const IDS = [
 ];
 /** An account from before these entries, and one created on their day (local time). */
 const EXISTING = new Date(2026, 5, 1).getTime();
-const NEW = new Date(2027, 11, 27, 9).getTime();
+const NEW = new Date(2026, 11, 27, 9).getTime();
 
 describe("newsToShow (D4, D6, D7)", () => {
   it("shows an existing account every entry on a device that never saw any", () => {
