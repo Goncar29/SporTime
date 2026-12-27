@@ -41,3 +41,8 @@ Branch: feat/weekly-muscles, from main at 771d481 (the version in production). R
   - Agent-owned: an empty week shows its message only; the muscle chosen stays when the week changes; this week moves on by itself at midnight on Sunday; What's new lists each topic once, by its newest entry.
 - L3 (2026-12-27): Native review of caa060f: approved; its one suggestion, a wrong year in two test fixtures, is applied. The user, asked after it was on the test site, chose the short list (S6). RED 2, GREEN 26 in its file.
 - L4 (2026-12-27): About What's new on the phone, the user: "si note que al intentar hacer scroll la web de atras no hacia scroll, debe de estar bien". With one entry there was nothing to scroll inside.
+- L5 (2026-12-27): Independent verify, resumed once after an account rate limit: fit for release. An oracle written before reading the code agreed on about 2,260 weeks on screen over 12 time zones; the session's detail, the calendar, the chart and the records match production in 4,279 states but for the help text. 36 of 45 mutations caught.
+  - Fixed, with a test that failed first: a dialog open as the week ended on Sunday at midnight was left empty, and the focus went behind it.
+  - Tests added for two rules that held without one: the week before when the clock goes forward, and midnight after going back and forward.
+  - Not covered by a test, low: records and chart redrawing only with the history (checked by the verifier over 465 live updates).
+  - Emulator 102/102 and unit 3582/3582 on 7a76ae2.

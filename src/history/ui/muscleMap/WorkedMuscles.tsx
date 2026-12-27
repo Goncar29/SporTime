@@ -95,6 +95,9 @@ export function WorkedMuscles({
   const pencils = useRef(new Map<string, HTMLButtonElement>());
   /** The key of the exercise whose ✎ opened the dialog; null when it was the list's button. */
   const openedBy = useRef<string | null>(null);
+  /** The exercises to review: the last there were, as a week can end with the dialog open. */
+  const reviewed = useRef(exercises);
+  if (exercises.length > 0) reviewed.current = exercises;
   const wasOpen = useRef(false);
   const isOpen = view !== null;
   useEffect(() => {
@@ -274,7 +277,7 @@ export function WorkedMuscles({
         <MuscleCorrectionDialog
           view={view}
           listTitle={texts.review}
-          exercises={exercises}
+          exercises={reviewed.current}
           resolve={resolve}
           corrections={corrections}
           onView={setView}

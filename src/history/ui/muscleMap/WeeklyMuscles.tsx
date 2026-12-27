@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useI18n } from "../../../i18n/ui/I18nProvider";
+import { isModalOpen } from "../../../shared/ui/openModals";
 import { focusIsLost } from "../../../shared/ui/useHeadingFocus";
 import { HISTORY_WINDOW } from "../../application/ports";
 import { isRoutineSession, type HistoryEntry } from "../../domain/historyEntry";
@@ -107,6 +108,8 @@ export function WeeklyMuscles({ entries, now, since, corrections }: WeeklyMuscle
   useEffect(() => {
     // It may go with its week, which ends or whose session is deleted elsewhere.
     if (focused.current === null || focused.current.isConnected) return;
+    // An open dialog has it, and gives it back when it closes.
+    if (isModalOpen()) return;
     focused.current = null;
     if (focusIsLost()) weekRef.current?.focus({ preventScroll: true });
   });

@@ -326,3 +326,36 @@ test("is the same week in a zone whose clock changes (D1)", async ({ browser }) 
   );
   await context.close();
 });
+
+test("compares with the whole week before, an hour shorter as the clock goes forward (D1, D4)", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ locale: "en-US", timezoneId: "Europe/Madrid" });
+  const page = await context.newPage();
+  // Madrid goes forward on Sunday 29 March 2026: that week starts on Sunday 22 at 23:00 UTC.
+  const utc = (day: number, hours: number, minutes = 0) => Date.UTC(2026, 2, day, hours, minutes);
+  await page.clock.setFixedTime(utc(31, 12));
+  await page.addInitScript(
+    ([key, sessions]) => {
+      localStorage.setItem(key, sessions);
+    },
+    [
+      HISTORY_KEY,
+      JSON.stringify([
+        session("now", utc(30, 18), ["Remo", 2]),
+        session("middle", utc(25, 18), ["Remo", 3]),
+        // Monday 00:00 there, and the minute before.
+        session("first", utc(22, 23), ["Remo", 1]),
+        session("earlier", utc(22, 22, 59), ["Remo", 9]),
+      ]),
+    ] as const,
+  );
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
+  await openTab(page, "History");
+  await openProgress(page);
+  await expect(
+    page.getByRole("region", { name: "Muscles by week" }).getByRole("listitem").first(),
+  ).toHaveText("Upper back: 2 sets week before: 4");
+  await context.close();
+});

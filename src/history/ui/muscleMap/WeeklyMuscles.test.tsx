@@ -552,6 +552,37 @@ describe("while the screen is open", () => {
     expect(week()).toBe("This week · Dec 21 – 27");
   });
 
+  it("moves on at midnight after going back and forward to this week, too", () => {
+    vi.useFakeTimers({ now: at(13, 23, 59) });
+    show(HISTORY, { now: () => Date.now() });
+    press(back());
+    press(on());
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(week()).toBe("This week · Dec 14 – 20");
+  });
+
+  it("leaves a dialog open at midnight as it was, with the focus in it and its exercises", () => {
+    vi.useFakeTimers({ now: at(13, 23, 59) });
+    show(HISTORY, { now: () => Date.now(), store: memoryCorrections() });
+    press(inWeek().getByRole("button", { name: "Review this week's muscles" }));
+    const dialog = screen.getByRole("dialog");
+    const exercises = within(dialog).getAllByRole("listitem").length;
+    const focused = document.activeElement;
+    expect(dialog).toContainElement(focused as HTMLElement);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(week()).toBe("This week · Dec 14 – 20");
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(exercises);
+    expect(focused).toHaveFocus();
+    // Its button went with the week: the focus goes to the week when it closes.
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(heading()).toHaveFocus();
+  });
+
   it("looks at the time again when the app is shown, as a device asleep fires no timers", () => {
     let time = at(13, 23);
     show(HISTORY, { now: () => time });
