@@ -1,0 +1,134 @@
+/*
+ * The muscles worked in a week (weekly-muscles T1), first in Progress, whose sections it looks
+ * like. The body and what is under it come from SessionMuscles.module.css. Everything wraps to fit
+ * a 320 px phone.
+ */
+
+.section {
+  /* No wider than on a 320 px phone: the chart is below, and each px here is two of height. */
+  --body-width: 132px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+/* ‹, the week and ›: the arrows as high as the section's other controls. */
+.weeks {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 4px;
+}
+
+.week {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.week:focus {
+  outline: none;
+}
+
+.week:focus-visible,
+.move:focus-visible,
+.more:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.move {
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.said {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+/* Always there, so what it says is announced: without any it takes no room, not even the gap. */
+.notes:empty {
+  margin-top: -8px;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+/* A muscle a line: its sets, and at the end those of the week before, below them if too long. */
+.muscles {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.muscle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding-block: 2px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.muscle + .muscle {
+  border-top: 1px solid var(--line);
+}
+
+.before {
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+/* The rest of the muscles, or fewer: as high as the section's other controls. */
+.more {
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+}

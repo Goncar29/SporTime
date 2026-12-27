@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vite-plus/test";
 import { HELP_TOPICS } from "./helpTopic";
-import { NEWS, newsForAccount, startOfNewsDay, type NewsEntry } from "./news";
+import { NEWS, listedNews, newsForAccount, startOfNewsDay, type NewsEntry } from "./news";
 
 const ENTRY: NewsEntry = { id: "2026-12-supersets", topic: "supersets", date: "2026-12-22" };
 /** Local times, as the entry's day starts at local midnight. */
@@ -9,8 +9,9 @@ const at = (day: number, hours = 0, minutes = 0) =>
   new Date(2026, 11, day, hours, minutes).getTime();
 
 describe("the What's new entries (D4, D7)", () => {
-  it("are the measures of Progress, the next weight, my exercises, supersets and the muscle map, newest first, each on a help topic and dated", () => {
+  it("are the muscles by week, the measures of Progress, the next weight, my exercises, supersets and the muscle map, newest first, each on a help topic and dated", () => {
     expect(NEWS).toEqual([
+      { id: "2026-12-weekly-muscles", topic: "progress", date: "2026-12-27" },
       { id: "2026-12-progress-measures", topic: "progress", date: "2026-12-26" },
       { id: "2026-12-next-weight", topic: "nextWeight", date: "2026-12-26" },
       { id: "2026-12-my-exercises", topic: "myExercises", date: "2026-12-25" },
@@ -57,5 +58,21 @@ describe("newsForAccount (D7)", () => {
 
   it("shows nothing for a creation time that is not a number", () => {
     expect(newsForAccount([ENTRY], [], Number.NaN)).toEqual([]);
+  });
+});
+
+describe("listedNews (weekly-muscles D9)", () => {
+  it("lists a topic once, by its newest entry: they share the topic's text", () => {
+    const listed = listedNews(NEWS).map(({ id }) => id);
+    expect(listed).toEqual([
+      "2026-12-weekly-muscles",
+      "2026-12-next-weight",
+      "2026-12-my-exercises",
+      "2026-12-supersets",
+      "2026-12-muscle-map",
+    ]);
+    // The older one is still listed where it is the only one to show.
+    const older = NEWS.filter(({ id }) => id === "2026-12-progress-measures");
+    expect(listedNews(older)).toEqual(older);
   });
 });

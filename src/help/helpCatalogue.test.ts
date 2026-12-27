@@ -153,6 +153,18 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
       expect(summary.toLowerCase()).toContain(t.progressMeasures[measure].toLowerCase());
   });
 
+  it("explains the muscles by week in the topic of Progress, whose summary is What's new's text (weekly-muscles D9)", () => {
+    const { summary, steps } = t.help.topics.progress;
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    const step = steps.find((text) => text.includes(quoted(t.muscleWeek.title)))!;
+    const told =
+      language === "es"
+        ? [/lunes a domingo/, /semana anterior/, /media/, /Toca un músculo/, /‹/, /›/]
+        : [/Monday to Sunday/, /week before/, /half/, /Tap a muscle/, /‹/, /›/];
+    for (const part of told) expect(step).toMatch(part);
+    expect(summary).toMatch(language === "es" ? /series.+músculo.+semana/ : /sets.+muscle.+week/);
+  });
+
   it("titles each topic as its feature is named in the app", () => {
     expect(t.help.topics.muscleMap.title).not.toBe(t.musclesWorked);
   });

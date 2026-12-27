@@ -751,6 +751,28 @@ export const es: Messages = {
     count === 1
       ? "El cambio en los músculos de un ejercicio que no está en esta lista no se guardó."
       : `Los cambios en los músculos de ${count} ejercicios que no están en esta lista no se guardaron.`,
+  muscleWeek: {
+    title: "Músculos por semana",
+    previous: "Semana anterior",
+    next: "Semana siguiente",
+    current: (dates) => `Esta semana · ${dates}`,
+    empty: "Sin sesiones de rutina en esta semana.",
+    unnamed: "Las sesiones de rutina de esta semana no tienen ejercicios con nombre.",
+    partial: (sessions) =>
+      `Esta semana puede estar incompleta: solo cuentan tus últimas ${sessions} sesiones.`,
+    notCompared: "Sin comparar: la semana anterior puede estar incompleta.",
+    before: (sets) => `semana anterior: ${sets}`,
+    showAll: (muscles) => `Ver los ${muscles} músculos`,
+    showFewer: "Ver menos",
+    unworked: (muscles) => `Sin trabajar: ${muscles}.`,
+    unworkedEither: (muscles) => `Sin trabajar en ninguna de las dos semanas: ${muscles}.`,
+    review: "Revisar músculos de esta semana",
+    notWorked: "Ningún ejercicio de esta semana lo trabajó.",
+    unsavedOthers: (count) =>
+      count === 1
+        ? "El cambio en los músculos de un ejercicio que no está en esta semana no se guardó."
+        : `Los cambios en los músculos de ${count} ejercicios que no están en esta semana no se guardaron.`,
+  },
   help: {
     topics: {
       timers: {
@@ -859,14 +881,14 @@ export const es: Messages = {
       progress: {
         title: "Progreso y récords",
         summary:
-          "Mira cómo suben el peso, el 1RM estimado y el volumen de cada ejercicio, y tus récords personales, a partir de las rutinas que entrenas.",
+          "Mira cuántas series tuvo cada músculo cada semana, cómo suben el peso, el 1RM estimado y el volumen de cada ejercicio, y tus récords personales, a partir de las rutinas que entrenas.",
         steps: [
-          "En «Historial», toca «Progreso».",
+          "En «Historial», toca «Progreso». Todo se calcula con tus últimas 100 sesiones; si editas una sesión, se recalcula.",
+          "«Músculos por semana» suma las series que tuvo cada músculo de lunes a domingo, junto a las de la semana anterior; un músculo secundario cuenta media serie. ‹ y › cambian de semana. Toca un músculo para ver sus ejercicios.",
           "Elige el «Ejercicio» y qué muestra el gráfico. «Peso» es la serie más pesada de cada sesión de rutina. Con una sola sesión te dice el valor y su día; desde la segunda ves el gráfico.",
           "«1RM estimado» es lo máximo que podrías levantar una vez, calculado con el peso y las repeticiones de tu mejor serie de la sesión: es una estimación.",
           "«Volumen» suma peso × repeticiones de todas las series de la sesión, también las de calentamiento: 3 series de 10 con 60 kg son 1800 kg.",
           "«Récords personales» muestra, por ejercicio, «Mayor peso», «1RM estimado» y «Más repeticiones» (en series sin peso). Mientras entrenas, cada ejercicio muestra su «Récord» y lo celebra cuando lo superas.",
-          "Se calculan con tus últimas 100 sesiones; si editas una sesión, se recalculan.",
         ],
         example:
           "Press banca: 60 kg el 3 de marzo y 70 kg el 2 de abril; el gráfico sube y debajo dice «Último: 70 kg».",

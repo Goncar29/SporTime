@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { HelpTopic } from "../domain/helpTopic";
-import type { NewsEntry } from "../domain/news";
+import { listedNews, type NewsEntry } from "../domain/news";
 import styles from "./HelpLists.module.css";
 
 interface NewsListProps {
@@ -14,14 +14,15 @@ interface NewsListProps {
 
 /**
  * What's new entries (D4), as the one-time sheet and Profile's list show them: each one is its
- * topic's title and summary from the help catalogue (D1), and How it works opens its help.
+ * topic's title and summary from the help catalogue (D1), and How it works opens its help. A topic
+ * with several entries is listed once.
  */
 export function NewsList({ entries, headingLevel, onOpen }: NewsListProps) {
   const { t } = useI18n();
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <ul className={styles.list}>
-      {entries.map(({ id, topic }) => {
+      {listedNews(entries).map(({ id, topic }) => {
         const { title, summary } = t.help.topics[topic];
         return (
           <li key={id} className={styles.entry}>

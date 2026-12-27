@@ -13,6 +13,7 @@ export interface NewsEntry {
 
 /** Every What's new entry, newest first. A new feature adds its entry at the top. */
 export const NEWS: readonly NewsEntry[] = [
+  { id: "2026-12-weekly-muscles", topic: "progress", date: "2026-12-27" },
   { id: "2026-12-progress-measures", topic: "progress", date: "2026-12-26" },
   { id: "2026-12-next-weight", topic: "nextWeight", date: "2026-12-26" },
   { id: "2026-12-my-exercises", topic: "myExercises", date: "2026-12-25" },
@@ -39,5 +40,15 @@ export function newsForAccount(
   if (accountCreatedAt === null || !Number.isFinite(accountCreatedAt)) return [];
   return entries.filter(
     ({ id, date }) => !seen.includes(id) && accountCreatedAt < startOfNewsDay(date),
+  );
+}
+
+/**
+ * The entries to list, of `entries`, in their order: one of each topic, its newest (weekly-muscles
+ * D9). Several would show the same text, their topic's, which tells what the newest one added.
+ */
+export function listedNews(entries: readonly NewsEntry[]): NewsEntry[] {
+  return entries.filter(
+    ({ topic }, index) => entries.findIndex((entry) => entry.topic === topic) === index,
   );
 }

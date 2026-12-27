@@ -21,8 +21,8 @@ import styles from "./MuscleCorrectionDialog.module.css";
 import type { CorrectionsState, ExerciseCorrections } from "./useExerciseCorrections";
 
 /**
- * What the dialog shows: the session's exercises, or the sheet of one, opened from that list or
- * from a ✎ on the page: the map, My exercises or the routine editor (D13).
+ * What the dialog shows: the exercises of a session or a week, or the sheet of one, opened from
+ * that list or from a ✎ on the page: the map, My exercises or the routine editor (D13).
  */
 export type CorrectionView =
   /** `focus` is the key of the exercise whose ✎ gets the focus, when coming back from its sheet. */
@@ -30,7 +30,9 @@ export type CorrectionView =
 
 interface MuscleCorrectionDialogProps {
   view: CorrectionView;
-  /** The session's exercises, in its order; without them there is no list to show. */
+  /** Titles the list of `exercises`, by where they come from; without them there is no list. */
+  listTitle?: string;
+  /** The session's or the week's exercises, in its order. */
   exercises?: readonly ExerciseSets[];
   resolve: (name: string) => ResolvedMuscles | undefined;
   corrections: ExerciseCorrections;
@@ -39,13 +41,14 @@ interface MuscleCorrectionDialogProps {
 }
 
 /**
- * The one dialog to correct muscles (muscle-map D11), with two views: the session's exercises and
- * the sheet of one. A sheet opened from the list goes back to it, on that exercise's ✎; one opened
- * from the page closes. Each view is a Modal of its own, so it is announced by its title and starts
- * at the top.
+ * The one dialog to correct muscles (muscle-map D11), with two views: the exercises of a session
+ * or a week, and the sheet of one. A sheet opened from the list goes back to it, on that
+ * exercise's ✎; one opened from the page closes. Each view is a Modal of its own, so it is
+ * announced by its title and starts at the top.
  */
 export function MuscleCorrectionDialog({
   view,
+  listTitle = "",
   exercises = [],
   resolve,
   corrections,
@@ -60,7 +63,8 @@ export function MuscleCorrectionDialog({
   const content = (start: FocusStart) => {
     if (view.kind === "list") {
       return (
-        <SessionExercises
+        <ExerciseList
+          title={listTitle}
           focus={view.focus}
           start={start}
           exercises={exercises}
@@ -104,7 +108,8 @@ export function MuscleCorrectionDialog({
   return <SettingDialog blocked={blocked}>{content}</SettingDialog>;
 }
 
-interface SessionExercisesProps {
+interface ExerciseListProps {
+  title: string;
   focus: string | undefined;
   start: FocusStart;
   exercises: readonly ExerciseSets[];
@@ -118,10 +123,11 @@ interface SessionExercisesProps {
 }
 
 /**
- * Every exercise of the session, its muscles and whether they are the user's or guessed (S4). Until
+ * Every exercise of the session or the week, its muscles and whether they are the user's or guessed (S4). Until
  * the corrections are read it says so instead, as a guess could hide a stored one (D12 a).
  */
-function SessionExercises({
+function ExerciseList({
+  title,
   focus,
   start,
   exercises,
@@ -130,18 +136,13 @@ function SessionExercises({
   onRetry,
   onEdit,
   onClose,
-}: SessionExercisesProps) {
+}: ExerciseListProps) {
   const { t } = useI18n();
   const unread = state === "loading" || state === "failed";
   const editable = exercises.map(({ name }) => muscleKey(name)).filter((key) => key !== "");
   const focused = focus !== undefined && editable.includes(focus) ? focus : editable[0];
   return (
-    <Modal
-      title={t.musclesReview}
-      initialFocus={start.ref}
-      onClose={onClose}
-      className={sheetClass.scroll}
-    >
+    <Modal title={title} initialFocus={start.ref} onClose={onClose} className={sheetClass.scroll}>
       {state === "loading" && (
         <p className={modalClass.message} role="status">
           {t.musclesLoading}

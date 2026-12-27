@@ -73,9 +73,15 @@ export function loadedSince(entries: readonly HistoryEntry[], full: boolean): nu
 }
 
 /**
- * Whether the month may miss sessions, so the D5 note shows: it has days before `since` (from
- * `loadedSince`) or holds that day, which the window may have cut partway, also on the 1st (R3-001).
+ * Whether what starts at `start`, a month or a week, may miss sessions: it has days before `since`
+ * (from `loadedSince`) or holds that day, which the window may have cut partway, also when it is
+ * its first (R3-001).
  */
+export function reachesBefore(start: number, since: number | null): boolean {
+  return since !== null && start <= since;
+}
+
+/** Whether the month may miss sessions, so the D5 note shows. */
 export function monthReachesBefore(year: number, month: number, since: number | null): boolean {
-  return since !== null && new Date(year, month, 1).getTime() <= since;
+  return reachesBefore(new Date(year, month, 1).getTime(), since);
 }

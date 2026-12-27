@@ -831,6 +831,33 @@ export interface Messages {
   myExercisesCount(count: number): string;
   /** `musclesUnsavedOthers` for the exercises that are not in "My exercises". */
   musclesUnsavedUnlisted(count: number): string;
+  /** The muscles worked in a week, first in the Progress view of History (weekly-muscles T1). */
+  muscleWeek: {
+    title: string;
+    previous: string;
+    next: string;
+    /** The week that is not over yet; `dates` already written, like "Dec 21 – 27" (D6). */
+    current(dates: string): string;
+    /** In place of the body: a week without routine sessions, or whose exercises have no name. */
+    empty: string;
+    unnamed: string;
+    /** The week may lack older sessions, as only the last `sessions` are loaded (D7). */
+    partial(sessions: number): string;
+    /** Why the muscles are not beside those of the week before (D7). */
+    notCompared: string;
+    /** Beside a muscle's sets, those of the week before, already written: not a difference (D4). */
+    before(sets: string): string;
+    /** The button under the most worked muscles: shows all `muscles` of the list, or fewer (D10). */
+    showAll(muscles: number): string;
+    showFewer: string;
+    /** The muscles without sets, in this week or in both, as a list already written (D4). */
+    unworked(muscles: string): string;
+    unworkedEither(muscles: string): string;
+    /** What a session's `musclesReview`, `muscleNotWorked` and `musclesUnsavedOthers` say, here. */
+    review: string;
+    notWorked: string;
+    unsavedOthers(count: number): string;
+  };
   /** Help for the features (feature-help T1). */
   help: HelpMessages;
 }

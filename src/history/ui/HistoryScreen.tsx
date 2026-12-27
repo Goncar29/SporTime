@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { HelpButton, helpButtonClass } from "../../help/ui/HelpButton";
 import { isolate } from "../../i18n/messages/isolate";
 import { useI18n } from "../../i18n/ui/I18nProvider";
@@ -21,6 +21,7 @@ import { streakEdge, trainedExercises, weekStart, weeklyStreak } from "../domain
 import { allRecords } from "../domain/records";
 import styles from "./HistoryScreen.module.css";
 import type { ExerciseCorrections } from "./muscleMap/useExerciseCorrections";
+import { WeeklyMuscles } from "./muscleMap/WeeklyMuscles";
 import { PersonalRecords } from "./PersonalRecords";
 import { ProgressChart } from "./ProgressChart";
 import { SessionDetail } from "./SessionDetail";
@@ -31,7 +32,7 @@ interface HistoryScreenProps {
   log: HistoryLog;
   /** The muscles the user set for their exercises (muscle-map D9); without it, none can be set. */
   corrections?: ExerciseCorrections | undefined;
-  /** The current time, for the weekly streak. */
+  /** The current time, for the weekly streak and the week the muscles open on. */
   now: () => number;
   /**
    * Why the last finished session could not be saved, shown here too, since finishing a routine
@@ -102,6 +103,20 @@ function useCountedStreak(log: HistoryLog, edge: number | null): CountedStreak |
   }, [log, edge]);
   return counted !== null && counted.edge === edge ? counted : null;
 }
+
+/**
+ * The chart and the records go through the whole history, so they are drawn again only when it
+ * changes: not for each change to the muscles above them (weekly-muscles T1).
+ */
+const Chart = memo(ProgressChart);
+const Records = memo(PersonalRecords);
+
+/** Says how to fill Progress when there is nothing to chart or list (S5). */
+const NothingYet = memo(function NothingYet({ entries }: { entries: readonly HistoryEntry[] }) {
+  const { t } = useI18n();
+  if (trainedExercises(entries).length > 0 || allRecords(entries).length > 0) return null;
+  return <p className={styles.empty}>{t.progressEmpty}</p>;
+});
 
 export function HistoryScreen({ log, corrections, now, saveFailure = null }: HistoryScreenProps) {
   const { t, language } = useI18n();
@@ -273,17 +288,23 @@ export function HistoryScreen({ log, corrections, now, saveFailure = null }: His
         )}
 
         {items && view === "progress" && (
-          <ProgressChart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+          <WeeklyMuscles
+            entries={items}
+            now={now}
+            since={loadedSince(items, full)}
+            corrections={corrections}
+          />
         )}
 
         {items && view === "progress" && (
-          <PersonalRecords entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+          <Chart entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
         )}
 
-        {items &&
-          view === "progress" &&
-          trainedExercises(items).length === 0 &&
-          allRecords(items).length === 0 && <p className={styles.empty}>{t.progressEmpty}</p>}
+        {items && view === "progress" && (
+          <Records entries={items} fromLast={full ? HISTORY_WINDOW : undefined} />
+        )}
+
+        {items && view === "progress" && <NothingYet entries={items} />}
 
         {items && items.length > 0 && view === "sessions" && (
           <ul className={styles.list}>
