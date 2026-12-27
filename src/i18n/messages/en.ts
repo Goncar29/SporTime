@@ -231,7 +231,7 @@ export const en: Messages = {
   privacySections: [
     {
       heading: "What we keep",
-      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise, so you can use them on any device. We also keep the weight step you choose for an exercise, to suggest your next weight on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
+      body: "From your Google account we use your name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know whether to show you the welcome tour and which news to show you; that date is not stored. We also keep your saved workouts, routines, finished sessions, the body weight and measurements you log and the muscles you set for an exercise, so you can use them on any device. We also keep the weight step you choose for an exercise, to suggest your next weight on any device. Routines a contact sends you are saved among yours, with the Google name, email and photo they sent them with. Your contacts, the people you add by the email they let others find them by, are kept with that email and the Google name and photo they listed, and only you can see them. The people you block, from a routine they sent you, are kept with the Google name and email of that routine, and only you can see them too. If you turn on Let people find me by email, in Profile, anyone signed in who enters your exact email can find you by email and see your Google name and photo, and your contacts can send you routines; the addresses are never listed for anyone. Turning it off also stops anyone from sending you routines. Your contact QR, in Profile, contains your email, so anyone who scans it sees it.",
     },
     {
       heading: "Where it is kept",
@@ -239,7 +239,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, the weight step you choose for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, the weight step you choose for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen. Whether you saw the welcome tour stays here too.",
     },
     {
       heading: "What we don't do",
@@ -964,6 +964,16 @@ export const en: Messages = {
     howItWorksOf: (title) => `How it works: ${title}`,
     guide: "How to use",
     guideIntro: "Tap a topic to see how it works, step by step.",
+    tour: {
+      title: "Welcome tour",
+      step: (current, total) => `Step ${current} of ${total}`,
+      welcome: "Welcome to SporTime",
+      welcomeText: "Time your workouts, plan your routines and see your progress, all in one app.",
+      back: "Back",
+      next: "Next",
+      createRoutine: "Create my first routine",
+      goToApp: "Go to the app",
+    },
     tips: {
       supersets: "Want to do exercises back to back? Use “Group with next” to make a superset.",
       muscleMap: "Tap a muscle to see which exercises worked it.",

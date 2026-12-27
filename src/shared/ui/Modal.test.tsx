@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { Modal } from "./Modal";
+import { useModalOpen } from "./openModals";
 
 afterEach(cleanup);
 
@@ -121,6 +122,55 @@ it("keeps Tab and Shift+Tab inside the dialog, skipping disabled controls", () =
   expect(cancel).toHaveFocus();
   fireEvent.keyDown(cancel, { key: "Tab" });
   expect(field).toHaveFocus();
+});
+
+it("can start on its title, which says the description, and Shift+Tab from it stays inside", () => {
+  const Titled = () => {
+    const titleRef = useRef<HTMLHeadingElement>(null);
+    return (
+      <Modal
+        title="Timers"
+        description="Step 2 of 4"
+        initialFocus={titleRef}
+        titleRef={titleRef}
+        onClose={() => {}}
+      >
+        <button>First</button>
+        <button>Last</button>
+      </Modal>
+    );
+  };
+  render(<Titled />);
+  const title = screen.getByRole("heading", { level: 2, name: "Timers" });
+  expect(title).toHaveFocus();
+  expect(title).toHaveAccessibleDescription("Step 2 of 4");
+  // Focusable from code only: Tab never stops at it.
+  expect(title).toHaveAttribute("tabindex", "-1");
+  fireEvent.keyDown(title, { key: "Tab", shiftKey: true });
+  expect(screen.getByRole("button", { name: "Last" })).toHaveFocus();
+});
+
+it("leaves the title out of the focus order, undescribed, unless asked", () => {
+  render(<Harness />);
+  open();
+  const title = screen.getByRole("heading", { level: 2, name: "Rename" });
+  expect(title).not.toHaveAttribute("tabindex");
+  expect(title).not.toHaveAttribute("aria-describedby");
+});
+
+it("tells whether a dialog is open", () => {
+  const Told = () => <p>{useModalOpen() ? "open" : "none"}</p>;
+  render(
+    <>
+      <Told />
+      <Harness />
+    </>,
+  );
+  expect(screen.getByText("none")).toBeInTheDocument();
+  open();
+  expect(screen.getByText("open")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("none")).toBeInTheDocument();
 });
 
 it("leaves Tab alone between the ends, for the browser to move", () => {

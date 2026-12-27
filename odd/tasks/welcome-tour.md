@@ -25,9 +25,14 @@ Branch: feat/welcome-tour, from main at 029a868 (the version in production). Roa
 
 ## Tasks
 
-- [ ] T1 (S1-S4, D1-D9) The tour, when it shows, the Profile item, texts, README, unit and e2e tests, and the emulator suite with new accounts. Route: worker, test-first. Commit:
+- [x] T1 (S1-S4, D1-D9) The tour, when it shows, the Profile item, texts, README, unit and e2e tests, and the emulator suite with new accounts. Route: worker, test-first. Commit: the one that holds L2
 - [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
 
 - L1 (2026-12-26): The user agreed to the feature in the roadmap of 2026-12-22 and, after #57, answered the questions quoted in S2-S4.
+- L2 (2026-12-27): T1 by gentle-ai-worker, test-first, resumed once after an account rate limit; reviewed by the parent.
+  - `useWelcomeTour` decides when it shows; the shared dialog can move the focus to its title at each step, and counts the open ones, so the tour never lands on another. Seven other dialogs compared with the base in Chrome: same HTML, focus, Tab order and Escape.
+  - RED: 55, and 3 for the date. 15 rules broken on purpose, all caught after two tests more. Checks: vp check clean; unit 3522/3522; e2e 112/112; emulator 102/102, with one spec that goes from a new account to its first routine.
+  - The day it ships is `TOUR_SHIPPED`, now 2026-12-27 as the work went on past the 26th: move it if it ships another day. The privacy text says what the date is used for.
+  - Agent-owned: the last step adds the summary of `progress`; the first routine is not offered to who is known to have one; a tap outside closes it, as in What's new.

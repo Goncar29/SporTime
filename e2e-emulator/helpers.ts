@@ -165,12 +165,7 @@ let accounts = 0;
 export const uniqueName = (name: string) => `${name}-${Date.now()}-${++accounts}`;
 
 export async function signIn(page: Page, name: string): Promise<string> {
-  await page.goto("/");
-  await page.waitForFunction(() => "signInForTest" in window);
-  await page.evaluate((who) => window.signInForTest(who), uniqueName(name));
-  await expect(startButton(page)).toBeVisible();
-  const uid = await page.evaluate(() => window.currentUidForTest());
-  if (!uid) throw new Error("Sign-in reported no user");
+  const uid = await signInAs(await openedPage(page), uniqueName(name));
   await page.evaluate(async () => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   return uid;
@@ -477,8 +472,27 @@ export async function clearEmulatorData() {
 export const googleButton = (page: Page) =>
   page.getByRole("button", { name: "Continue with Google" });
 
-/** Signs in on a page that is already open, without loading it again. */
+/** Adds the welcome tour to what this device was already shown, and changes nothing else. */
+const markTourSeen = (page: Page) =>
+  page.evaluate(() => {
+    const key = "sportime.help";
+    const kept = JSON.parse(localStorage.getItem(key) ?? "{}") as { tips?: string[] };
+    const tips = [...new Set([...(kept.tips ?? []), "welcome-tour"])];
+    localStorage.setItem(key, JSON.stringify({ ...kept, tips }));
+  });
+
+/**
+ * Signs in on a page that is already open, without loading it again. Every account here is created
+ * right then, so its device is marked as having seen the welcome tour: only `welcome-tour.spec.ts`,
+ * which is about it, signs in as `signInAsNew` does.
+ */
 export async function signInAs(page: Page, name: string): Promise<string> {
+  await markTourSeen(page);
+  return signInAsNew(page, name);
+}
+
+/** The same, on a device that never saw the welcome tour, which then shows over the app. */
+export async function signInAsNew(page: Page, name: string): Promise<string> {
   await page.evaluate((who) => window.signInForTest(who), name);
   await expect(startButton(page)).toBeVisible();
   const uid = await page.evaluate(() => window.currentUidForTest());

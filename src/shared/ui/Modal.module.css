@@ -27,6 +27,11 @@
   overflow-wrap: anywhere;
 }
 
+/* It only gets the focus from code (titleRef), and there is nothing to do on it. */
+.title:focus {
+  outline: none;
+}
+
 .message {
   margin: 0;
   color: var(--muted);

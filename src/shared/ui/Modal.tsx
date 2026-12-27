@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import styles from "./Modal.module.css";
+import { countOpenModal } from "./openModals";
 
 /** The controls Tab moves between. */
 const FOCUSABLE = [
@@ -51,6 +52,11 @@ interface ModalProps {
   /** The control focused when the dialog opens. */
   initialFocus: RefObject<HTMLElement | null>;
   /**
+   * The title itself, for a dialog that moves the focus to it, as one with steps does on each. The
+   * title can then have the focus, from code only, and is described by the description.
+   */
+  titleRef?: RefObject<HTMLHeadingElement | null>;
+  /**
    * Called on Escape or a click on the backdrop whose press did not begin inside the dialog;
    * the caller then stops showing it.
    */
@@ -71,6 +77,7 @@ export function Modal({
   title,
   description,
   initialFocus,
+  titleRef,
   onClose,
   className,
   children,
@@ -95,6 +102,8 @@ export function Modal({
     // Only on opening and closing: the target is chosen once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => countOpenModal(), []);
 
   useEffect(() => {
     // On the document, so Escape works even if focus has somehow left the dialog.
@@ -149,7 +158,9 @@ export function Modal({
           const first = stops[0];
           const last = stops.at(-1);
           const active = document.activeElement;
-          if (event.shiftKey && active === first) {
+          // The title comes before the first control, so going back from it leaves the dialog too.
+          const atStart = active === first || (titleRef && active === titleRef.current);
+          if (event.shiftKey && atStart) {
             event.preventDefault();
             last?.focus();
           } else if (!event.shiftKey && active === last) {
@@ -158,7 +169,13 @@ export function Modal({
           }
         }}
       >
-        <h2 id={titleId} className={styles.title}>
+        <h2
+          ref={titleRef}
+          id={titleId}
+          className={styles.title}
+          tabIndex={titleRef && -1}
+          aria-describedby={titleRef && description !== undefined ? descriptionId : undefined}
+        >
           {title}
         </h2>
         {description !== undefined && (
