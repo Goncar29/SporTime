@@ -53,8 +53,8 @@ export function useWelcomeTour({ accountCreatedAt, clock, waits }: WelcomeTourOp
     /** Shown now, by itself or from Profile; the caller hides it while the session is ending. */
     shown: turn === "shown" || opener !== null,
     fromProfile: opener !== null,
-    /** What's new waits for a start without the tour (D5): never both in the same one. */
-    holdsNews: turn !== "none",
+    /** What's new waits for a start without the tour, from Profile too (D5): never both in one. */
+    holdsNews: turn !== "none" || opener !== null,
     open: setOpener,
     /** Left in any way, it is marked as seen on this device (D4). */
     close: () => {

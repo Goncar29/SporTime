@@ -591,6 +591,20 @@ describe("Profile's Welcome tour (S3, D7)", () => {
     expect(inDialog()).toEqual(["Back", "Go to the app"]);
   });
 
+  it("seen from there before the account's date arrives, What's new never opens over it (D5)", async () => {
+    const app = await start({ createdAt: null });
+    click("Profile");
+    click("Welcome tour");
+    app.set({ createdAt: EXISTING });
+    expect(tour()).toBeInTheDocument();
+    expect(sheet()).toBeNull();
+    click("Skip");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    cleanup();
+    await start({ createdAt: EXISTING });
+    expect(sheet()).toBeInTheDocument();
+  });
+
   it("seen from there while it waited, it does not show again, nor What's new after it", async () => {
     later.entries = [LATER];
     await start({ keptTraining: true });
