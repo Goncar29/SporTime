@@ -25,9 +25,15 @@ Branch: feat/weekly-muscles, from main at 771d481 (the version in production). R
 
 ## Tasks
 
-- [ ] T1 (S1-S4, D1-D9) The week in the domain, the general component, the week in Progress with its arrows, texts, help, What's new, README, e2e. Route: worker, test-first. Commit:
+- [x] T1 (S1-S4, D1-D9) The week in the domain, the general component, the week in Progress with its arrows, texts, help, What's new, README, e2e. Route: worker, test-first. Commit: the one that holds L2
 - [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
 
 - L1 (2026-12-27): The user agreed to the feature in the roadmap of 2026-12-22 and, after #58, answered the questions quoted in S2-S4.
+- L2 (2026-12-27): T1 by gentle-ai-worker, test-first; reviewed by the parent.
+  - `muscleWeek` in the domain; the session's section became `WorkedMuscles`, which the session's detail and the week both use. The detail, the sessions and the calendar are identical to the base, DOM and pixels, in 48 states.
+  - RED: 22 domain, 22 screen, 14 help and news. 13 rules broken on purpose, all caught. Checks: vp check clean; unit 3579/3579; e2e 134/134; emulator muscle-corrections 4/4 and my-exercises 1/1.
+  - 100 sessions of 150 exercises: opening Progress takes 1.29 s, 1.24 before; changing week, 20 ms.
+  - The chart by exercise starts 1069 px further down at 390x844: for the user to judge on the test site.
+  - Agent-owned: an empty week shows its message only; the muscle chosen stays when the week changes; this week moves on by itself at midnight on Sunday; What's new lists each topic once, by its newest entry.

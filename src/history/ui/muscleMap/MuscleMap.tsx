@@ -14,6 +14,11 @@ export interface MuscleMapProps {
   labels: Readonly<Record<MuscleGroupId, string>>;
   frontLabel: string;
   backLabel: string;
+  /**
+   * "presentation" where the drawings must not count as images, beside a chart that is one: their
+   * groups are still buttons.
+   */
+  drawingRole?: "presentation" | undefined;
 }
 
 /** The neutral body, then the reds from the lightest to the strongest (D3). */
@@ -34,7 +39,16 @@ interface ViewProps extends Omit<MuscleMapProps, "frontLabel" | "backLabel"> {
   label: string;
 }
 
-function View({ parts, viewBox, label, levels, selected, onSelect, labels }: ViewProps) {
+function View({
+  parts,
+  viewBox,
+  label,
+  levels,
+  selected,
+  onSelect,
+  labels,
+  drawingRole,
+}: ViewProps) {
   const captionId = useId();
   const outlined =
     selected === undefined ? [] : parts.filter((part) => SLUG_GROUP[part.slug] === selected);
@@ -44,6 +58,7 @@ function View({ parts, viewBox, label, levels, selected, onSelect, labels }: Vie
       <svg
         className={styles.body}
         viewBox={viewBox}
+        role={drawingRole}
         // Without buttons the drawing says nothing the caption and the text list do not.
         aria-hidden={onSelect === undefined ? true : undefined}
         focusable="false"

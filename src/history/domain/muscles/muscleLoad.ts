@@ -38,27 +38,45 @@ function byGroup<T>(value: (group: MuscleGroupId) => T): Record<MuscleGroupId, T
  * their sets added up under the first one's name.
  */
 function merged(exercises: readonly ExerciseSets[]): ExerciseSets[] {
+  const byKey = new Map<string, ExerciseSets>();
+  // Also by the name as written, so each is normalized once: a week may repeat it by the thousand.
   const byName = new Map<string, ExerciseSets>();
   for (const { name, sets } of exercises) {
     if (sets <= 0) continue;
-    const key = muscleKey(name);
-    const known = byName.get(key);
-    if (known) known.sets += sets;
-    else byName.set(key, { name, sets });
+    let exercise = byName.get(name);
+    if (exercise === undefined) {
+      const key = muscleKey(name);
+      exercise = byKey.get(key) ?? { name, sets: 0 };
+      byName.set(name, exercise);
+      byKey.set(key, exercise);
+    }
+    exercise.sets += sets;
   }
-  return [...byName.values()];
+  return [...byKey.values()];
+}
+
+/**
+ * The named exercises of several routine sessions and their sets done, as if done in one: a week's,
+ * for instance. Ready for `sessionMuscleLoad`, whose weights are then the sum of the sessions'.
+ */
+export function exercisesOfSessions(
+  sessions: readonly Pick<RoutineSessionDraft, "exercises">[],
+): ExerciseSets[] {
+  // An exercise without a name has nothing to guess its muscles from, nor to be listed by.
+  return merged(
+    sessions.flatMap(({ exercises }) =>
+      exercises.flatMap(({ name, sets }) =>
+        name === undefined ? [] : [{ name, sets: sets.length }],
+      ),
+    ),
+  );
 }
 
 /** A routine session's named exercises and their sets done, ready for `sessionMuscleLoad`. */
 export function exercisesOfSession(
   session: Pick<RoutineSessionDraft, "exercises">,
 ): ExerciseSets[] {
-  // An exercise without a name has nothing to guess its muscles from, nor to be listed by.
-  return merged(
-    session.exercises.flatMap(({ name, sets }) =>
-      name === undefined ? [] : [{ name, sets: sets.length }],
-    ),
-  );
+  return exercisesOfSessions([session]);
 }
 
 /** How much a session worked each muscle group, and by which exercises (D3, D5). */

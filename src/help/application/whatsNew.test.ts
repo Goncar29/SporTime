@@ -17,6 +17,7 @@ function memoryStore(initial: string | null = null) {
 }
 
 const IDS = [
+  "2026-12-weekly-muscles",
   "2026-12-progress-measures",
   "2026-12-next-weight",
   "2026-12-my-exercises",
@@ -25,7 +26,7 @@ const IDS = [
 ];
 /** An account from before these entries, and one created on their day (local time). */
 const EXISTING = new Date(2026, 5, 1).getTime();
-const NEW = new Date(2026, 11, 26, 9).getTime();
+const NEW = new Date(2027, 11, 27, 9).getTime();
 
 describe("newsToShow (D4, D6, D7)", () => {
   it("shows an existing account every entry on a device that never saw any", () => {
@@ -53,6 +54,7 @@ describe("newsToShow (D4, D6, D7)", () => {
       JSON.stringify({
         tips: ["supersets"],
         news: [
+          "2026-12-weekly-muscles",
           "2026-12-progress-measures",
           "2026-12-next-weight",
           "2026-12-my-exercises",
@@ -68,6 +70,7 @@ describe("newsToShow (D4, D6, D7)", () => {
     expect(readHelpState(memory.store)).toEqual({
       tips: ["supersets"],
       news: [
+        "2026-12-weekly-muscles",
         "2026-12-progress-measures",
         "2026-12-next-weight",
         "2026-12-my-exercises",

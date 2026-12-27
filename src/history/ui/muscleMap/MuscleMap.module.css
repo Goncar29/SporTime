@@ -16,7 +16,8 @@
   min-width: 0;
 }
 
-/* Two equal columns that share the width: about 144 px each in the 296 px of a 320 px phone. */
+/* Two equal columns that share the width: about 144 px each in the 296 px of a 320 px phone. A
+   section with more below it may set how wide each one gets. */
 .view {
   display: flex;
   flex: 1 1 0;
@@ -24,7 +25,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 200px;
+  max-width: var(--body-width, 200px);
   margin: 0;
 }
 

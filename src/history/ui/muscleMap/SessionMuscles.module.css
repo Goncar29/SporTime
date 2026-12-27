@@ -1,6 +1,7 @@
 /*
- * The session detail's muscles (muscle-map T3): the stage and its title come from
- * routines/ui/RoutineView.module.css. Everything wraps to fit a 320 px phone.
+ * The session detail's muscles (muscle-map T3), and what the week's share with them
+ * (WorkedMuscles): the session's stage and its title come from routines/ui/RoutineView.module.css.
+ * Everything wraps to fit a 320 px phone.
  */
 
 .section {

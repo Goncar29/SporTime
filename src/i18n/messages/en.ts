@@ -729,6 +729,26 @@ export const en: Messages = {
     count === 1
       ? "The change to the muscles of an exercise that is not in this list was not saved."
       : `The changes to the muscles of ${count} exercises that are not in this list were not saved.`,
+  muscleWeek: {
+    title: "Muscles by week",
+    previous: "Previous week",
+    next: "Next week",
+    current: (dates) => `This week · ${dates}`,
+    empty: "No routine sessions in this week.",
+    unnamed: "This week's routine sessions have no named exercises.",
+    partial: (sessions) =>
+      `This week may be incomplete: only your last ${sessions} sessions are counted.`,
+    notCompared: "Not compared: the week before may be incomplete.",
+    before: (sets) => `week before: ${sets}`,
+    unworked: (muscles) => `Not worked: ${muscles}.`,
+    unworkedEither: (muscles) => `Not worked in either week: ${muscles}.`,
+    review: "Review this week's muscles",
+    notWorked: "No exercise of this week worked it.",
+    unsavedOthers: (count) =>
+      count === 1
+        ? "The change to the muscles of an exercise that is not in this week was not saved."
+        : `The changes to the muscles of ${count} exercises that are not in this week were not saved.`,
+  },
   help: {
     topics: {
       timers: {
@@ -831,14 +851,14 @@ export const en: Messages = {
       progress: {
         title: "Progress and records",
         summary:
-          "See how the weight, the estimated 1RM and the volume of each exercise go up, and your personal records, from the routines you train.",
+          "See how many sets each muscle got each week, how the weight, the estimated 1RM and the volume of each exercise go up, and your personal records, from the routines you train.",
         steps: [
-          "In “History”, tap “Progress”.",
+          "In “History”, tap “Progress”. It all comes from your last 100 sessions; if you edit a session, it is recalculated.",
+          "“Muscles by week” adds up the sets each muscle got from Monday to Sunday, beside those of the week before; a secondary muscle counts half a set. ‹ and › change the week. Tap a muscle to see its exercises.",
           "Choose the “Exercise” and what the chart shows. “Weight” is the heaviest set of each routine session. With a single session it tells you the value and its day; from the second one on you see the chart.",
           "“Estimated 1RM” is the most you could lift once, worked out from the weight and reps of your best set of the session: it is an estimate.",
           "“Volume” adds up weight × reps of every set of the session, warm-up sets included: 3 sets of 10 at 60 kg are 1800 kg.",
           "“Personal records” shows, for each exercise, “Heaviest”, “Estimated 1RM” and “Most reps” (in sets without weight). While you train, each exercise shows its “Record” and celebrates when you beat it.",
-          "They come from your last 100 sessions; if you edit a session, they are recalculated.",
         ],
         example:
           "Bench press: 60 kg on 3 March and 70 kg on 2 April; the chart goes up and below it says “Last: 70 kg”.",

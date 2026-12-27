@@ -14,6 +14,7 @@ import { createFakeWorkoutLibrary } from "../workouts/infrastructure/fakeWorkout
 import { App } from "./App";
 
 const ALL = [
+  "2026-12-weekly-muscles",
   "2026-12-progress-measures",
   "2026-12-next-weight",
   "2026-12-my-exercises",
@@ -33,9 +34,14 @@ const seen = (...news: string[]) => {
   localStorage.setItem("sportime.help", JSON.stringify({ tips: [], news }));
 };
 
+/** This device has shown the welcome tour, which is for the accounts the entries are not for. */
+const tourSeen = () => {
+  localStorage.setItem("sportime.help", JSON.stringify({ tips: ["welcome-tour"], news: [] }));
+};
+
 /** An account from before the entries, and one created on their day (local time, D7). */
 const EXISTING = new Date(2026, 2, 3).getTime();
-const NEW = new Date(2026, 11, 26, 8).getTime();
+const NEW = new Date(2026, 11, 27, 8).getTime();
 
 /**
  * The app as started on this device, its help kept in localStorage, for an account created at
@@ -102,9 +108,10 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
   });
 
   it("an account created on the entries' day sees nothing, and nothing is marked", async () => {
+    tourSeen();
     await start({ createdAt: NEW });
     expect(sheet()).not.toBeInTheDocument();
-    expect(storedNews()).toBeUndefined();
+    expect(storedNews()).toEqual([]);
     cleanup();
     await start({ createdAt: NEW });
     expect(sheet()).not.toBeInTheDocument();
@@ -118,6 +125,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
 
   it("a returning device sees the entry it missed once; closing marks it seen", async () => {
     seen(
+      "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-next-weight",
       "2026-12-my-exercises",
@@ -130,6 +138,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(sheet()).not.toBeInTheDocument();
     expect(storedNews()).toEqual([
+      "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-next-weight",
       "2026-12-my-exercises",
@@ -143,6 +152,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
 
   it("a device that missed only the next weight sees only it (next-weight T3)", async () => {
     seen(
+      "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-my-exercises",
       "2026-12-supersets",
@@ -154,6 +164,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     expect(shown).toHaveTextContent(MESSAGES.en.help.topics.nextWeight.summary);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(storedNews()).toEqual([
+      "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-my-exercises",
       "2026-12-supersets",
@@ -177,8 +188,22 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
       "2026-12-my-exercises",
       "2026-12-supersets",
       "2026-12-muscle-map",
+      "2026-12-weekly-muscles",
       "2026-12-progress-measures",
     ]);
+    cleanup();
+    await start();
+    expect(sheet()).not.toBeInTheDocument();
+  });
+
+  it("a device that saw the measures of Progress sees only the muscles by week, once (weekly-muscles D9)", async () => {
+    seen(...ALL.slice(1));
+    await start();
+    const shown = sheet()!;
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(1);
+    expect(shown).toHaveTextContent(/how many sets each muscle got each week/);
+    fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
+    expect(storedNews()).toEqual([...ALL.slice(1), "2026-12-weekly-muscles"]);
     cleanup();
     await start();
     expect(sheet()).not.toBeInTheDocument();
@@ -246,6 +271,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
   };
 
   it("How to use lists the 16 topics, each opening its help, and goes back to Profile", async () => {
+    tourSeen();
     await start({ createdAt: NEW });
     click("Profile");
     click("How to use");
@@ -263,6 +289,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
   }, 20_000);
 
   it("What's new lists every entry at any time, each opening its help", async () => {
+    tourSeen();
     // Even to an account that never gets the sheet.
     await start({ createdAt: NEW });
     expect(sheet()).not.toBeInTheDocument();
@@ -278,6 +305,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
   });
 
   it("names them in Spanish", async () => {
+    tourSeen();
     await start({ language: "es", createdAt: NEW });
     click("Perfil");
     click("Cómo usar");

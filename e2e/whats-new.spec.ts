@@ -15,22 +15,24 @@ const CREATED_AT_KEY = "sportime.fakeAuthCreatedAt";
 
 /**
  * The fake account was created on that local day and time, as the app starts; and, once per tab,
- * this device has seen the What's new entries `seen`, or none when it is null (no record yet).
+ * this device has seen the What's new entries `seen`, or none when it is null (no record yet), and
+ * dismissed `tips`, among which it keeps the welcome tour.
  */
 async function startAs(
   page: Page,
   created: [year: number, monthIndex: number, day: number, hours: number],
   seen: string[] | null = null,
+  tips: string[] = [],
 ) {
   await page.addInitScript(
-    ({ createdKey, created, helpKey, seen }) => {
+    ({ createdKey, created, helpKey, seen, tips }) => {
       localStorage.setItem(createdKey, String(new Date(...created).getTime()));
       if (!sessionStorage.getItem("seeded")) {
-        if (seen) localStorage.setItem(helpKey, JSON.stringify({ tips: [], news: seen }));
+        if (seen) localStorage.setItem(helpKey, JSON.stringify({ tips, news: seen }));
         sessionStorage.setItem("seeded", "true");
       }
     },
-    { createdKey: CREATED_AT_KEY, created, helpKey: HELP_KEY, seen },
+    { createdKey: CREATED_AT_KEY, created, helpKey: HELP_KEY, seen, tips },
   );
 }
 
@@ -45,11 +47,11 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
   test("an account created on the entries' day sees no What's new, and nothing is marked", async ({
     page,
   }) => {
-    await startAs(page, [2026, 11, 26, 12]);
+    await startAs(page, [2026, 11, 27, 12], [], ["welcome-tour"]);
     await page.goto("/");
     await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(await storedNews(page)).toBeUndefined();
+    expect(await storedNews(page)).toEqual([]);
     await page.reload();
     await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -75,6 +77,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await close.click();
     await expect(sheet).toHaveCount(0);
     expect(await storedNews(page)).toEqual([
+      "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-next-weight",
       "2026-12-my-exercises",
@@ -90,6 +93,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     page,
   }) => {
     const before = [
+      "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-my-exercises",
       "2026-12-supersets",
@@ -136,7 +140,44 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await noSidewaysScroll(page);
     await close.click();
     await sheet.getByRole("button", { name: "Cerrar" }).click();
-    expect(await storedNews(page)).toEqual([...before, "2026-12-progress-measures"]);
+    expect(await storedNews(page)).toEqual([
+      ...before,
+      "2026-12-weekly-muscles",
+      "2026-12-progress-measures",
+    ]);
+    await page.reload();
+    await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("a device that saw the measures of Progress sees only the muscles by week, and its help fits (weekly-muscles D9)", async ({
+    page,
+  }) => {
+    const before = [
+      "2026-12-progress-measures",
+      "2026-12-next-weight",
+      "2026-12-my-exercises",
+      "2026-12-supersets",
+      "2026-12-muscle-map",
+    ];
+    await startAs(page, [2026, 0, 15, 12], before);
+    await page.goto("/");
+    const sheet = page.getByRole("dialog", { name: "Novedades" });
+    await expect(sheet.getByRole("listitem")).toHaveCount(1);
+    await expect(sheet.getByRole("listitem")).toContainText(
+      "Mira cuántas series tuvo cada músculo cada semana",
+    );
+    await noSidewaysScroll(page);
+    await sheet.getByRole("button", { name: "Cómo funciona: Progreso y récords" }).click();
+    const help = page.getByRole("dialog", { name: "Progreso y récords" });
+    await expect(help).toContainText("«Músculos por semana»");
+    const close = help.getByRole("button", { name: "Cerrar" });
+    await close.scrollIntoViewIfNeeded();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await noSidewaysScroll(page);
+    await close.click();
+    await sheet.getByRole("button", { name: "Cerrar" }).click();
+    expect(await storedNews(page)).toEqual([...before, "2026-12-weekly-muscles"]);
     await page.reload();
     await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -150,6 +191,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
       page,
       [2026, 0, 15, 12],
       [
+        "2026-12-weekly-muscles",
         "2026-12-progress-measures",
         "2026-12-next-weight",
         "2026-12-my-exercises",
@@ -181,6 +223,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await close.click();
     await expect(sheet).toHaveCount(0);
     expect(await storedNews(page)).toEqual([
+      "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-next-weight",
       "2026-12-my-exercises",
