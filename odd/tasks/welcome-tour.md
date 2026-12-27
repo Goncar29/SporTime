@@ -36,3 +36,9 @@ Branch: feat/welcome-tour, from main at 029a868 (the version in production). Roa
   - RED: 55, and 3 for the date. 15 rules broken on purpose, all caught after two tests more. Checks: vp check clean; unit 3522/3522; e2e 112/112; emulator 102/102, with one spec that goes from a new account to its first routine.
   - The day it ships is `TOUR_SHIPPED`, now 2026-12-27 as the work went on past the 26th: move it if it ships another day. The privacy text says what the date is used for.
   - Agent-owned: the last step adds the summary of `progress`; the first routine is not offered to who is known to have one; a tap outside closes it, as in What's new.
+- L3 (2026-12-27): Native review of f73caf7: approved; both lenses gave the same real flaw as an advisory. Independent verify of f73caf7: not fit, for that one and another. The rest held: 1,150 random sequences through the App, 38 dialog openings on 18 screens identical to production, and 30 of 37 mutations caught by the unit tests, with tests added for the two real gaps. Fixed, each with a test that failed first:
+  - Opened from Profile before the account's date came, What's new opened over it (edddb77).
+  - The date coming while signing out put it over "Unsent changes", and one Escape closed both.
+  - A double tap on Next in the third step pressed "Ir a la app" and lost the offer of a first routine: the shield of the weight step's sheet, now shared, takes that tap.
+  - The privacy text said the account's date is not stored, already in production, but Firebase keeps it in the session on the device: it now says that it comes with the sign-in and is stored nowhere else.
+  - Accepted, low: with a stalled connection the date can arrive while a new user types, and the tour takes the focus, as What's new does; two tabs open at once both show it.

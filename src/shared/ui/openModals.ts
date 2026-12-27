@@ -26,7 +26,10 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+/** Whether a dialog is open right now; in an effect, before what it changed is drawn again. */
+export const isModalOpen = () => open > 0;
+
 /** Whether a dialog is open, for what shows by itself and must not cover one (welcome-tour D5). */
 export function useModalOpen(): boolean {
-  return useSyncExternalStore(subscribe, () => open > 0);
+  return useSyncExternalStore(subscribe, isModalOpen);
 }

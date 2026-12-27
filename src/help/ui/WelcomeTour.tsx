@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { Modal, modalClass } from "../../shared/ui/Modal";
+import { TapShield } from "../../shared/ui/TapShield";
 import { TOUR_STEPS } from "../domain/welcomeTour";
 import { TourDrawing } from "./TourDrawing";
 import styles from "./WelcomeTour.module.css";
@@ -41,66 +42,74 @@ export function WelcomeTour({ paused, onClose, onCreateRoutine }: WelcomeTourPro
 
   // At the end of the page, over the tab bar, as the help is.
   return createPortal(
-    <Modal
-      title={help[0]?.title ?? t.help.tour.welcome}
-      description={t.help.tour.step(index + 1, TOUR_STEPS.length)}
-      initialFocus={titleRef}
-      titleRef={titleRef}
-      onClose={onClose}
-      className={styles.tour}
-    >
-      <TourDrawing step={id} />
-      {(help.length > 0 ? help.map(({ summary }) => summary) : [t.help.tour.welcomeText]).map(
-        (text) => (
-          <p key={text} className={styles.text}>
-            {text}
-          </p>
-        ),
-      )}
-      <div className={`${modalClass.actions} ${styles.actions}`}>
-        {!last && (
-          <button type="button" className={`${modalClass.button} ${styles.skip}`} onClick={onClose}>
-            {t.skip}
-          </button>
+    <>
+      <Modal
+        title={help[0]?.title ?? t.help.tour.welcome}
+        description={t.help.tour.step(index + 1, TOUR_STEPS.length)}
+        initialFocus={titleRef}
+        titleRef={titleRef}
+        onClose={onClose}
+        className={styles.tour}
+      >
+        <TourDrawing step={id} />
+        {(help.length > 0 ? help.map(({ summary }) => summary) : [t.help.tour.welcomeText]).map(
+          (text) => (
+            <p key={text} className={styles.text}>
+              {text}
+            </p>
+          ),
         )}
-        {index > 0 && (
-          <button
-            type="button"
-            className={modalClass.button}
-            onClick={() => {
-              setIndex(index - 1);
-            }}
-          >
-            {t.help.tour.back}
-          </button>
-        )}
-        {!last && (
-          <button
-            type="button"
-            className={primary}
-            onClick={() => {
-              setIndex(index + 1);
-            }}
-          >
-            {t.help.tour.next}
-          </button>
-        )}
-        {last && (
-          <button
-            type="button"
-            className={onCreateRoutine ? modalClass.button : primary}
-            onClick={onClose}
-          >
-            {t.help.tour.goToApp}
-          </button>
-        )}
-        {last && onCreateRoutine && (
-          <button type="button" className={primary} onClick={onCreateRoutine}>
-            {t.help.tour.createRoutine}
-          </button>
-        )}
-      </div>
-    </Modal>,
+        <div className={`${modalClass.actions} ${styles.actions}`}>
+          {!last && (
+            <button
+              type="button"
+              className={`${modalClass.button} ${styles.skip}`}
+              onClick={onClose}
+            >
+              {t.skip}
+            </button>
+          )}
+          {index > 0 && (
+            <button
+              type="button"
+              className={modalClass.button}
+              onClick={() => {
+                setIndex(index - 1);
+              }}
+            >
+              {t.help.tour.back}
+            </button>
+          )}
+          {!last && (
+            <button
+              type="button"
+              className={primary}
+              onClick={() => {
+                setIndex(index + 1);
+              }}
+            >
+              {t.help.tour.next}
+            </button>
+          )}
+          {last && (
+            <button
+              type="button"
+              className={onCreateRoutine ? modalClass.button : primary}
+              onClick={onClose}
+            >
+              {t.help.tour.goToApp}
+            </button>
+          )}
+          {last && onCreateRoutine && (
+            <button type="button" className={primary} onClick={onCreateRoutine}>
+              {t.help.tour.createRoutine}
+            </button>
+          )}
+        </div>
+      </Modal>
+      {/* Its buttons leave the tour, where Next was: a double tap on that one must not. */}
+      {last && <TapShield />}
+    </>,
     document.body,
   );
 }

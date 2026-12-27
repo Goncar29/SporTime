@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useModalOpen } from "../../shared/ui/openModals";
+import { isModalOpen, useModalOpen } from "../../shared/ui/openModals";
 import { isTourDue, markTourSeen } from "../application/helpProgress";
 import { useHelpStore } from "./HelpStoreProvider";
 
@@ -34,7 +34,8 @@ export function useWelcomeTour({ accountCreatedAt, clock, waits }: WelcomeTourOp
     // Asked again when its wait ends: another tab may have shown it meanwhile.
     if (turn === "unknown" || (turn === "waiting" && !covered)) {
       const due = isTourDue(store, accountCreatedAt, clock.now());
-      setTurn(!due ? "none" : covered ? "waiting" : "shown");
+      // One that opened in this same moment is counted, but not in `covered` yet.
+      setTurn(!due ? "none" : covered || isModalOpen() ? "waiting" : "shown");
     }
   }, [turn, accountCreatedAt, covered, store, clock]);
 

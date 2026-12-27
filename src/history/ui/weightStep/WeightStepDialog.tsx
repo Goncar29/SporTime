@@ -19,7 +19,7 @@ import {
 } from "../exerciseSettings/SettingSheet";
 import type { ExerciseWeightSteps } from "../useWeightSteps";
 import { stepFormat } from "./stepFormat";
-import { TapShield } from "./TapShield";
+import { TapShield } from "../../../shared/ui/TapShield";
 import styles from "./WeightStepDialog.module.css";
 
 interface WeightStepDialogProps {

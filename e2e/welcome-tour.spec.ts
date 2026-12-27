@@ -112,6 +112,28 @@ for (const language of ["en", "es"] as const) {
         await expect(tour).toHaveCount(0);
       });
 
+      test.describe("by touch, with motion", () => {
+        test.use({ hasTouch: true, contextOptions: { reducedMotion: "no-preference" } });
+
+        test("a double tap on Next never leaves from the last step (S4)", async ({ page }) => {
+          await startAsNew(page);
+          const tour = page.getByRole("dialog");
+          const next = tour.getByRole("button", { name: t.next });
+          await next.click();
+          await next.click();
+          const box = (await next.boundingBox())!;
+          const spot = [box.x + box.width / 2, box.y + box.height / 2] as const;
+          await page.touchscreen.tap(...spot);
+          await page.touchscreen.tap(...spot);
+          await expect(tour).toHaveAccessibleName(t.steps[3]);
+          // Past the moment a second tap could take to act.
+          await page.waitForTimeout(500);
+          await expect(tour.getByRole("heading", { name: t.steps[3] })).toBeFocused();
+          await tour.getByRole("button", { name: t.leave }).tap();
+          await expect(tour).toHaveCount(0);
+        });
+      });
+
       test("the keyboard alone goes through it, and Escape skips it for good", async ({ page }) => {
         await startAsNew(page);
         const tour = page.getByRole("dialog");

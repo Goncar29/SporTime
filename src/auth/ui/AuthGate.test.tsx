@@ -209,7 +209,7 @@ describe("AccountMenu", () => {
     emit(null);
     fireEvent.click(screen.getByRole("button", { name: "Privacy" }));
     expect(screen.getByRole("main")).toHaveTextContent(
-      /name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know whether to show you the welcome tour and which news to show you; that date is not stored\./,
+      /name, email and profile photo, to show who is signed in, and the date you started using Sportime, only to know whether to show you the welcome tour and which news to show you; that date comes with your sign-in, and we don't store it anywhere else\./,
     );
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
