@@ -114,12 +114,6 @@
   outline-offset: 2px;
 }
 
-/* The one-time sheet scrolls inside, so Close stays reachable on a short 320 px phone. */
-.sheet {
-  max-height: 100%;
-  overflow-y: auto;
-}
-
 /* Inside the sheet the entries sit on the dialog's own surface. */
 .sheet .list {
   background: var(--ground);

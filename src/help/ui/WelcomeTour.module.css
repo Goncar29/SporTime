@@ -1,11 +1,5 @@
 /* The shell, title, step and buttons' shape come from shared/ui/Modal.module.css. */
 
-/* It fits a 320 px phone; with larger text it scrolls inside, so its buttons stay reachable. */
-.tour {
-  max-height: 100%;
-  overflow-y: auto;
-}
-
 .drawing {
   display: block;
   flex: none;

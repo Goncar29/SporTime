@@ -52,6 +52,11 @@ interface ModalProps {
   /** The control focused when the dialog opens. */
   initialFocus: RefObject<HTMLElement | null>;
   /**
+   * What is read comes before `initialFocus`, its button at the end: a dialog taller than the screen
+   * then opens at its start, not where that button is.
+   */
+  opensAtStart?: boolean;
+  /**
    * The title itself, for a dialog that moves the focus to it, as one with steps does on each. The
    * title can then have the focus, from code only, and is described by the description.
    */
@@ -77,6 +82,7 @@ export function Modal({
   title,
   description,
   initialFocus,
+  opensAtStart = false,
   titleRef,
   onClose,
   className,
@@ -94,7 +100,7 @@ export function Modal({
 
   useEffect(() => {
     const opener = document.activeElement;
-    initialFocus.current?.focus();
+    initialFocus.current?.focus({ preventScroll: opensAtStart });
     return () => {
       // After a deletion the opener may be gone with its entry; then there is nothing to restore.
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();

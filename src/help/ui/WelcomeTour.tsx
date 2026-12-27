@@ -49,7 +49,6 @@ export function WelcomeTour({ paused, onClose, onCreateRoutine }: WelcomeTourPro
         initialFocus={titleRef}
         titleRef={titleRef}
         onClose={onClose}
-        className={styles.tour}
       >
         <TourDrawing step={id} />
         {(help.length > 0 ? help.map(({ summary }) => summary) : [t.help.tour.welcomeText]).map(

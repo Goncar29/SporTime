@@ -40,6 +40,7 @@ export function ConfirmDialog({
       title={title}
       description={message ?? t.cannotBeUndone}
       initialFocus={cancelRef}
+      opensAtStart
       onClose={onCancel}
     >
       <div className={modalClass.actions}>
