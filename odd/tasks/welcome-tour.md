@@ -26,7 +26,7 @@ Branch: feat/welcome-tour, from main at 029a868 (the version in production). Roa
 ## Tasks
 
 - [x] T1 (S1-S4, D1-D9) The tour, when it shows, the Profile item, texts, README, unit and e2e tests, and the emulator suite with new accounts. Route: worker, test-first. Commit: the one that holds L2
-- [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+- [x] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence: L3, L4
 
 ## Log
 
@@ -42,3 +42,4 @@ Branch: feat/welcome-tour, from main at 029a868 (the version in production). Roa
   - A double tap on Next in the third step pressed "Ir a la app" and lost the offer of a first routine: the shield of the weight step's sheet, now shared, takes that tap.
   - The privacy text said the account's date is not stored, already in production, but Firebase keeps it in the session on the device: it now says that it comes with the sign-in and is stored nowhere else.
   - Accepted, low: with a stalled connection the date can arrive while a new user types, and the tour takes the focus, as What's new does; two tabs open at once both show it.
+- L4 (2026-12-27): On d329456: unit 3527/3527, e2e 116/116, emulator 102/102. hosting:pruebas serves it (index-As4nz4A2.js, 111 files identical to the build made from that commit). Brave at 320x640 and 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firebase: 7 of 7, writing nothing to the account. An account from before never sees the tour by itself; from Profile the four steps fit, go back and forth, and offer no first routine to who has some; the session on the device does hold the account's date, as the privacy text now says. Not proven: a brand new real Google account (the emulator covers it), a phone, Safari.
