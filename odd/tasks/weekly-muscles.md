@@ -28,7 +28,7 @@ Branch: feat/weekly-muscles, from main at 771d481 (the version in production). R
 ## Tasks
 
 - [x] T1 (S1-S4, D1-D9) The week in the domain, the general component, the week in Progress with its arrows, texts, help, What's new, README, e2e. Route: worker, test-first. Commit: the one that holds L2
-- [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+- [x] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence: L3-L6
 
 ## Log
 
@@ -46,3 +46,4 @@ Branch: feat/weekly-muscles, from main at 771d481 (the version in production). R
   - Tests added for two rules that held without one: the week before when the clock goes forward, and midnight after going back and forward.
   - Not covered by a test, low: records and chart redrawing only with the history (checked by the verifier over 465 live updates).
   - Emulator 102/102 and unit 3582/3582 on 7a76ae2.
+- L6 (2026-12-27): On 548e1ce: unit 3584/3584, e2e 135/135. hosting:pruebas serves it (index-DlrTc8lU.js, 111 files identical to the build made from that commit). Brave at 390x844 on a temporary profile the user signed in, deleted afterwards, against the real Firestore: 4 of 4, reading only. All 5 weeks from this one to the oldest, 2 of them without routines, have the sets the user's own sessions add up to, taken from the app's JSON export and calculated apart: 31 muscles beside those of the week before. With the short list the section takes 824 px in that week. Not proven: Safari, a screen reader; the user saw the version with the whole list on their phone.
