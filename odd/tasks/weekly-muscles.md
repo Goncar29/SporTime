@@ -1,0 +1,33 @@
+# Weekly volume per muscle
+
+Objective: see on the body map how many sets each muscle got in a week, against the week before.
+Branch: feat/weekly-muscles, from main at 771d481 (the version in production). Roadmap, "Next", item 1.
+
+## Specs
+
+- S1. Roadmap, agreed with the user: "**Weekly volume per muscle**: the muscle map over a week."
+- S2. Where (user's choice): "En Historial → Progreso (recomendado)": "Arriba del gráfico por ejercicio, junto al resto de tu evolución".
+- S3. What is counted (user's choice): "Series por semana (recomendado)": "Lo más usado para planificar. Secundarios a la mitad, como en el mapa de cada sesión".
+- S4. Which weeks (user's choice): "Esta semana y las anteriores (recomendado)": "Con flechas para ir hacia atrás y comparar con la semana previa".
+- S5. User, standing rule: "cuando veas que los test salen en verdes no confies, hay que tener evidencia de que todo salga correctamente".
+
+## Decisions (agent-owned)
+
+- D1. The week runs Monday to Sunday in local time, as the streak does (`weekStart`), and a session counts in the week it finished. Only routine sessions have exercises. It opens on the current week.
+- D2. The sets of all the week's sessions go through the same calculation as one session's (`sessionMuscleLoad`): 1 per set for a primary muscle, 0.5 for a secondary one, with the user's corrections. So a week with one session shows what that session's detail shows, and a week is the sum of its sessions.
+- D3. The color is against the most worked muscle of the week shown, as in a session, with the same legend. The numbers say the rest: it is not a judgement of how much is enough.
+- D4. Below the map, a visible list of the muscles worked, most first, each with its sets and those of the week before ("semana anterior: 10"), not a difference: the current week is not over, and a minus would read as a loss. A muscle worked only the week before is listed too, with 0. The ones not worked in either week are named in one line.
+- D5. Tapping a muscle shows its exercises and sets that week, as in the session; unrecognised exercises are listed with their ✎. It is the session's own component, made general, not a copy, and the session's detail does not change.
+- D6. Arrows go week by week, from the current one back to the oldest with loaded sessions, and never forward past today. The week is named by its dates; the current one says it is this week. A week without routine sessions says so, and the arrows stay.
+- D7. Only the sessions already loaded are used, as in the rest of Progress. A week that may lack older sessions says it is partial, and one is not compared with a week before that may be partial or not loaded.
+- D8. No change to stored data, rules, export, records or the chart by exercise. Without any routine session, Progress is as today.
+- D9. Help: the topic of Progress gains this, and a What's new entry with the day it ships.
+
+## Tasks
+
+- [ ] T1 (S1-S4, D1-D9) The week in the domain, the general component, the week in Progress with its arrows, texts, help, What's new, README, e2e. Route: worker, test-first. Commit:
+- [ ] T2 Independent verify, native review, pruebas, evidence at phone size, PR. Route: parent. Evidence:
+
+## Log
+
+- L1 (2026-12-27): The user agreed to the feature in the roadmap of 2026-12-22 and, after #58, answered the questions quoted in S2-S4.
