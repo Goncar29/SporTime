@@ -762,6 +762,8 @@ export const es: Messages = {
       `Esta semana puede estar incompleta: solo cuentan tus últimas ${sessions} sesiones.`,
     notCompared: "Sin comparar: la semana anterior puede estar incompleta.",
     before: (sets) => `semana anterior: ${sets}`,
+    showAll: (muscles) => `Ver los ${muscles} músculos`,
+    showFewer: "Ver menos",
     unworked: (muscles) => `Sin trabajar: ${muscles}.`,
     unworkedEither: (muscles) => `Sin trabajar en ninguna de las dos semanas: ${muscles}.`,
     review: "Revisar músculos de esta semana",

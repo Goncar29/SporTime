@@ -270,7 +270,11 @@ for (const language of ["en", "es"] as const) {
           }
         };
 
-        await expect(region.getByRole("listitem").filter({ hasText: "987" })).toHaveCount(16);
+        // The first ones, then all of them (D10).
+        const muscles = region.getByRole("listitem").filter({ hasText: "987" });
+        await expect(muscles).toHaveCount(5);
+        await region.getByRole("button", { name: /^(Show all 16|Ver los 16)/ }).click();
+        await expect(muscles).toHaveCount(16);
         await expect(
           region.getByRole("listitem").filter({ hasText: t.longRow.split(":")[0]! }),
         ).toHaveText(t.longRow);

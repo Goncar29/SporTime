@@ -155,12 +155,21 @@ const press = (button: HTMLElement) => {
   button.focus();
   fireEvent.click(button);
 };
-/** The muscles with their sets, as listed under the body; none when there is no list. */
-const muscles = (language: Language = "en") =>
+/** The muscles with their sets, as listed now under the body; none when there is no list. */
+const listed = (language: Language = "en") =>
   inWeek(language)
     .queryAllByRole("listitem")
     .map((item) => item.textContent)
     .filter((text) => /: \S+ (sets?|series?)/.test(text));
+/** The button that shows the muscles after the first ones, or hides them; null for a short list. */
+const toggle = (language: Language = "en") =>
+  inWeek(language).queryByRole("button", { name: /^(Show (all|fewer)|Ver (los|menos))/ });
+/** Every muscle with its sets, asking for the rest where they are not shown. */
+const muscles = (language: Language = "en") => {
+  const button = toggle(language);
+  if (button?.getAttribute("aria-expanded") === "false") fireEvent.click(button);
+  return listed(language);
+};
 const muscle = (name: string) => inWeek().getAllByRole("button", { name })[0]!;
 const step = (name: string) => muscle(name).getAttribute("data-intensity");
 
@@ -345,6 +354,48 @@ describe("the sets of each muscle (S1, S3, D2-D4)", () => {
     expect(inWeek("es").getByText("Sin sesiones de rutina en esta semana.")).toBeInTheDocument();
     press(on("es"));
     expect(week("es")).toBe("30 nov – 6 dic");
+  });
+});
+
+describe("a long list of muscles (S6, D10)", () => {
+  it("shows the 5 most worked and a button for the rest, which stays open in other weeks", () => {
+    show([...THIS_WEEK, routine(at(1), ["Press banca", 10], ["Curl", 2])]);
+    const first = [
+      "Chest: 4 sets week before: 10",
+      "Shoulders: 3.5 sets week before: 5",
+      "Upper back: 3 sets week before: 0",
+      "Triceps: 2 sets week before: 5",
+      "Biceps: 1.5 sets week before: 2",
+    ];
+    expect(listed()).toEqual(first);
+    expect(toggle()).toHaveTextContent(/^Show all 7 muscles$/);
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+    // What is missing is always said.
+    expect(inWeek().getByText(/^Not worked in either week: Abs/)).toBeInTheDocument();
+    press(toggle()!);
+    expect(listed()).toHaveLength(7);
+    expect(listed().slice(0, 5)).toEqual(first);
+    expect(toggle()).toHaveTextContent(/^Show fewer$/);
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    expect(toggle()).toHaveFocus();
+    press(back());
+    press(on());
+    expect(listed()).toHaveLength(7);
+    press(toggle()!);
+    expect(listed()).toEqual(first);
+  });
+
+  it("shows 6 as they are, with no button for a single one more", () => {
+    show(THIS_WEEK);
+    expect(listed()).toHaveLength(6);
+    expect(toggle()).toBeNull();
+  });
+
+  it("says it in Spanish", () => {
+    show([...THIS_WEEK, routine(at(1), ["Curl", 2])], { language: "es" });
+    expect(toggle("es")).toHaveTextContent(/^Ver los 7 músculos$/);
+    press(toggle("es")!);
+    expect(toggle("es")).toHaveTextContent(/^Ver menos$/);
   });
 });
 

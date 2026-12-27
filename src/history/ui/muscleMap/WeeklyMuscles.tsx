@@ -10,6 +10,9 @@ import type { ExerciseCorrections } from "./useExerciseCorrections";
 import styles from "./WeeklyMuscles.module.css";
 import { useMuscleResolver, useWrittenSets, WorkedMuscles } from "./WorkedMuscles";
 
+/** How many muscles are listed until the rest are asked for (D10). */
+const FIRST_MUSCLES = 5;
+
 interface WeeklyMusclesProps {
   /** The loaded history, newest first. */
   entries: readonly HistoryEntry[];
@@ -75,6 +78,7 @@ export function WeeklyMuscles({ entries, now, since, corrections }: WeeklyMuscle
   const current = useCurrentWeek(now);
   /** The week gone back to; null is this week, whichever it is by now. */
   const [chosen, setChosen] = useState<number | null>(null);
+  const [showsAll, setShowsAll] = useState(false);
   const first = useMemo(() => firstWeek(entries, current), [entries, current]);
   // The oldest session may go while its week is shown.
   const start = chosen === null ? current : Math.min(current, Math.max(first, chosen));
@@ -85,6 +89,9 @@ export function WeeklyMuscles({ entries, now, since, corrections }: WeeklyMuscle
     () => compareMuscles(load, week.before && sessionMuscleLoad(week.before, resolve)),
     [load, week, resolve],
   );
+
+  // A button in place of a single muscle would save nothing.
+  const isLong = worked.length > FIRST_MUSCLES + 1;
 
   const weekRef = useRef<HTMLHeadingElement>(null);
   const previousRef = useRef<HTMLButtonElement>(null);
@@ -171,21 +178,36 @@ export function WeeklyMuscles({ entries, now, since, corrections }: WeeklyMuscle
         summary={
           worked.length > 0 && (
             <>
-              <ul className={styles.muscles}>
-                {worked.map(({ group, sets: count, before }) => (
-                  <li key={group} className={styles.muscle}>
-                    <span>
-                      {t.muscleGroups[group]}: {sets(count)}
-                    </span>
-                    {before !== null && (
-                      <>
-                        {" "}
-                        <span className={styles.before}>{texts.before(number(before))}</span>
-                      </>
-                    )}
-                  </li>
-                ))}
+              <ul id={`${id}-muscles`} className={styles.muscles}>
+                {(isLong && !showsAll ? worked.slice(0, FIRST_MUSCLES) : worked).map(
+                  ({ group, sets: count, before }) => (
+                    <li key={group} className={styles.muscle}>
+                      <span>
+                        {t.muscleGroups[group]}: {sets(count)}
+                      </span>
+                      {before !== null && (
+                        <>
+                          {" "}
+                          <span className={styles.before}>{texts.before(number(before))}</span>
+                        </>
+                      )}
+                    </li>
+                  ),
+                )}
               </ul>
+              {isLong && (
+                <button
+                  type="button"
+                  className={styles.more}
+                  aria-expanded={showsAll}
+                  aria-controls={`${id}-muscles`}
+                  onClick={() => {
+                    setShowsAll(!showsAll);
+                  }}
+                >
+                  {showsAll ? texts.showFewer : texts.showAll(worked.length)}
+                </button>
+              )}
               {week.before === null && !week.partial && (
                 <p className={styles.note}>{texts.notCompared}</p>
               )}

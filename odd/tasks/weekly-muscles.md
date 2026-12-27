@@ -9,6 +9,7 @@ Branch: feat/weekly-muscles, from main at 771d481 (the version in production). R
 - S2. Where (user's choice): "En Historial → Progreso (recomendado)": "Arriba del gráfico por ejercicio, junto al resto de tu evolución".
 - S3. What is counted (user's choice): "Series por semana (recomendado)": "Lo más usado para planificar. Secundarios a la mitad, como en el mapa de cada sesión".
 - S4. Which weeks (user's choice): "Esta semana y las anteriores (recomendado)": "Con flechas para ir hacia atrás y comparar con la semana previa".
+- S6. After seeing it on the test site, how long it should be (user's choice): "Lista corta, con botón para ver todos (recomendado)": "El mapa y los 5 músculos más trabajados; un botón muestra el resto".
 - S5. User, standing rule: "cuando veas que los test salen en verdes no confies, hay que tener evidencia de que todo salga correctamente".
 
 ## Decisions (agent-owned)
@@ -21,6 +22,7 @@ Branch: feat/weekly-muscles, from main at 771d481 (the version in production). R
 - D6. Arrows go week by week, from the current one back to the oldest with loaded sessions, and never forward past today. The week is named by its dates; the current one says it is this week. A week without routine sessions says so, and the arrows stay.
 - D7. Only the sessions already loaded are used, as in the rest of Progress. A week that may lack older sessions says it is partial, and one is not compared with a week before that may be partial or not loaded.
 - D8. No change to stored data, rules, export, records or the chart by exercise. Without any routine session, Progress is as today.
+- D10. The 5 most worked muscles are listed, and a button shows the rest or hides them (S6); 6 are shown as they are. It stays as left while Progress is open, is not stored, and the line of the ones not worked is always there.
 - D9. Help: the topic of Progress gains this, and a What's new entry with the day it ships.
 
 ## Tasks
@@ -37,3 +39,5 @@ Branch: feat/weekly-muscles, from main at 771d481 (the version in production). R
   - 100 sessions of 150 exercises: opening Progress takes 1.29 s, 1.24 before; changing week, 20 ms.
   - The chart by exercise starts 1069 px further down at 390x844: for the user to judge on the test site.
   - Agent-owned: an empty week shows its message only; the muscle chosen stays when the week changes; this week moves on by itself at midnight on Sunday; What's new lists each topic once, by its newest entry.
+- L3 (2026-12-27): Native review of caa060f: approved; its one suggestion, a wrong year in two test fixtures, is applied. The user, asked after it was on the test site, chose the short list (S6). RED 2, GREEN 26 in its file.
+- L4 (2026-12-27): About What's new on the phone, the user: "si note que al intentar hacer scroll la web de atras no hacia scroll, debe de estar bien". With one entry there was nothing to scroll inside.

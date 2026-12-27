@@ -847,6 +847,9 @@ export interface Messages {
     notCompared: string;
     /** Beside a muscle's sets, those of the week before, already written: not a difference (D4). */
     before(sets: string): string;
+    /** The button under the most worked muscles: shows all `muscles` of the list, or fewer (D10). */
+    showAll(muscles: number): string;
+    showFewer: string;
     /** The muscles without sets, in this week or in both, as a list already written (D4). */
     unworked(muscles: string): string;
     unworkedEither(muscles: string): string;
