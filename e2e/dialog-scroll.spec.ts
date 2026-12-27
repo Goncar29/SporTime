@@ -35,20 +35,25 @@ async function scrollsByTouch(page: Page, dialog: Locator, last: Locator, close:
   expect(box.x + box.width).toBeLessThanOrEqual(width);
 
   const before = await pageScroll(page);
+  /** Said after each way a finger goes: going back would undo what the page moved. */
+  const pageIsStill = async () => expect(await pageScroll(page)).toBe(before);
   const title = dialog.getByRole("heading").first();
   const { x, y } = await middleOf(dialog);
   // It opens at its start, whatever has the focus.
   await expect(title).toBeInViewport({ ratio: 1 });
   // More than enough for all of it, and then some: what is left over must not move the page.
   for (let times = 0; times < 9; times += 1) await drag(page, { x, y: y + 80 }, 180);
+  await pageIsStill();
   await expect(last).toBeInViewport({ ratio: 1 });
   await expect(close).toBeInViewport({ ratio: 1 });
   for (let times = 0; times < 9; times += 1) await drag(page, { x, y: y - 80 }, -180);
+  await pageIsStill();
   await expect(title).toBeInViewport({ ratio: 1 });
   // On what is around the dialog too.
   await drag(page, { x: 6, y: height / 2 + 80 }, 180);
+  await pageIsStill();
   await drag(page, { x: 6, y: height / 2 - 80 }, -180);
-  expect(await pageScroll(page)).toBe(before);
+  await pageIsStill();
 }
 
 for (const viewport of [
