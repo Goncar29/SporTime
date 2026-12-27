@@ -51,6 +51,24 @@ export interface HelpMessages {
   guide: string;
   /** One line under the guide's title. */
   guideIntro: string;
+  /** What the welcome tour does not take from the topics above, or from the app's Skip. */
+  tour: WelcomeTourMessages;
+}
+
+/** The welcome tour's own texts (welcome-tour D2, D6): its first step and its buttons. */
+export interface WelcomeTourMessages {
+  /** Profile's entry, which shows it again (D7). */
+  title: string;
+  /** Which step it is, like "Step 2 of 4" (D8). */
+  step(current: number, total: number): string;
+  /** The first step's title. */
+  welcome: string;
+  /** What the app is, in a sentence. */
+  welcomeText: string;
+  back: string;
+  next: string;
+  createRoutine: string;
+  goToApp: string;
 }
 
 export interface MarkMessages {

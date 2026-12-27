@@ -1,0 +1,35 @@
+/* The shell, title, step and buttons' shape come from shared/ui/Modal.module.css. */
+
+.drawing {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 104px;
+  border-radius: 12px;
+  background: var(--ground);
+}
+
+.text {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  margin-top: 4px;
+}
+
+/* Apart from the buttons that move between the steps. */
+.skip {
+  margin-right: auto;
+}
+
+/* The type selector outranks Modal's .button, whichever stylesheet the bundle puts last. */
+button.primary {
+  border-color: var(--accent);
+  color: var(--ink);
+  background: var(--accent);
+}

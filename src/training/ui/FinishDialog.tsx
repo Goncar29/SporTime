@@ -33,6 +33,7 @@ export function FinishDialog({
       title={t.finishTrainingQuestion}
       description={t.finishUnloggedSet(set)}
       initialFocus={cancelRef}
+      opensAtStart
       onClose={onCancel}
     >
       <div className={modalClass.actions}>

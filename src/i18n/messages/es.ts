@@ -239,7 +239,7 @@ export const es: Messages = {
   privacySections: [
     {
       heading: "Qué guardamos",
-      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión, y la fecha en que empezaste a usar Sportime, solo para saber qué novedades mostrarte; esa fecha no se guarda. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas, el peso y las medidas corporales que anotas y los músculos que asignas a un ejercicio, para que puedas usarlos en cualquier dispositivo. También guardamos el incremento de peso que eliges para un ejercicio, para sugerirte tu próximo peso en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
+      body: "De tu cuenta de Google usamos tu nombre, correo y foto de perfil, para mostrar quién inició sesión, y la fecha en que empezaste a usar Sportime, solo para saber si mostrarte el recorrido de bienvenida y qué novedades mostrarte; esa fecha viene con tu inicio de sesión y no la guardamos en ningún otro lugar. También guardamos tus entrenamientos guardados, tus rutinas, tus sesiones terminadas, el peso y las medidas corporales que anotas y los músculos que asignas a un ejercicio, para que puedas usarlos en cualquier dispositivo. También guardamos el incremento de peso que eliges para un ejercicio, para sugerirte tu próximo peso en cualquier dispositivo. Las rutinas que te envía un contacto se guardan entre las tuyas, con el nombre, el email y la foto de Google con que te las envió. Tus contactos, las personas que agregas con el email por el que permiten que las encuentren, se guardan con ese email y el nombre y la foto de Google que publicaron, y solo tú puedes verlos. Las personas que bloqueas, desde una rutina que te enviaron, se guardan con el nombre y el email de Google de esa rutina, y también solo tú puedes verlas. Si activas Permitir que me encuentren por email, en Perfil, quien haya iniciado sesión y escriba tu email exacto podrá encontrarte y ver tu nombre y foto de Google, y tus contactos podrán enviarte rutinas; las direcciones nunca se muestran en una lista. Al desactivarlo, nadie más puede enviarte rutinas. Tu QR de contacto, en Perfil, contiene tu email, así que quien lo escanee lo verá.",
     },
     {
       heading: "Dónde se guarda",
@@ -247,7 +247,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste. También se queda aquí si ya viste el recorrido de bienvenida.",
     },
     {
       heading: "Lo que no hacemos",
@@ -995,6 +995,17 @@ export const es: Messages = {
     howItWorksOf: (title) => `Cómo funciona: ${title}`,
     guide: "Cómo usar",
     guideIntro: "Toca un tema para ver cómo funciona, paso a paso.",
+    tour: {
+      title: "Recorrido de bienvenida",
+      step: (current, total) => `Paso ${current} de ${total}`,
+      welcome: "Te damos la bienvenida a SporTime",
+      welcomeText:
+        "Cronometra tus entrenamientos, planifica tus rutinas y mira tu progreso, todo en una sola app.",
+      back: "Atrás",
+      next: "Siguiente",
+      createRoutine: "Crear mi primera rutina",
+      goToApp: "Ir a la app",
+    },
     tips: {
       supersets:
         "¿Quieres hacer ejercicios seguidos? Usa «Agrupar con el siguiente» para armar una superserie.",

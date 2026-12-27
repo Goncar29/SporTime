@@ -7,7 +7,9 @@ import { PrivacyScreen } from "../account/ui/PrivacyScreen";
 import { SettingsScreen } from "../settings/ui/SettingsScreen";
 import { GuideScreen } from "../help/ui/GuideScreen";
 import { NewsScreen } from "../help/ui/NewsScreen";
+import { WelcomeTour } from "../help/ui/WelcomeTour";
 import { WhatsNew } from "../help/ui/WhatsNew";
+import { useWelcomeTour } from "../help/ui/useWelcomeTour";
 import type { PlateSettingsStore } from "../plates/application/ports";
 import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
@@ -137,7 +139,8 @@ interface AppProps {
   ownEmail?: string;
   /**
    * When the signed-in account was created, in milliseconds (feature-help D7); What's new shows
-   * only what shipped after it, and nothing while it is unknown or missing.
+   * only what shipped after it, and nothing while it is unknown or missing. A new account is shown
+   * the welcome tour instead (welcome-tour D3).
    */
   accountCreatedAt?: number | null;
   /**
@@ -253,6 +256,9 @@ const ROUTINE_ERROR_SCREENS: readonly Screen[] = ["routines", "routineView"];
 
 /** The screens that show the user's muscle corrections (muscle-map D9, D13). */
 const MUSCLE_SCREENS: readonly Screen[] = ["history", "exercises", "routineEditor"];
+
+/** Where a contact or a routine is being added or sent, which the welcome tour waits for (D5). */
+const ADDING_SCREENS: readonly Screen[] = ["addContact", "routineEditor", "routineShare"];
 
 /** The screens of the Routines section, where routines marked new stay marked (T27). */
 const ROUTINE_SCREENS: readonly Screen[] = [
@@ -435,6 +441,11 @@ export function App({
   });
   /** A workout or a training is running, or the account's session is ending. */
   const busy = active !== null || training !== null || blocked;
+  const tour = useWelcomeTour({
+    accountCreatedAt,
+    clock: timer.clock,
+    waits: busy || resumable !== null || ADDING_SCREENS.includes(screen),
+  });
   /** The screen shown now; null under a running workout or a training. */
   const screenShown = useRef<Screen | null>(screen);
   useEffect(() => {
@@ -743,6 +754,17 @@ export function App({
     });
   };
 
+  const createFirstRoutine = () => {
+    tour.close();
+    setViewedRoutineId(null);
+    openRoutineEditor(null);
+  };
+  // Known to have none, to call it the first to someone who asked for the tour; else, not known to
+  // have any: a new account's list may still be loading, or not load at all.
+  const offersFirstRoutine =
+    routines !== undefined &&
+    (routineList.items === null ? !tour.fromProfile : routineList.items.length === 0);
+
   const removeRoutine = ({ id }: Routine) => {
     setRoutineFailure(null);
     // Not awaited: the server never answers offline, and the write is already queued.
@@ -810,6 +832,7 @@ export function App({
             onOpenGuide={() => {
               setScreen("guide");
             }}
+            onOpenTour={tour.open}
             onOpenNews={() => {
               setScreen("news");
             }}
@@ -1231,9 +1254,20 @@ export function App({
         {content}
         {/*
           What's new, once per update (feature-help D4): never over a running workout or training,
-          which leave the tabs, nor while a kept training is offered back or the session ends.
+          which leave the tabs, nor while a kept training is offered back or the session ends; nor
+          in the start that shows the welcome tour, which goes first (welcome-tour D5).
         */}
-        <WhatsNew paused={busy || resumable !== null} accountCreatedAt={accountCreatedAt} />
+        <WhatsNew
+          paused={busy || resumable !== null || tour.holdsNews}
+          accountCreatedAt={accountCreatedAt}
+        />
+        {tour.shown && (
+          <WelcomeTour
+            paused={busy}
+            onClose={tour.close}
+            onCreateRoutine={offersFirstRoutine ? createFirstRoutine : undefined}
+          />
+        )}
         <TabBar
           current={tabOf(screen)}
           onSelect={(tab) => {

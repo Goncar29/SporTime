@@ -42,9 +42,18 @@ it("the sign-in notes and the privacy notice name the date you started using Spo
     "Solo usamos tu nombre, correo, foto de perfil y la fecha en que empezaste a usar Sportime.",
   );
   expect(MESSAGES.en.privacySections[0]?.body).toContain(
-    "and the date you started using Sportime, only to know which news to show you; that date is not stored.",
+    "and the date you started using Sportime, only to know whether to show you the welcome tour and which news to show you; that date comes with your sign-in, and we don't store it anywhere else.",
   );
   expect(MESSAGES.es.privacySections[0]?.body).toContain(
-    "y la fecha en que empezaste a usar Sportime, solo para saber qué novedades mostrarte; esa fecha no se guarda.",
+    "y la fecha en que empezaste a usar Sportime, solo para saber si mostrarte el recorrido de bienvenida y qué novedades mostrarte; esa fecha viene con tu inicio de sesión y no la guardamos en ningún otro lugar.",
+  );
+});
+
+it("the privacy notice tells that this device keeps whether the welcome tour was seen (welcome-tour D4)", () => {
+  expect(MESSAGES.en.privacySections[2]?.body).toContain(
+    "Whether you saw the welcome tour stays here too.",
+  );
+  expect(MESSAGES.es.privacySections[2]?.body).toContain(
+    "También se queda aquí si ya viste el recorrido de bienvenida.",
   );
 });

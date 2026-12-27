@@ -62,6 +62,7 @@ export function WhatsNew({ paused, accountCreatedAt }: WhatsNewProps) {
           title={t.help.whatsNew}
           description={t.help.whatsNewIntro}
           initialFocus={closeRef}
+          opensAtStart
           // Escape closes the help opened over it, and only that.
           onClose={() => {
             if (!help.isOpen) close();

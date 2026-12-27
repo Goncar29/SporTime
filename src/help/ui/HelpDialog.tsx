@@ -52,8 +52,8 @@ export function HelpDialog({ topics, onClose }: HelpDialogProps) {
       title={single ? single.title : t.help.title}
       description={single?.summary}
       initialFocus={closeRef}
+      opensAtStart
       onClose={onClose}
-      className={styles.dialog}
     >
       {single ? (
         <StepsAndExample help={single} exampleLabel={t.help.exampleLabel} />

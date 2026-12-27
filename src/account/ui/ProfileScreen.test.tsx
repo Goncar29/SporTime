@@ -157,6 +157,30 @@ describe("ProfileScreen", () => {
     expect(screen.queryByRole("button", { name: "What's new" })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["en", "How to use", "Welcome tour", "What's new"],
+    ["es", "Cómo usar", "Recorrido de bienvenida", "Novedades"],
+  ] as const)(
+    "offers the welcome tour right after How to use, and opens it (welcome-tour D7, %s)",
+    (language, guide, tour, news) => {
+      const onOpenTour = vi.fn();
+      renderIn(language, { onOpenGuide: vi.fn(), onOpenTour, onOpenNews: vi.fn() });
+      const names = items();
+      expect(names.indexOf(tour)).toBe(names.indexOf(guide) + 1);
+      expect(names.indexOf(news)).toBe(names.indexOf(tour) + 1);
+      const item = screen.getByRole("button", { name: tour });
+      fireEvent.click(item);
+      expect(onOpenTour).toHaveBeenCalledTimes(1);
+      // Told what opened it, to give it the focus back.
+      expect(onOpenTour).toHaveBeenCalledWith(item);
+    },
+  );
+
+  it("offers no welcome tour without a way to open it", () => {
+    renderIn("en");
+    expect(screen.queryByRole("button", { name: "Welcome tour" })).not.toBeInTheDocument();
+  });
+
   it("still opens Share SporTime, Settings and Privacy", () => {
     const onOpenExport = vi.fn();
     const handlers = renderIn("en", { onOpenExport, onOpenPlates: vi.fn() });

@@ -19,7 +19,7 @@ import {
 } from "../../history/domain/routineSession";
 import { muscleKey } from "../../history/domain/muscles/normalize";
 import type { ExerciseWeightSteps } from "../../history/ui/useWeightSteps";
-import { TapShield } from "../../history/ui/weightStep/TapShield";
+import { TapShield } from "../../shared/ui/TapShield";
 import { UnsavedWeightSteps } from "../../history/ui/weightStep/UnsavedWeightSteps";
 import { WeightStepDialog } from "../../history/ui/weightStep/WeightStepDialog";
 import { isolate } from "../../i18n/messages/isolate";

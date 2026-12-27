@@ -13,10 +13,30 @@
   flex-direction: column;
   gap: 12px;
   width: min(100%, 420px);
+  /*
+   * As tall as the screen less the backdrop's padding, and it scrolls inside. Not 100%: the row it is
+   * in grows with it, so that would be no limit.
+   */
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
+}
+
+/* Nothing in it gives way to fit: a list that hides what overflows would lose its last items. */
+.dialog > * {
+  flex-shrink: 0;
+}
+
+/* Under a finger, the page behind stays still. A mouse keeps its scrollbar, so nothing moves. */
+@media (pointer: coarse) {
+  :global(html):has(.backdrop) {
+    overflow: hidden;
+  }
 }
 
 .title {
@@ -25,6 +45,11 @@
   font-size: 1.5rem;
   font-weight: 800;
   overflow-wrap: anywhere;
+}
+
+/* It only gets the focus from code (titleRef), and there is nothing to do on it. */
+.title:focus {
+  outline: none;
 }
 
 .message {

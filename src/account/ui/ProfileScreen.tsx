@@ -15,6 +15,11 @@ interface ProfileScreenProps {
   onOpenSettings: () => void;
   /** Without it, the How to use guide is not offered (feature-help D5). */
   onOpenGuide?: () => void;
+  /**
+   * Without it, seeing the welcome tour again is not offered (welcome-tour D7). Given what opened
+   * it, which gets the focus back.
+   */
+  onOpenTour?: (opener: HTMLElement) => void;
   /** Without it, the list of What's new entries is not offered (feature-help D4). */
   onOpenNews?: () => void;
   onOpenPrivacy: () => void;
@@ -47,6 +52,7 @@ export function ProfileScreen({
   deletion,
   onOpenSettings,
   onOpenGuide,
+  onOpenTour,
   onOpenNews,
   onOpenPrivacy,
   onOpenExport,
@@ -126,6 +132,18 @@ export function ProfileScreen({
         {onOpenGuide && (
           <button className={profile.item} onClick={onOpenGuide}>
             {t.help.guide}
+            <Chevron />
+          </button>
+        )}
+        {onOpenTour && (
+          <button
+            className={profile.item}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              onOpenTour(event.currentTarget);
+            }}
+          >
+            {t.help.tour.title}
             <Chevron />
           </button>
         )}
