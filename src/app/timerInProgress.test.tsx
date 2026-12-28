@@ -918,6 +918,16 @@ describe("two tabs (gym-mode D6)", () => {
     expect(one.view.getByRole("timer")).toBeInTheDocument();
   });
 
+  it("one running as the session ends is offered on signing in again, without a reload", async () => {
+    const locks = createFakeLockManager();
+    const before = await open({ store: storeOf(locks) });
+    start(/^Stopwatch/);
+    advance(5_000);
+    before.unmount();
+    await open({ store: storeOf(locks) });
+    expect(offer()).toHaveTextContent("Resume your stopwatch? It is at 00:05.");
+  });
+
   it("without locks, a timer finished in two tabs is still one session", async () => {
     await open({ store: storeOf() });
     start();

@@ -628,6 +628,20 @@ export function App({
     keptTimers.read();
   };
 
+  // The session may end under a running timer, as when the account is disabled: it no longer keeps
+  // the screen on (S9), and is offered on signing in again (S4).
+  const activeNow = useRef(active);
+  useEffect(() => {
+    activeNow.current = active;
+  }, [active]);
+  useEffect(
+    () => () => {
+      activeNow.current?.controller.dispose();
+      activeNow.current?.keeper?.letGo();
+    },
+    [],
+  );
+
   /** Puts a timer kept on the device that finished in the history, then forgets it (gym-mode D3). */
   const recordKept = (kept: KeptTimer, finishedAt: number) => {
     if (!timerInProgress) return;

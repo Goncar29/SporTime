@@ -161,3 +161,21 @@ it("a timer holds it as before: while it runs, not while it is paused", async ()
   expect(screen.getByRole("heading", { level: 1, name: "Done!" })).toBeInTheDocument();
   expect(held).toBe(0);
 });
+
+it("goes off when the session ends under a running timer or a rest", async () => {
+  const timing = await open();
+  await click(/^Stopwatch/);
+  await click(/^Start/);
+  expect(held).toBe(1);
+  timing.unmount();
+  await settled();
+  expect(held).toBe(0);
+
+  const training = await open();
+  await train();
+  await click("Set done");
+  expect(held).toBe(1);
+  training.unmount();
+  await settled();
+  expect(held).toBe(0);
+});

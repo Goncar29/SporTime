@@ -22,6 +22,8 @@ export interface TimerKeeper {
   finish: (finishedAt: number) => { id: string; onHeld: () => void };
   /** The timer is left: a run not finished is forgotten. */
   leave: () => void;
+  /** This page shows it no more, but nobody left it: it stays kept, free to be offered again. */
+  letGo: () => void;
 }
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -88,6 +90,9 @@ export function keepTimer({
     },
     leave() {
       if (last !== null && isGoingOn(last)) store.erase(id);
+      letGo();
+    },
+    letGo: () => {
       letGo();
     },
   };
