@@ -65,9 +65,10 @@ export function useKeptTimers(store: TimerInProgressStore | undefined) {
     waits: kept.length > 0,
     /** Reads what is kept now. */
     read,
-    /** Those are being recorded: once is enough. */
+    /** Those are being recorded: once is enough, though read again meanwhile, as other objects. */
     recorded: useCallback((timers: readonly KeptTimer[]) => {
-      setKept((was) => was.filter((timer) => !timers.includes(timer)));
+      const ids = new Set(timers.map(({ id }) => id));
+      setKept((was) => was.filter(({ id }) => !ids.has(id)));
     }, []),
     /** Whether it is still as it was offered: another tab may have taken it meanwhile. */
     isStill: (timer: KeptTimer) =>

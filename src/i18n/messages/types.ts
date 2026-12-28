@@ -98,6 +98,20 @@ export interface Messages {
   exit: string;
   skip: string;
   finish: string;
+  /** The gym mode of a running timer or rest (gym-mode S2, S7, S8): near black, big and locked. */
+  gymMode: {
+    /** The button that turns it on, for the next timers and rests too. */
+    enter: string;
+    /** Turns it off for them too; shown, as `lock`, once unlocked. */
+    turnOff: string;
+    lock: string;
+    /** On the locked screen, and the name of its button for the keyboard and screen readers. */
+    unlock: string;
+    /** In its place while it is held. */
+    holding: string;
+    /** Describes that button (D8): a screen reader has nothing to hold. */
+    unlockNote: string;
+  };
   lapMark: MarkMessages;
   roundMark: MarkMessages;
   done: string;

@@ -41,6 +41,17 @@ export interface SoundSettingsStore {
   set(settings: SoundSettings): void;
 }
 
+/** Whether timers and rests open in gym mode, on this device (gym-mode S7). Never throws. */
+export interface GymModeStore {
+  get(): string | null;
+  set(on: boolean): void;
+}
+
+/**
+ * Keeps the screen on while anyone wants it: each one that acquires it releases it once, and it goes
+ * off with the last. A training holds it to its end, whatever its rests do (gym-mode S9). Never
+ * throws: where it is refused or not supported, the screen may just dim.
+ */
 export interface ScreenAwake {
   acquire(): void;
   release(): void;

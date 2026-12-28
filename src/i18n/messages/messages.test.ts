@@ -559,10 +559,10 @@ it("says body measurements are kept in the account, copied here and erased with 
   expect(section("en", 2)).toContain("finished sessions, body measurements,");
   expect(section("es", 2)).toContain("sesiones terminadas, medidas corporales,");
   expect(section("en", 2)).toContain(
-    "Your language choice, your sound settings and your kg/cm or lb/in choice stay here.",
+    "Your language choice, your sound settings, whether you use gym mode and your kg/cm or lb/in choice stay here.",
   );
   expect(section("es", 2)).toContain(
-    "Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí.",
+    "Tu idioma, tus ajustes de sonido, si usas el modo gimnasio y tu elección de kg/cm o lb/in se quedan aquí.",
   );
   expect(section("en", -1)).toContain("your finished sessions, your body weight and measurements,");
   expect(section("es", -1)).toContain("tus sesiones terminadas, tu peso y tus medidas corporales,");

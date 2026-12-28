@@ -69,3 +69,10 @@ it("the privacy notice names the timers and the rest this device keeps, erased o
   );
   expect(es).toContain("Todo eso se borra de este dispositivo al cerrar sesión");
 });
+
+it("the privacy notice tells that the gym mode stays on this device after signing out (gym-mode S7)", () => {
+  const [en, es] = [MESSAGES.en, MESSAGES.es].map((t) => t.privacySections[2]?.body ?? "");
+  // Told after what is erased, among what stays.
+  expect(en?.split("All of it is erased")[1]).toMatch(/whether you use gym mode .+ stay here\./);
+  expect(es?.split("Todo eso se borra")[1]).toMatch(/si usas el modo gimnasio .+ se quedan aquí\./);
+});

@@ -1,0 +1,158 @@
+/* Over everything of the page, and under what covers it when the session ends. */
+.cover {
+  composes: phase from "./phaseColor.module.css";
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  overflow: hidden;
+  color: var(--phase);
+  cursor: default;
+  /* No scroll, pull to refresh or zoom, no selection and no menu, however long it is held. */
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cover[data-locked="true"] {
+  background: var(--ground);
+}
+
+/*
+ * Every press is the cover's own: nothing in it comes and goes under a finger, and no touch, tap or
+ * mouse click can ever be its button's (gym-mode D8).
+ */
+.cover * {
+  pointer-events: none;
+}
+
+/* Under a finger, the page behind stays still. */
+@media (pointer: coarse) {
+  :global(html):has(.cover) {
+    overflow: hidden;
+  }
+}
+
+/* How long it has been held: seen around the finger, wherever it is. */
+.progress {
+  position: absolute;
+  inset: 0;
+  background: rgb(255 255 255 / 16%);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.cover[data-holding="true"] .progress {
+  animation: hold var(--hold) linear forwards;
+}
+
+@keyframes hold {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* It moves a little from time to time (D9), always within its own margin. */
+.sheet {
+  --shift: 8px;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 8px;
+  padding: calc(max(8px, env(safe-area-inset-top)) + var(--shift))
+    calc(max(8px, env(safe-area-inset-right)) + var(--shift))
+    calc(max(8px, env(safe-area-inset-bottom)) + var(--shift))
+    calc(max(8px, env(safe-area-inset-left)) + var(--shift));
+  transform: translate(calc(var(--x) * var(--shift)), calc(var(--y) * var(--shift)));
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.name,
+.next {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-size: clamp(2rem, 8vmin, 4.5rem);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+
+.counters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.25rem, 5vmin, 2.75rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.clockArea {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+/* As big as fits in what the rest leaves; `--ems` is how wide its characters are in this font. */
+.clock {
+  font-size: calc((100vw - 32px) / var(--ems));
+  font-size: min(100cqw / var(--ems), 100cqh / 0.8);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.8;
+  letter-spacing: -0.01em;
+}
+
+.next {
+  color: var(--text);
+  font-size: clamp(1.25rem, 5vmin, 2.25rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.unlock {
+  justify-self: center;
+  width: min(100%, 480px);
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 2px solid var(--muted);
+  border-radius: 14px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.unlock:focus-visible {
+  outline: 3px solid var(--phase);
+  outline-offset: 2px;
+}
+
+/* Still shown, as it says how long is left, but in steps. */
+@media (prefers-reduced-motion: reduce) {
+  .cover[data-holding="true"] .progress {
+    animation-timing-function: steps(4, start);
+  }
+}

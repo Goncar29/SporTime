@@ -101,6 +101,14 @@ export const en: Messages = {
   exit: "Exit",
   skip: "Skip",
   finish: "Finish",
+  gymMode: {
+    enter: "Gym mode",
+    turnOff: "Turn off gym mode",
+    lock: "Lock",
+    unlock: "Hold 1 s to unlock",
+    holding: "Keep holding…",
+    unlockNote: "With a screen reader, just activate this button.",
+  },
   lapMark: { action: "Lap", count: (total) => `Laps: ${total}` },
   roundMark: { action: "+1 Round", count: (total) => `Rounds: ${total}` },
   done: "Done!",
@@ -239,7 +247,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, the weight step you choose for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the timers in progress or waiting for your answer, the training in progress and its rest, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen. Whether you saw the welcome tour stays here too.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, the weight step you choose for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the timers in progress or waiting for your answer, the training in progress and its rest, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings, whether you use gym mode and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen. Whether you saw the welcome tour stays here too.",
     },
     {
       heading: "What we don't do",
@@ -795,6 +803,21 @@ export const en: Messages = {
         ],
         example:
           "With “Voice announcements” and “Halfway” on, a 12-minute AMRAP says “Halfway” at 6 minutes.",
+      },
+      gymMode: {
+        title: "Gym mode",
+        summary:
+          "An almost black screen with the time in big digits, for timers and a routine's rests, where touches do nothing by accident.",
+        steps: [
+          "While a timer or a rest is running, tap “Gym mode”. It is remembered on this device: your next timers and rests open that way.",
+          "While it is locked, touches do nothing. To pause, skip or exit, hold any part of the screen for 1 second: the usual buttons come back.",
+          "With a keyboard, hold Enter or Space for 1 second on “Hold 1 s to unlock”. With a screen reader, just activate that button.",
+          "It locks again when you tap “Lock”, when you “Resume” a paused timer, and with each new timer or rest. When a timer or a rest ends, it unlocks by itself.",
+          "To turn it off, unlock it and tap “Turn off gym mode”: the next timers and rests open as usual again.",
+          "It can't block the phone's own buttons and gestures. The screen stays on while a timer runs and during a whole training, which uses more battery.",
+        ],
+        example:
+          "You log a set and its 90 s rest shows big, in blue on black. To cut it short, hold the screen for 1 second and tap “Skip rest”.",
       },
       savedWorkouts: {
         title: "Saved workouts",

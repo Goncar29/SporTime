@@ -7,6 +7,7 @@ const HISTORY_KEY = "sportime.outbox.history.u1";
 const DEVICE_SETTINGS = {
   "sportime.language": "es",
   "sportime.soundSettings": '{"voice":true}',
+  "sportime.gymMode": "true",
   "sportime.plateSettings": '{"kg":{"bar":15,"plates":[10]}}',
   // The body unit preference belongs to the device, like the sound and plate settings (D3).
   "sportime.bodyUnits": "imperial",
