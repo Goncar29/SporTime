@@ -35,7 +35,7 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
 
 - [x] T1 (S4, S6, S10, D1-D6) Keep a running timer and rest across the app being closed; offer, resume, save or discard; sign-out, privacy, help text, README, e2e. Route: worker, test-first. Commit: the one that holds L6
 - [x] T1b (S4, S6, D11, D12) Follow-ups of the native review of T1 (L7). Route: the same worker, test-first. Commit: the one that holds L8
-- [ ] T2 (S9) The screen stays on during the whole training. Route: parent, after T1, test-first.
+- [ ] T2 (S9) The screen stays on during the whole training. Route: worker, with T3, as both change the training screen, test-first.
 - [ ] T3 (S2, S3, S7, S8, S10, D7-D9) Gym mode for the timer and the rest, its setting, help, What's new, README, e2e. Route: worker, after T2, test-first.
 - [ ] T4 (S5) Independent verify, native review if due, pruebas, evidence at phone size, PR. Route: parent.
 
@@ -60,3 +60,4 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
   - A key per run and account; the next offer comes after an answer or on leaving a timer. Resumed ones keep their place in the order.
   - RED: 11 app tests and the privacy text. The store's tests were written with the code, so mutations prove them: 24 rules broken, one not caught at first and now tested.
   - Checks reported, all after the cut: vp check clean; unit 3696/3696 on a second run, the first having a 5 s timeout in HistoryScreen.test.tsx:444, untouched here, which then passed 3 of 3 alone; e2e 145/145; emulator signOut, account and created-removals 45/45.
+- L9 (2026-12-28): Native review of 1e750a3 (risk, resilience, reliability): approved, nothing blocking. R1-001 and R4-001, the key of 40e8456 left behind: it does not apply, as that commit was never deployed anywhere. R3-001, a timer cut short could be sent twice under its one id if a read falls between: fixed with T2 and T3.
