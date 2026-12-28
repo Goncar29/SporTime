@@ -417,7 +417,7 @@ describe("a timer still going on when the app is opened again (gym-mode S4, S10)
   it("holds the welcome tour and What's new until it is answered", async () => {
     // An account from after the tour shipped, new enough to be shown it.
     now = new Date(2027, 0, 10, 12).getTime();
-    const createdAt = new Date(2026, 11, 27, 9).getTime();
+    const createdAt = new Date(2026, 11, 28, 9).getTime();
     await open();
     start();
     await reopenAfter(10_000, { accountCreatedAt: createdAt });
@@ -1058,8 +1058,15 @@ describe("the rest of a training kept on the device (gym-mode S4, D5)", () => {
     advance(1_000);
     expect(resting()).toHaveTextContent("01:28");
     click("Skip rest");
-    expect(timer.screenAwake.release.mock.calls.length).toBe(
-      timer.screenAwake.acquire.mock.calls.length,
+    /** How many still keep the screen on. */
+    const awake = () =>
+      timer.screenAwake.acquire.mock.calls.length - timer.screenAwake.release.mock.calls.length;
+    // The training itself, not its rest (gym-mode S9).
+    expect(awake()).toBe(1);
+    click("Exit");
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }),
     );
+    expect(awake()).toBe(0);
   });
 });

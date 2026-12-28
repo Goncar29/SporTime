@@ -14,6 +14,7 @@ import { createFakeWorkoutLibrary } from "../workouts/infrastructure/fakeWorkout
 import { App } from "./App";
 
 const ALL = [
+  "2026-12-gym-mode",
   "2026-12-weekly-muscles",
   "2026-12-progress-measures",
   "2026-12-next-weight",
@@ -41,7 +42,7 @@ const tourSeen = () => {
 
 /** An account from before the entries, and one created on their day (local time, D7). */
 const EXISTING = new Date(2026, 2, 3).getTime();
-const NEW = new Date(2026, 11, 27, 8).getTime();
+const NEW = new Date(2026, 11, 28, 8).getTime();
 
 /**
  * The app as started on this device, its help kept in localStorage, for an account created at
@@ -99,7 +100,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
   it("an existing account sees every entry on a device that never saw any, once", async () => {
     await start();
     const shown = sheet()!;
-    expect(within(shown).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(6);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(storedNews()).toEqual(ALL);
     cleanup();
@@ -125,6 +126,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
 
   it("a returning device sees the entry it missed once; closing marks it seen", async () => {
     seen(
+      "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-next-weight",
@@ -138,6 +140,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(sheet()).not.toBeInTheDocument();
     expect(storedNews()).toEqual([
+      "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-next-weight",
@@ -152,6 +155,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
 
   it("a device that missed only the next weight sees only it (next-weight T3)", async () => {
     seen(
+      "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-my-exercises",
@@ -164,6 +168,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     expect(shown).toHaveTextContent(MESSAGES.en.help.topics.nextWeight.summary);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(storedNews()).toEqual([
+      "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-my-exercises",
@@ -177,13 +182,20 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
   });
 
   it("a device that saw the previous entry sees only the new one (progress-over-time T1)", async () => {
-    seen("2026-12-next-weight", "2026-12-my-exercises", "2026-12-supersets", "2026-12-muscle-map");
+    seen(
+      "2026-12-gym-mode",
+      "2026-12-next-weight",
+      "2026-12-my-exercises",
+      "2026-12-supersets",
+      "2026-12-muscle-map",
+    );
     await start();
     const shown = sheet()!;
     expect(within(shown).getAllByRole("listitem")).toHaveLength(1);
     expect(shown).toHaveTextContent(MESSAGES.en.help.topics.progress.summary);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(storedNews()).toEqual([
+      "2026-12-gym-mode",
       "2026-12-next-weight",
       "2026-12-my-exercises",
       "2026-12-supersets",
@@ -197,13 +209,28 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
   });
 
   it("a device that saw the measures of Progress sees only the muscles by week, once (weekly-muscles D9)", async () => {
-    seen(...ALL.slice(1));
+    const before = ALL.filter((id) => id !== "2026-12-weekly-muscles");
+    seen(...before);
     await start();
     const shown = sheet()!;
     expect(within(shown).getAllByRole("listitem")).toHaveLength(1);
     expect(shown).toHaveTextContent(/how many sets each muscle got each week/);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
-    expect(storedNews()).toEqual([...ALL.slice(1), "2026-12-weekly-muscles"]);
+    expect(storedNews()).toEqual([...before, "2026-12-weekly-muscles"]);
+    cleanup();
+    await start();
+    expect(sheet()).not.toBeInTheDocument();
+  });
+
+  it("a device that saw every entry before sees only the gym mode, once (gym-mode T3)", async () => {
+    const before = ALL.filter((id) => id !== "2026-12-gym-mode");
+    seen(...before);
+    await start();
+    const shown = sheet()!;
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(1);
+    expect(shown).toHaveTextContent(MESSAGES.en.help.topics.gymMode.summary);
+    fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
+    expect(storedNews()).toEqual([...before, "2026-12-gym-mode"]);
     cleanup();
     await start();
     expect(sheet()).not.toBeInTheDocument();
@@ -213,7 +240,7 @@ describe("What's new when the app starts (feature-help T3, T5, D4, D7)", () => {
     seen();
     await start({ language: "es" });
     const shown = sheet("Novedades")!;
-    expect(within(shown).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(shown).getAllByRole("listitem")).toHaveLength(6);
     fireEvent.click(within(shown).getByRole("button", { name: "Cerrar" }));
     expect(storedNews()).toEqual(ALL);
   });
@@ -270,7 +297,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   };
 
-  it("How to use lists the 16 topics, each opening its help, and goes back to Profile", async () => {
+  it("How to use lists the 17 topics, each opening its help, and goes back to Profile", async () => {
     tourSeen();
     await start({ createdAt: NEW });
     click("Profile");
@@ -279,7 +306,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
     // Profile stays marked in the tab bar.
     expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "page");
     const { help } = MESSAGES.en;
-    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(16);
+    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(17);
     for (const topic of HELP_TOPICS) {
       opensHelp(help.topics[topic].title, help.topics[topic].title, "Close");
     }
@@ -297,7 +324,7 @@ describe("Profile's How to use and What's new (feature-help T3, D4, D5)", () => 
     click("What's new");
     expect(screen.getByRole("heading", { level: 1, name: "What's new" })).toBeInTheDocument();
     const { help } = MESSAGES.en;
-    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(6);
     opensHelp(`How it works: ${help.topics.supersets.title}`, help.topics.supersets.title, "Close");
     opensHelp(`How it works: ${help.topics.muscleMap.title}`, help.topics.muscleMap.title, "Close");
     click("Back");

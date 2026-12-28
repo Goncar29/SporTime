@@ -96,6 +96,7 @@ test("signing out sends what is pending first, then erases the account from this
   const uid = await signInAs(await openedPage(page), name);
   await page.evaluate(() => {
     localStorage.setItem("sportime.language", "en");
+    localStorage.setItem("sportime.gymMode", "true");
   });
   await saveWorkout(page, "Kept");
   await finishStopwatch(page);
@@ -128,6 +129,8 @@ test("signing out sends what is pending first, then erases the account from this
   expect(await cacheContains(page, "Kept")).toBe(false);
   expect(await outboxKeys(page, uid)).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("sportime.language"))).toBe("en");
+  // The device's own choice, as the language (gym-mode S7).
+  expect(await page.evaluate(() => localStorage.getItem("sportime.gymMode"))).toBe("true");
 
   await context.unroute(/\/Write\/channel/);
   await signInAs(page, name);
@@ -452,6 +455,51 @@ test("another open tab is blocked while one signs out, and usable again after St
   await openTab(other, "Saved");
   await expect(savedButton(other, "Online")).toBeVisible();
   expect(await other.evaluate(() => window.currentUidForTest())).toBe(uid);
+
+  await restoreNetwork(context);
+  await eventually(() => storedNames(uid)).toEqual(["Online", "Stalled"]);
+});
+
+test("a sign-out in another tab goes over a timer in gym mode, which is still locked after Stay (gym-mode S8)", async ({
+  page,
+  context,
+}) => {
+  const uid = await signIn(page, "gym-other-tab");
+  await saveWorkout(page, "Online");
+  await eventually(() => storedNames(uid)).toEqual(["Online"]);
+  const other = await openTabWithStopwatch(page);
+  await other.getByRole("button", { name: "Gym mode", exact: true }).click();
+  const unlock = other.getByRole("button", { name: "Hold 1 s to unlock" });
+  await expect(unlock).toBeVisible();
+
+  // Something left to send on a stalled network keeps the first tab signing out until the warning.
+  await stallNetwork(context);
+  await saveWorkout(page, "Stalled");
+  await openTab(page, "Profile");
+  await signOutButton(page).click();
+  const notice = otherTabNotice(other);
+  await expect(notice).toBeVisible();
+  // On top of it, and what is held there unlocks nothing.
+  const box = (await notice.boundingBox())!;
+  await other.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const onTop = await notice.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+  expect(onTop).toBe(true);
+  await other.mouse.down();
+  await other.waitForTimeout(1_300);
+  await other.mouse.up();
+
+  await expect(warning(page)).toBeVisible({ timeout: 30_000 });
+  await warning(page).getByRole("button", { name: "Stay" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(unlock).toBeVisible();
+  const { width, height } = other.viewportSize()!;
+  await other.mouse.move(width / 2, height / 2);
+  await other.mouse.down();
+  await expect(other.getByRole("button", { name: "Finish" })).toBeVisible();
+  await other.mouse.up();
 
   await restoreNetwork(context);
   await eventually(() => storedNames(uid)).toEqual(["Online", "Stalled"]);

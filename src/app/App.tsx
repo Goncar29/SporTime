@@ -67,6 +67,7 @@ import type {
   Announcer,
   Clock,
   CuePlayer,
+  GymModeStore,
   ScreenAwake,
   SoundSettingsStore,
   TimerInProgressStore,
@@ -76,6 +77,7 @@ import { keepTimer, type TimerKeeper } from "../timer/application/keepTimer";
 import { createTimerController, type TimerController } from "../timer/application/timerController";
 import { finishKept, sessionToResume, type KeptTimer } from "../timer/domain/keptTimer";
 import { createSession, type Session } from "../timer/domain/session";
+import { parseGymMode } from "../timer/domain/gymMode";
 import { parseSoundSettings } from "../timer/domain/soundSettings";
 import { ResumeTimerOffer } from "../timer/ui/ResumeTimerOffer";
 import { TimerScreen } from "../timer/ui/TimerScreen";
@@ -110,6 +112,8 @@ export interface TimerDependencies {
   cues: CuePlayer;
   voice: VoicePlayer;
   soundStore: SoundSettingsStore;
+  /** Remembers the gym mode on this device (gym-mode S7); without it, only for this visit. */
+  gymModeStore?: GymModeStore;
   /** Where the plate calculator keeps the bar and plates on this device; without it, none is offered. */
   plateStore?: PlateSettingsStore;
   /** Where the body log keeps kg/cm or lb/in on this device (D3); without it, metric. */
@@ -313,6 +317,14 @@ export function App({
 }: AppProps) {
   const { t, language } = useI18n();
   const [sound, setSound] = useState(() => parseSoundSettings(timer.soundStore.get()));
+  const [gymModeOn, setGymModeOn] = useState(() => parseGymMode(timer.gymModeStore?.get() ?? null));
+  const gymMode = {
+    on: gymModeOn,
+    onChange: (on: boolean) => {
+      setGymModeOn(on);
+      timer.gymModeStore?.set(on);
+    },
+  };
   const [configs, setConfigs] = useState(initialConfigs);
   const [selectedMode, setSelectedMode] = useState<WorkoutMode>("tabata");
   const [active, setActive] = useState<ActiveWorkout | null>(null);
@@ -482,6 +494,16 @@ export function App({
   useEffect(() => {
     screenShown.current = active === null && training === null ? screen : null;
   }, [screen, active, training]);
+  // The screen stays on for the whole of a training, also between sets (gym-mode S9).
+  const { screenAwake } = timer;
+  const isTraining = training !== null;
+  useEffect(() => {
+    if (!isTraining) return undefined;
+    screenAwake.acquire();
+    return () => {
+      screenAwake.release();
+    };
+  }, [isTraining, screenAwake]);
   // A new version of the app reloads the page, which would stop a running workout, or cut a
   // sign-out or a deletion short between its steps.
   useHoldUpdates(busy);
@@ -773,6 +795,7 @@ export function App({
             mode={active.mode}
             timeline={active.timeline}
             controller={active.controller}
+            gymMode={gymMode}
             onExit={handleExit}
           />
         </div>
@@ -794,6 +817,7 @@ export function App({
             history={history.subscribe}
             startRest={startRest}
             resumedRest={resumedRest}
+            gymMode={gymMode}
             onRestGone={() => {
               trainingInProgress?.eraseRest();
             }}

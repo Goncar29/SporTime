@@ -47,7 +47,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
   test("an account created on the entries' day sees no What's new, and nothing is marked", async ({
     page,
   }) => {
-    await startAs(page, [2026, 11, 27, 12], [], ["welcome-tour"]);
+    await startAs(page, [2026, 11, 28, 12], [], ["welcome-tour"]);
     await page.goto("/");
     await expect(page.getByRole("button", { name: /^Iniciar/ })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -65,6 +65,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     const sheet = page.getByRole("dialog", { name: "Novedades" });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("heading", { level: 3 })).toHaveText([
+      "Modo gimnasio",
       "Progreso y récords",
       "Subir el peso",
       "Mis ejercicios",
@@ -77,6 +78,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await close.click();
     await expect(sheet).toHaveCount(0);
     expect(await storedNews(page)).toEqual([
+      "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-next-weight",
@@ -93,6 +95,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     page,
   }) => {
     const before = [
+      "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-my-exercises",
@@ -122,6 +125,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     page,
   }) => {
     const before = [
+      "2026-12-gym-mode",
       "2026-12-next-weight",
       "2026-12-my-exercises",
       "2026-12-supersets",
@@ -154,6 +158,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     page,
   }) => {
     const before = [
+      "2026-12-gym-mode",
       "2026-12-progress-measures",
       "2026-12-next-weight",
       "2026-12-my-exercises",
@@ -183,6 +188,34 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("a device that saw every entry before sees only the gym mode, and its help fits (gym-mode D7)", async ({
+    page,
+  }) => {
+    const before = [
+      "2026-12-weekly-muscles",
+      "2026-12-progress-measures",
+      "2026-12-next-weight",
+      "2026-12-my-exercises",
+      "2026-12-supersets",
+      "2026-12-muscle-map",
+    ];
+    await startAs(page, [2026, 0, 15, 12], before);
+    await page.goto("/");
+    const sheet = page.getByRole("dialog", { name: "Novedades" });
+    await expect(sheet.getByRole("heading", { level: 3 })).toHaveText(["Modo gimnasio"]);
+    await noSidewaysScroll(page);
+    await sheet.getByRole("button", { name: "Cómo funciona: Modo gimnasio" }).click();
+    const help = page.getByRole("dialog", { name: "Modo gimnasio" });
+    await expect(help).toContainText("No puede bloquear los botones ni los gestos propios");
+    const close = help.getByRole("button", { name: "Cerrar" });
+    await close.scrollIntoViewIfNeeded();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await noSidewaysScroll(page);
+    await close.click();
+    await sheet.getByRole("button", { name: "Cerrar" }).click();
+    expect(await storedNews(page)).toEqual([...before, "2026-12-gym-mode"]);
+  });
+
   test("a returning device sees the entry it missed once; closed, it is gone after a reload", async ({
     page,
   }) => {
@@ -191,6 +224,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
       page,
       [2026, 0, 15, 12],
       [
+        "2026-12-gym-mode",
         "2026-12-weekly-muscles",
         "2026-12-progress-measures",
         "2026-12-next-weight",
@@ -223,6 +257,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await close.click();
     await expect(sheet).toHaveCount(0);
     expect(await storedNews(page)).toEqual([
+      "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-progress-measures",
       "2026-12-next-weight",
@@ -240,6 +275,7 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await page.getByRole("button", { name: "Novedades", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Novedades" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+      "Modo gimnasio",
       "Progreso y récords",
       "Subir el peso",
       "Mis ejercicios",
@@ -254,13 +290,13 @@ test.describe("What's new and How to use, en español at 320 px (feature-help T3
     await expect(page.getByRole("heading", { level: 1, name: "Perfil" })).toBeVisible();
   });
 
-  test("How to use lists the 16 topics and opens one", async ({ page }) => {
+  test("How to use lists the 17 topics and opens one", async ({ page }) => {
     await page.goto("/");
     await openTab(page, "Perfil");
     await page.getByRole("button", { name: "Cómo usar", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Cómo usar" })).toBeVisible();
     const topics = page.getByRole("main").getByRole("listitem");
-    await expect(topics).toHaveCount(16);
+    await expect(topics).toHaveCount(17);
     await expect(topics.first()).toContainText("Timers");
     await expect(topics.last()).toContainText("Idioma");
     await noSidewaysScroll(page);
