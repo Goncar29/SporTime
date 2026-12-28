@@ -487,6 +487,30 @@ describe("unlocked, and locked again (gym-mode S8)", () => {
     expect(cover()).toBeNull();
   });
 
+  it("turned off and on again during the same timer, it locks", async () => {
+    await open({ gymMode: true });
+    start();
+    unlock();
+    click("Turn off gym mode");
+    advance(1_000);
+    expect(locked()).toBe(false);
+    click("Gym mode");
+    expect(locked()).toBe(true);
+  });
+
+  it("turned off and on again during the same rest, it locks", async () => {
+    await open({ gymMode: true });
+    train();
+    click("Set done");
+    click("Set done");
+    unlock();
+    click("Turn off gym mode");
+    advance(1_000);
+    expect(locked()).toBe(false);
+    click("Gym mode");
+    expect(locked()).toBe(true);
+  });
+
   it("also while paused", async () => {
     await open({ gymMode: true });
     start();

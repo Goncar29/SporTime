@@ -116,11 +116,18 @@
 /* As big as fits in what the rest leaves; `--ems` is how wide its characters are in this font. */
 .clock {
   font-size: calc((100vw - 32px) / var(--ems));
-  font-size: min(100cqw / var(--ems), 100cqh / 0.8);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 0.8;
   letter-spacing: -0.01em;
+}
+
+/* Not as a second font-size above: with var() in it, a browser without cqw would keep that one and
+   then drop it, leaving small digits. */
+@supports (width: 1cqw) {
+  .clock {
+    font-size: min(100cqw / var(--ems), 100cqh / 0.8);
+  }
 }
 
 .next {

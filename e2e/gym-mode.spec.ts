@@ -194,9 +194,10 @@ for (const { width, height, isMobile } of SIZES) {
       // Too short.
       await hand.down(pause);
       await expect(cover(page)).toHaveAttribute("data-holding", "true");
-      await page.waitForTimeout(500);
+      // Far from the second, as a slow machine adds its own time.
+      await page.waitForTimeout(300);
       const progress = (await page.locator("[class*=progress]").boundingBox())!;
-      expect(progress.width / width).toBeGreaterThan(0.3);
+      expect(progress.width / width).toBeGreaterThan(0.2);
       expect(progress.width / width).toBeLessThan(0.95);
       await hand.up();
       await expect(cover(page)).toHaveAttribute("data-holding", "false");
