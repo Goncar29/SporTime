@@ -15,7 +15,11 @@ export const restInProgressKey = (userId: string) => `sportime.rest.${userId}`;
  * it. Erased with the rest of the account's data on this device when signing out or deleting the
  * account.
  */
-export function createLocalStorageTrainingInProgress(userId: string): TrainingInProgressStore {
+export function createLocalStorageTrainingInProgress(
+  userId: string,
+  /** `ended`: whether the account's session ended in another tab, so nothing is kept any more. */
+  { ended = () => false }: { ended?: () => boolean } = {},
+): TrainingInProgressStore {
   const key = trainingInProgressKey(userId);
   const restKey = restInProgressKey(userId);
   const eraseRest = () => {
@@ -43,6 +47,7 @@ export function createLocalStorageTrainingInProgress(userId: string): TrainingIn
       return training;
     },
     save(training) {
+      if (ended()) return;
       try {
         localStorage.setItem(key, JSON.stringify(training));
       } catch (error) {
@@ -72,6 +77,7 @@ export function createLocalStorageTrainingInProgress(userId: string): TrainingIn
       return null;
     },
     saveRest(rest) {
+      if (ended()) return;
       try {
         localStorage.setItem(restKey, JSON.stringify(rest));
       } catch (error) {

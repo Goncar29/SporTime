@@ -47,18 +47,20 @@ export interface ScreenAwake {
 }
 
 /**
- * The timer in progress, kept on this device while it goes on (gym-mode D1), so a page closed or
- * reloaded can offer to resume it. One per account: a new timer replaces it. Erased with the rest
- * of the account's data on this device when signing out or deleting the account. Never throws: a
- * timer not kept is only not offered again.
+ * The timers in progress, kept on this device while they go on (gym-mode D1), so a page closed or
+ * reloaded can offer to resume them. Each run is kept apart: a new one, here or in another tab,
+ * never replaces one still to be answered (D11). Erased with the rest of the account's data on this
+ * device when signing out or deleting the account. Never throws: a timer not kept is only not
+ * offered again.
  */
 export interface TimerInProgressStore {
-  /** The timer kept, or null when there is none or it cannot be read back whole. */
-  load(): KeptTimer | null;
-  /** Replaces the timer kept. */
+  /** The timers kept, the oldest first; one that cannot be read back whole is dropped. */
+  loadAll(): KeptTimer[];
+  /** Keeps a timer, replacing only what was kept of the same one. */
   save(kept: KeptTimer): void;
-  /** Forgets the timer kept; given an id, only when it is that one. */
-  erase(id?: string): void;
+  erase(id: string): void;
+  /** Forgets every timer of the account. */
+  eraseAll(): void;
   /** Says that this page runs that timer, until the returned function is called or it closes. */
   hold(id: string): () => void;
   /**
@@ -66,6 +68,6 @@ export interface TimerInProgressStore {
    * function that stops waiting.
    */
   whenFree(id: string, onFree: () => void): () => void;
-  /** Calls `listener` when another tab changes the timer kept. Returns the unsubscribe function. */
+  /** Calls `listener` when another tab changes a timer kept. Returns the unsubscribe function. */
   subscribe(listener: () => void): () => void;
 }

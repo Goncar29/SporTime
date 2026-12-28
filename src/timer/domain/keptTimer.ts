@@ -12,6 +12,8 @@ export interface KeptTimer {
   id: string;
   /** Of the page that runs it, so another one can tell that it was taken over meanwhile (D6). */
   page: string;
+  /** When this run started: the oldest is offered first (D11). */
+  startedAt: number;
   config: WorkoutConfig;
   session: Session;
   /** When it finished, once it has; it is then only waiting to be in the history. */
@@ -95,14 +97,14 @@ function readSession(raw: unknown, timeline: Timeline): Session | null {
  */
 export function parseKeptTimer(raw: unknown): KeptTimer | null {
   if (!isRecord(raw)) return null;
-  const { id, page, finishedAt } = raw;
-  if (!isId(id) || !isId(page)) return null;
+  const { id, page, startedAt, finishedAt } = raw;
+  if (!isId(id) || !isId(page) || !isTimestamp(startedAt)) return null;
   const config = readConfig(raw.config);
   if (config === null) return null;
   const session = readSession(raw.session, buildTimeline(config));
   if (session === null) return null;
   if (session.status !== "finished") {
-    return finishedAt === undefined ? { id, page, config, session } : null;
+    return finishedAt === undefined ? { id, page, startedAt, config, session } : null;
   }
-  return isTimestamp(finishedAt) ? { id, page, config, session, finishedAt } : null;
+  return isTimestamp(finishedAt) ? { id, page, startedAt, config, session, finishedAt } : null;
 }

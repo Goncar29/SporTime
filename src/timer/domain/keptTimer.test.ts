@@ -14,6 +14,7 @@ import {
 const running = (mode: WorkoutMode = "tabata"): KeptTimer => ({
   id: "run-1",
   page: "page-1",
+  startedAt: 90_000,
   config: defaultConfig(mode),
   session: {
     status: "running",
@@ -84,6 +85,7 @@ describe("reading a kept timer back (gym-mode D1)", () => {
     ["an id that is no document id", { ...running(), id: "a/b" }],
     ["an empty id", { ...running(), id: "" }],
     ["no page", { ...running(), page: 3 }],
+    ["no start", { ...running(), startedAt: undefined }],
     ["an unknown mode", { ...running(), config: { ...defaultConfig("tabata"), mode: "x" } }],
     // `parseConfig` alone would clamp or fill these in, and the timer would come back another one.
     ["a setting out of range", { ...running(), config: { ...running().config, rounds: 500 } }],

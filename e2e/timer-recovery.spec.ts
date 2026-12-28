@@ -1,9 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { openTab } from "./helpers";
 
-/** Where the fake signed-in user's timer in progress is kept (see fakeAuthGateway). */
-const KEY = "sportime.timer.e2e-user";
-const kept = (page: Page) => page.evaluate((key) => localStorage.getItem(key), KEY);
+/** What this device keeps in progress for the fake signed-in user (see fakeAuthGateway). */
+const kept = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage).filter((key) =>
+      /^sportime\.(timer#[^.]+|training|rest)\.e2e-user$/.test(key),
+    ),
+  );
 
 /** A Wednesday, on the device's clock. */
 const at = (time: string) => new Date(`2026-06-10T${time}`);
@@ -37,7 +41,7 @@ test("a running timer comes back where it should be after the page is closed (gy
   // It goes on and is recorded as always, once.
   await page.clock.runFor(215_000);
   await expect(page.getByRole("region", { name: "Workout complete" })).toContainText("03:50");
-  expect(await kept(page)).toBeNull();
+  expect(await kept(page)).toEqual([]);
   await page.getByRole("button", { name: "New workout" }).click();
   await openTab(page, "History");
   await expect(sessions(page)).toHaveCount(1);
@@ -107,15 +111,69 @@ test("a timer running in a tab is offered in another only once that tab closes (
   await expect(other.getByRole("timer")).toBeVisible();
 });
 
-test("signing out erases the kept timer from this device (gym-mode D1)", async ({ page }) => {
+test("signing out erases every kept timer from this device (gym-mode D1, D11)", async ({
+  page,
+}) => {
   await startTimer(page, /^Stopwatch/);
-  expect(await kept(page)).not.toBeNull();
+  await page.reload();
+  // Another one, with the first still to be answered.
+  await page.getByRole("button", { name: /^Tabata/ }).click();
+  await page.getByRole("button", { name: /^Start/ }).click();
   await page.reload();
   await expect(page.getByRole("region", { name: /^Resume your stopwatch/ })).toBeVisible();
+  expect(await kept(page)).toHaveLength(2);
   await openTab(page, "Profile");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
-  await expect.poll(() => kept(page).catch(() => "loading")).toBeNull();
+  await expect.poll(() => kept(page).catch(() => "loading")).toEqual([]);
+});
+
+test("nothing in progress is kept after a sign-out in another tab (gym-mode D12)", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const exercises = [{ name: "Bench press", repsMin: 8, restSeconds: 90 }];
+    const push = { id: "push", name: "Push", createdAt: 1, stages: [{ exercises }] };
+    localStorage.setItem("sportime.fakeRoutines.e2e-user", JSON.stringify([push]));
+  });
+  await page.goto("/");
+  await openTab(page, "Profile");
+  await page.getByRole("button", { name: "Routines", exact: true }).click();
+  await page.getByRole("button", { name: /^\u2068Push\u2069 / }).click();
+  await page.getByRole("button", { name: "Train \u2068Push\u2069" }).click();
+  await page.getByRole("button", { name: "Set done" }).click();
+  expect(await kept(page)).toHaveLength(2);
+  // What the other tab leaves, before this one is told and reloads: a tab hears only of others.
+  await page.evaluate(() => {
+    localStorage.setItem("sportime.signedOut", "elsewhere");
+    for (const kind of ["training", "rest"]) localStorage.removeItem(`sportime.${kind}.e2e-user`);
+  });
+  await page.getByRole("button", { name: "Set done" }).click();
+  await expect(page.getByRole("list", { name: "Sets done" }).getByRole("listitem")).toHaveCount(2);
+  expect(await kept(page)).toEqual([]);
+});
+
+test("a workout that ended while closed is still asked about after another timer (gym-mode D11)", async ({
+  page,
+}) => {
+  await page.clock.install({ time: at("18:38:00") });
+  await startTimer(page, /^Tabata/);
+  await page.goto("about:blank");
+  await page.clock.fastForward("01:20:00");
+  await startTimer(page, /^Stopwatch/);
+  await page.clock.fastForward(5_000);
+  await page.reload();
+  const question = page.getByRole("region", { name: /^Your Tabata finished at 6:42\sPM\./ });
+  await question.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(phase(page, "History")).toBeVisible();
+  await expect(sessions(page)).toHaveCount(1);
+  // Then the other one, one at a time; a real tap, which the shield of a double one lets through.
+  const next = page.getByRole("region", { name: /^Resume your stopwatch\?/ });
+  await expect(next).toBeVisible();
+  await expect(question).toHaveCount(0);
+  await page.clock.runFor(500);
+  await next.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByRole("timer")).toHaveText(/^00:0\d$/);
 });
 
 test.describe("in Spanish", () => {

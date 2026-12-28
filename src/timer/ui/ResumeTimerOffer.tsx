@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type Ref } from "react";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 // One look for what is offered back when the app starts.
@@ -12,6 +12,8 @@ import { activeElapsedMs } from "../domain/session";
 const TICK_MS = 1_000;
 
 interface ResumeTimerOfferProps {
+  /** The whole offer, to give it the focus. */
+  ref?: Ref<HTMLElement>;
   timer: KeptTimer;
   clock: Clock;
   /** Each answer is told of the timer offered. */
@@ -28,6 +30,7 @@ interface ResumeTimerOfferProps {
  * it ended. Discarding one that can go on asks first, as with a training.
  */
 export function ResumeTimerOffer({
+  ref,
   timer,
   clock,
   onResume,
@@ -77,7 +80,7 @@ export function ResumeTimerOffer({
         : t.resumePausedTimerOffer(name, reached);
 
   return (
-    <section className={styles.offer} aria-labelledby={`${id}-text`}>
+    <section ref={ref} tabIndex={-1} className={styles.offer} aria-labelledby={`${id}-text`}>
       <p id={`${id}-text`} className={styles.text}>
         {text}
       </p>

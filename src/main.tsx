@@ -193,7 +193,9 @@ async function createStoresFactory(
           blocked,
         }),
         seenRoutines: seenRoutinesFor(userId),
-        trainingInProgress: trainingInProgressFor(userId),
+        trainingInProgress: trainingInProgressFor(userId, {
+          ended: signOutSignal.signedOutSinceLoad,
+        }),
         timerInProgress: timerInProgressFor(userId, {
           locks: locksHere(),
           ended: signOutSignal.signedOutSinceLoad,
@@ -328,9 +330,12 @@ async function createStoresFactory(
     // Which received routines were seen: on this device only, erased with its other data.
     const seenRoutines = createLocalStorageSeenRoutines(userId);
     // The training in progress (T11, S13): on this device only, erased with its other data.
-    const trainingInProgress = createLocalStorageTrainingInProgress(userId);
-    // The timer in progress (gym-mode D1), the same way; its lock tells the account's other tabs
-    // that it runs here (D6).
+    // Nothing writes it any more once another tab ended the account's session (gym-mode D12).
+    const trainingInProgress = createLocalStorageTrainingInProgress(userId, {
+      ended: signOutSignal.signedOutSinceLoad,
+    });
+    // The timers in progress (gym-mode D1), the same way; a lock tells the account's other tabs
+    // which ones run here (D6).
     const timerInProgress = createLocalStorageTimerInProgress(userId, {
       locks: browserLocks(),
       ended: signOutSignal.signedOutSinceLoad,
@@ -339,7 +344,7 @@ async function createStoresFactory(
     const eraseOnDevice = () => {
       seenRoutines.erase();
       trainingInProgress.erase();
-      timerInProgress.erase();
+      timerInProgress.eraseAll();
     };
     const identity = createFirebaseAccountIdentity(userId);
     // Changes wait while another tab signs out, and are refused once it did (or none without Web Locks).

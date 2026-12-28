@@ -34,7 +34,7 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
 ## Tasks
 
 - [x] T1 (S4, S6, S10, D1-D6) Keep a running timer and rest across the app being closed; offer, resume, save or discard; sign-out, privacy, help text, README, e2e. Route: worker, test-first. Commit: the one that holds L6
-- [ ] T1b (S4, S6, D11, D12) Follow-ups of the native review of T1 (L7). Route: the same worker, test-first.
+- [x] T1b (S4, S6, D11, D12) Follow-ups of the native review of T1 (L7). Route: the same worker, test-first. Commit: the one that holds L8
 - [ ] T2 (S9) The screen stays on during the whole training. Route: parent, after T1, test-first.
 - [ ] T3 (S2, S3, S7, S8, S10, D7-D9) Gym mode for the timer and the rest, its setting, help, What's new, README, e2e. Route: worker, after T2, test-first.
 - [ ] T4 (S5) Independent verify, native review if due, pruebas, evidence at phone size, PR. Route: parent.
@@ -56,3 +56,7 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
   - RED: 67 tests in all. 29 rules broken on purpose, all caught. Checks reported: vp check clean, unit 3685/3685, e2e 143/143, emulator 104 of 105: muscle-corrections.spec.ts:115 reloads offline before the service worker is ready, and fails on the base commit as well (6 of 24 runs).
   - Known limits: one timer is kept per account, so a new one replaces an offer not answered; a page only suspended, not closed, still records the time of return as its end, as before.
 - L7 (2026-12-27): Native review of 40e8456 (risk, resilience, reliability): approved, with 4 warnings and 1 suggestion, none blocking: a new timer, or one in another tab, replaces the only copy kept, also one waiting for "save it?" (R1-001, R3-001, R4-001); the rest can be written after a sign-out in another tab (R3-002); an unreadable timer is dropped without a trace (R4-002). All to be fixed in T1b, as losing one unasked goes against S6.
+- L8 (2026-12-28): T1b by the same worker, cut once by a restart of the app that runs it and resumed; its code read by the parent.
+  - A key per run and account; the next offer comes after an answer or on leaving a timer. Resumed ones keep their place in the order.
+  - RED: 11 app tests and the privacy text. The store's tests were written with the code, so mutations prove them: 24 rules broken, one not caught at first and now tested.
+  - Checks reported, all after the cut: vp check clean; unit 3696/3696 on a second run, the first having a 5 s timeout in HistoryScreen.test.tsx:444, untouched here, which then passed 3 of 3 alone; e2e 145/145; emulator signOut, account and created-removals 45/45.

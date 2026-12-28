@@ -58,10 +58,14 @@ it("the privacy notice tells that this device keeps whether the welcome tour was
   );
 });
 
-it("the privacy notice names the timer and the rest this device keeps, erased on sign-out (gym-mode D1, D5)", () => {
+it("the privacy notice names the timers and the rest this device keeps, erased on sign-out (gym-mode D1, D5)", () => {
   const [en, es] = [MESSAGES.en, MESSAGES.es].map((t) => t.privacySections[2]?.body ?? "");
-  expect(en).toContain("the timer in progress, the training in progress and its rest");
+  expect(en).toContain(
+    "the timers in progress or waiting for your answer, the training in progress and its rest",
+  );
   expect(en).toContain("All of it is erased from this device when you sign out");
-  expect(es).toContain("el timer en curso, el entrenamiento en curso y su descanso");
+  expect(es).toContain(
+    "los timers en curso o que esperan tu respuesta, el entrenamiento en curso y su descanso",
+  );
   expect(es).toContain("Todo eso se borra de este dispositivo al cerrar sesión");
 });

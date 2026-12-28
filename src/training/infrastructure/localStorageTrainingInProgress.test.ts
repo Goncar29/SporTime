@@ -160,3 +160,17 @@ describe("the rest kept apart from the training (gym-mode D5)", () => {
     expect(warn).toHaveBeenCalled();
   });
 });
+
+it("keeps neither the training nor its rest once the account's session ended in another tab (gym-mode D12)", () => {
+  let ended = false;
+  const kept = createLocalStorageTrainingInProgress("u1", { ended: () => ended });
+  const rest = { routineId: "r1", trainingStartedAt: 1_000, seconds: 90, startedAt: 5_000 };
+  kept.save(training);
+  kept.saveRest(rest);
+  expect(localStorage).toHaveLength(2);
+  kept.erase();
+  ended = true;
+  kept.save(training);
+  kept.saveRest(rest);
+  expect(localStorage).toHaveLength(0);
+});

@@ -60,6 +60,7 @@ import type { StoreFailureKind } from "../shared/domain/storeFailure";
 import { downloadInBrowser, type DownloadFile } from "../shared/ui/downloadFile";
 import { LazyLoadBoundary, retryableLazy } from "../shared/ui/LazyLoadBoundary";
 import { reportStoreFailure, storeFailureMessage, whyUnmade } from "../shared/ui/storeFailure";
+import { TapShield } from "../shared/ui/TapShield";
 import { useLiveList } from "../shared/ui/useLiveList";
 import { mayBeOlder, useNewestList } from "../shared/ui/useNewestList";
 import type {
@@ -79,7 +80,7 @@ import { parseSoundSettings } from "../timer/domain/soundSettings";
 import { ResumeTimerOffer } from "../timer/ui/ResumeTimerOffer";
 import { TimerScreen } from "../timer/ui/TimerScreen";
 import { spokenPhrase } from "../timer/ui/spokenPhrase";
-import { useKeptTimer } from "../timer/ui/useKeptTimer";
+import { useKeptTimers } from "../timer/ui/useKeptTimers";
 import type { RoutineSessionDraft } from "../history/domain/routineSession";
 import type { TrainingInProgressStore } from "../training/application/ports";
 import { restTimeline, startTraining, type Training } from "../training/domain/training";
@@ -102,7 +103,7 @@ import { WorkoutSetup } from "../workouts/ui/WorkoutSetup";
 import { useHoldUpdates } from "../update/ui/UpdateProvider";
 import styles from "./App.module.css";
 import { TabBar, type Tab } from "./TabBar";
-import { focusHeadingIfLost, useHeadingFocus } from "../shared/ui/useHeadingFocus";
+import { focusHeadingIfLost, focusIsLost, useHeadingFocus } from "../shared/ui/useHeadingFocus";
 
 export interface TimerDependencies {
   clock: Clock;
@@ -176,7 +177,7 @@ interface AppProps {
    */
   trainingInProgress?: TrainingInProgressStore;
   /**
-   * The timer in progress, kept on this device so a reload can offer it back (gym-mode S4, D1);
+   * The timers in progress, kept on this device so a reload can offer them back (gym-mode S4, D1);
    * without it, nothing is kept.
    */
   timerInProgress?: TimerInProgressStore;
@@ -324,12 +325,16 @@ export function App({
   const [resumable, setResumable] = useState(() => trainingInProgress?.load() ?? null);
   /** The rest of the training resumed, going on where it should be (gym-mode D5). */
   const [resumedRest, setResumedRest] = useState<TimerController | null>(null);
-  /** A timer kept on the device that no page runs (gym-mode S4), offered back the same way. */
-  const keptTimer = useKeptTimer(timerInProgress);
-  // The offer goes with the button that answered it, whose focus goes to the screen's heading.
+  /** The timers kept on the device that no page runs (gym-mode S4, D11), offered back one by one. */
+  const keptTimers = useKeptTimers(timerInProgress);
+  // The offer goes with the button that answered it, whose focus goes to the next one, which comes
+  // before the screen's heading, or to that heading.
   const [timersAnswered, setTimersAnswered] = useState(0);
+  const timerOffer = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (timersAnswered > 0) focusHeadingIfLost();
+    if (timersAnswered === 0 || !focusIsLost()) return;
+    if (timerOffer.current) timerOffer.current.focus();
+    else focusHeadingIfLost();
   }, [timersAnswered]);
   // Read without forgetting it, so a second render (StrictMode) still finds it; forgotten below.
   const [addEmail, setAddEmail] = useState(() => pendingAdd?.read() ?? null);
@@ -470,7 +475,7 @@ export function App({
   const tour = useWelcomeTour({
     accountCreatedAt,
     clock: timer.clock,
-    waits: busy || resumable !== null || keptTimer.waits || ADDING_SCREENS.includes(screen),
+    waits: busy || resumable !== null || keptTimers.waits || ADDING_SCREENS.includes(screen),
   });
   /** The screen shown now; null under a running workout or a training. */
   const screenShown = useRef<Screen | null>(screen);
@@ -577,7 +582,8 @@ export function App({
       initial: resumed?.session,
     });
     const keeper =
-      timerInProgress && keepTimer({ controller, config, store: timerInProgress, resumed });
+      timerInProgress &&
+      keepTimer({ controller, config, store: timerInProgress, clock: timer.clock, resumed });
     recordFinishedSessions({
       controller,
       config,
@@ -589,8 +595,6 @@ export function App({
     // Started inside the click handler because browsers only unlock audio during a user gesture.
     if (resumed) controller.goOn();
     else controller.start();
-    // One kept from before was resumed, or replaced by this one.
-    keptTimer.clear();
     setActive({ mode: config.mode, timeline, controller, keeper });
   };
 
@@ -598,8 +602,8 @@ export function App({
     active?.controller.dispose();
     active?.keeper?.leave();
     setActive(null);
-    // Another tab's may be kept since.
-    keptTimer.read();
+    // Those still to be answered are offered again (D11).
+    keptTimers.read();
   };
 
   /** Puts a timer kept on the device that finished in the history, then forgets it (gym-mode D3). */
@@ -615,24 +619,25 @@ export function App({
       reportSessionFailure(error);
     });
   };
-  const keptFinished = keptTimer.timer?.finishedAt === undefined ? null : keptTimer.timer;
+  const { cutShort, recorded: recordedKept } = keptTimers;
   const recordKeptNow = useRef(recordKept);
   useEffect(() => {
     recordKeptNow.current = recordKept;
   });
-  const { clear: clearKeptTimer } = keptTimer;
   useEffect(() => {
-    // It finished, or was answered to be saved, and the app closed before the history had it: it is
-    // not asked about again.
-    if (keptFinished?.finishedAt === undefined || blocked) return;
-    recordKeptNow.current(keptFinished, keptFinished.finishedAt);
-    clearKeptTimer();
-  }, [keptFinished, blocked, clearKeptTimer]);
+    // They finished, or were answered to be saved, and the app closed before the history had them:
+    // they are not asked about again.
+    if (cutShort.length === 0 || blocked) return;
+    cutShort.forEach((kept) => {
+      if (kept.finishedAt !== undefined) recordKeptNow.current(kept, kept.finishedAt);
+    });
+    recordedKept(cutShort);
+  }, [cutShort, blocked, recordedKept]);
 
   /** Answers the offer of a kept timer, unless another tab did or resumed it meanwhile (D6). */
   const answerKeptTimer = (offered: KeptTimer, answer: () => void) => {
-    if (keptTimer.isStill(offered)) answer();
-    else keptTimer.read();
+    if (keptTimers.isStill(offered)) answer();
+    keptTimers.read();
   };
   const saveKeptTimer = (offered: KeptTimer) => {
     const finished = finishKept(offered);
@@ -640,13 +645,11 @@ export function App({
     // Kept as answered first: closed before the history has it, the next start only records it.
     timerInProgress?.save(finished);
     recordKept(finished, finished.finishedAt);
-    keptTimer.clear();
     setTimersAnswered((times) => times + 1);
     setScreen("history");
   };
   const discardKeptTimer = ({ id }: KeptTimer) => {
     timerInProgress?.erase(id);
-    keptTimer.clear();
     setTimersAnswered((times) => times + 1);
   };
 
@@ -1369,10 +1372,12 @@ export function App({
   return (
     <>
       <div className={styles.withTabs} inert={blocked}>
-        {keptTimer.timer !== null && keptFinished === null && (
+        {keptTimers.offered && (
           <ResumeTimerOffer
-            key={keptTimer.timer.id}
-            timer={keptTimer.timer}
+            // One not answered never leaves anything, such as its dialog, to the next.
+            key={keptTimers.offered.id}
+            ref={timerOffer}
+            timer={keptTimers.offered}
             clock={timer.clock}
             onResume={(offered) => {
               answerKeptTimer(offered, () => {
@@ -1392,6 +1397,8 @@ export function App({
             }}
           />
         )}
+        {/* The next offer comes up right where the last one was tapped. */}
+        {timersAnswered > 0 && <TapShield key={`answered-${timersAnswered}`} />}
         {resumable && (
           <ResumeTrainingOffer
             training={resumable}
@@ -1411,7 +1418,7 @@ export function App({
           in the start that shows the welcome tour, which goes first (welcome-tour D5).
         */}
         <WhatsNew
-          paused={busy || resumable !== null || keptTimer.waits || tour.holdsNews}
+          paused={busy || resumable !== null || keptTimers.waits || tour.holdsNews}
           accountCreatedAt={accountCreatedAt}
         />
         {tour.shown && (

@@ -21,7 +21,9 @@ import { App } from "./App";
  * A timer and a rest that the closed app does not lose (gym-mode T1): the app started again over
  * the same storage, as after the phone closed it.
  */
-const KEY = "sportime.timer.test";
+/** Every timer this account keeps on the device, as written: one key each (D11). */
+const keptKeys = () =>
+  Object.keys(localStorage).filter((key) => /^sportime\.timer(#[^.]*)?\.test$/.test(key));
 const REST_KEY = "sportime.rest.test";
 /** 18:38 on Wednesday 10 June 2026, on this device. */
 const START = new Date(2026, 5, 10, 18, 38).getTime();
@@ -216,7 +218,7 @@ describe("a timer still going on when the app is opened again (gym-mode S4, S10)
     const session = { finishedAt: now, activeMs: 7_225_000, marks: 2 };
     expect(log.add).toHaveBeenCalledOnce();
     expect(await stored()).toEqual([expect.objectContaining(session)]);
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
   });
 
   it("keeps the phases skipped, which never count as trained", async () => {
@@ -287,7 +289,7 @@ describe("a timer still going on when the app is opened again (gym-mode S4, S10)
     advance(1_000);
     await settled();
     expect(log.add).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
     click("Go again");
     advance(15_000);
     await reopenAfter(1_000);
@@ -308,14 +310,14 @@ describe("a timer still going on when the app is opened again (gym-mode S4, S10)
     expect(dialog).toHaveAccessibleDescription("It won't be saved in your history.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(offer()).toBeInTheDocument();
-    expect(localStorage.getItem(KEY)).not.toBeNull();
+    expect(keptKeys()).toHaveLength(1);
 
     click("Discard");
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }),
     );
     expect(offer()).not.toBeInTheDocument();
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
     expect(document.activeElement).toBe(document.querySelector("main h1"));
     await reopenAfter(0);
     expect(offer()).not.toBeInTheDocument();
@@ -325,26 +327,71 @@ describe("a timer still going on when the app is opened again (gym-mode S4, S10)
   it("is forgotten on exit and once finished", async () => {
     await open();
     start();
-    expect(localStorage.getItem(KEY)).not.toBeNull();
+    expect(keptKeys()).toHaveLength(1);
     click("Pause");
     click("Exit");
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
     start();
     advance(TABATA_MS);
     await settled();
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
     click("New workout");
     expect(offer()).not.toBeInTheDocument();
     expect(await stored()).toHaveLength(1);
   });
 
-  it("is replaced by a new timer", async () => {
+  it("is offered again after a new timer started before answering, and both are kept", async () => {
     await open();
-    start();
-    await reopenAfter(10_000);
     start(/^Stopwatch/);
+    await reopenAfter(10_000);
+    start();
+    expect(keptKeys()).toHaveLength(2);
+    advance(5_000);
+    click("Pause");
+    click("Exit");
+    expect(offer()).toHaveTextContent("Resume your stopwatch? It is at 00:15.");
+    // The other one closed with the app: the oldest goes first.
+    start();
     await reopenAfter(3_000);
-    expect(offer()).toHaveTextContent("Resume your stopwatch? It is at 00:03.");
+    expect(screen.getAllByRole("region", { name: /^(Resume your|Your) / })).toHaveLength(1);
+    expect(offer()).toHaveTextContent("Resume your stopwatch? It is at 00:18.");
+    answer("Resume");
+    click("Finish");
+    await settled();
+    click("New workout");
+    expect(offer()).toHaveTextContent("Resume your Tabata?");
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it("one resumed and closed again is still the oldest", async () => {
+    await open();
+    start(/^Stopwatch/);
+    await reopenAfter(5_000);
+    start();
+    await reopenAfter(5_000);
+    answer("Resume");
+    await reopenAfter(5_000);
+    expect(offer()).toHaveTextContent("Resume your stopwatch? It is at 00:15.");
+  });
+
+  it("the next one is offered after each answer, the oldest first, and has the focus", async () => {
+    await open();
+    for (const mode of [/^Stopwatch/, /^AMRAP/, /^EMOM/]) {
+      start(mode);
+      await reopenAfter(20_000);
+    }
+    const names = ["stopwatch", "AMRAP", "EMOM"];
+    for (const name of names) {
+      expect(offer()).toHaveTextContent(`Resume your ${name}?`);
+      if (name !== "stopwatch") expect(offer()).toHaveFocus();
+      answer("Discard");
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }),
+      );
+    }
+    expect(offer()).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(document.querySelector("main h1"));
+    expect(keptKeys()).toEqual([]);
   });
 
   it("is offered beside a training, each on its own", async () => {
@@ -425,7 +472,7 @@ describe("a timer that ended while the app was closed (gym-mode S6, D3)", () => 
       },
     ]);
     expect(offer()).not.toBeInTheDocument();
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
     expect(screen.getByRole("heading", { level: 1, name: "History" })).toHaveFocus();
     // Nothing of what ended long ago is heard.
     expect(timer.cues.play).not.toHaveBeenCalled();
@@ -441,10 +488,72 @@ describe("a timer that ended while the app was closed (gym-mode S6, D3)", () => 
     expect(offer()).not.toBeInTheDocument();
     expect(document.activeElement).toBe(document.querySelector("main h1"));
     expect(log.add).not.toHaveBeenCalled();
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
     await reopenAfter(0);
     expect(offer()).not.toBeInTheDocument();
     expect(await stored()).toEqual([]);
+  });
+
+  it("is still asked about after starting, and finishing, a new timer without answering", async () => {
+    await ended();
+    start(/^For Time/);
+    advance(70_000);
+    // Closed with the new one running, and opened again.
+    await reopenAfter(1_000);
+    expect(offer()).toHaveTextContent(/^Your Tabata finished at 6:42\sPM\./);
+    answer("Save");
+    await settled();
+    expect(await stored()).toEqual([
+      expect.objectContaining({ finishedAt: START + TABATA_MS, activeMs: 230_000 }),
+    ]);
+    expect(offer()).toHaveTextContent("Resume your For Time?");
+    answer("Resume");
+    click("Finish");
+    await settled();
+    click("New workout");
+    expect(await stored()).toHaveLength(2);
+    expect(offer()).not.toBeInTheDocument();
+    expect(keptKeys()).toEqual([]);
+  });
+
+  it("two are asked about one by one, and a double tap answers only the first", async () => {
+    await open();
+    start();
+    await reopenAfter(60_000);
+    start(/^AMRAP/);
+    await reopenAfter(3_600_000);
+    expect(offer()).toHaveTextContent(/^Your Tabata finished/);
+    expect(document.querySelector("[class*=shield]")).not.toBeInTheDocument();
+    answer("Don't save");
+    expect(offer()).toHaveTextContent(/^Your AMRAP finished/);
+    // What takes the second tap, which would press what is there now.
+    expect(document.querySelector("[class*=shield]")).toBeInTheDocument();
+    answer("Save");
+    await settled();
+    expect(await stored()).toEqual([
+      expect.objectContaining({ config: expect.objectContaining({ mode: "amrap" }) as unknown }),
+    ]);
+  });
+
+  it("every one whose recording was cut short is recorded, once each, without asking", async () => {
+    const neverHeld = { ...createFakeHistoryLog("test"), add: () => new Promise<void>(() => {}) };
+    await open({ history: neverHeld });
+    for (const seconds of [30, 40]) {
+      start(/^For Time/);
+      advance(10_000 + seconds * 1_000);
+      click("Finish");
+      await settled();
+      await reopenAfter(1_000, { history: neverHeld });
+    }
+    // One more, unanswered, does not hold them.
+    start(/^Stopwatch/);
+    const { log } = await reopenAfter(1_000, { strict: true });
+    expect(log.add).toHaveBeenCalledTimes(2);
+    expect((await stored()).map(({ activeMs }) => activeMs).sort((a, b) => a - b)).toEqual([
+      30_000, 40_000,
+    ]);
+    expect(offer()).toHaveTextContent("Resume your stopwatch?");
+    expect(keptKeys()).toHaveLength(1);
   });
 
   it("says the day when it was not today", async () => {
@@ -515,22 +624,23 @@ describe("a timer that ended while the app was closed (gym-mode S6, D3)", () => 
 
   it("is saved once though the app closes before the kept timer is erased", async () => {
     await ended();
-    const saved = localStorage.getItem(KEY)!;
+    const [key] = keptKeys();
+    const saved = localStorage.getItem(key!)!;
     // Closed right after the session is held: the erase never came.
     const erase = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => undefined);
     answer("Save");
     await settled();
     erase.mockRestore();
     expect(await stored()).toHaveLength(1);
-    expect(localStorage.getItem(KEY)).not.toBeNull();
+    expect(keptKeys()).toHaveLength(1);
 
     await reopenAfter(1_000);
     expect(offer()).not.toBeInTheDocument();
     expect(await stored()).toEqual([expect.objectContaining({ finishedAt: START + TABATA_MS })]);
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
 
     // And if not even the tap was kept, it is asked again and is still the same session.
-    localStorage.setItem(KEY, saved);
+    localStorage.setItem(key!, saved);
     await reopenAfter(1_000);
     answer("Save");
     await settled();
@@ -549,7 +659,7 @@ describe("a timer that ended while the app was closed (gym-mode S6, D3)", () => 
     expect(await stored()).toEqual([
       expect.objectContaining({ finishedAt: START + TABATA_MS, activeMs: 230_000 }),
     ]);
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
   });
 
   it("one that finished with the app open is not lost either, nor asked about", async () => {
@@ -566,7 +676,7 @@ describe("a timer that ended while the app was closed (gym-mode S6, D3)", () => 
     expect(await stored()).toEqual([
       expect.objectContaining({ finishedAt, activeMs: 60_000, marks: 1 }),
     ]);
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(keptKeys()).toEqual([]);
   });
 
   it("says so when the session could not be saved", async () => {
@@ -583,14 +693,15 @@ describe("a timer that ended while the app was closed (gym-mode S6, D3)", () => 
 });
 
 describe("what is kept cannot break the app (gym-mode D1)", () => {
-  it("drops what it cannot read, without a word", async () => {
+  it("drops what it cannot read, without a word on screen", async () => {
     const errors = vi.spyOn(console, "error");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
     for (const raw of ["not json", '{"routine":"Push"}', '{"id":"x","config":{"mode":"tabata"}}']) {
-      localStorage.setItem(KEY, raw);
+      localStorage.setItem("sportime.timer#x.test", raw);
       await reopenAfter(0);
       expect(offer()).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^Start/ })).toBeInTheDocument();
-      expect(localStorage.getItem(KEY)).toBeNull();
+      expect(keptKeys()).toEqual([]);
     }
     expect(errors).not.toHaveBeenCalled();
   });
@@ -615,12 +726,28 @@ describe("what is kept cannot break the app (gym-mode D1)", () => {
     expect(add).toHaveBeenCalledOnce();
   });
 
+  it("a full storage does not cost the ones already kept", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await open();
+    start(/^Stopwatch/);
+    await reopenAfter(5_000);
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    start();
+    advance(5_000);
+    click("Pause");
+    click("Exit");
+    full.mockRestore();
+    expect(offer()).toHaveTextContent("Resume your stopwatch? It is at 00:10.");
+  });
+
   it("another account never sees it", async () => {
     await open();
     start();
     await reopenAfter(10_000, { store: createLocalStorageTimerInProgress("other") });
     expect(offer()).not.toBeInTheDocument();
-    expect(localStorage.getItem(KEY)).not.toBeNull();
+    expect(keptKeys()).toHaveLength(1);
   });
 });
 
@@ -628,7 +755,7 @@ describe("two tabs (gym-mode D6)", () => {
   const storeOf = (locks?: Locks) => createLocalStorageTimerInProgress("test", { locks });
   /** What the browser tells the other tabs. */
   const tellTabs = async () => {
-    window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "sportime.timer#any.test" }));
     await settled();
   };
   const offerIn = ({ view }: { view: ReturnType<typeof within> }) =>
@@ -695,13 +822,69 @@ describe("two tabs (gym-mode D6)", () => {
     await settled();
     // A browser may show a tab what another wrote a moment late: here, the erase.
     const late = storeOf(locks);
-    const two = await open({ store: { ...late, load: () => finished ?? late.load() } });
+    const two = await open({
+      store: { ...late, loadAll: () => (finished ? [finished] : late.loadAll()) },
+    });
     advance(TABATA_MS);
     await settled();
     await tellTabs();
     expect(one.log.add).toHaveBeenCalledOnce();
     expect(two.log.add).not.toHaveBeenCalled();
     expect(offerIn(two)).not.toBeInTheDocument();
+  });
+
+  it("two timers in two tabs: the older one finishing leaves the other's copy", async () => {
+    const locks = createFakeLockManager();
+    const one = await open({ store: storeOf(locks) });
+    tap(one, /^Tabata/);
+    tap(one, /^Start/);
+    await settled();
+    advance(5_000);
+    const two = await open({ store: storeOf(locks) });
+    tap(two, /^Stopwatch/);
+    tap(two, /^Start/);
+    await tellTabs();
+    advance(TABATA_MS);
+    await settled();
+    await tellTabs();
+    expect(await stored()).toHaveLength(1);
+    expect(one.view.getByRole("heading", { level: 1, name: "Done!" })).toBeInTheDocument();
+    tap(one, "New workout");
+    // It is still running in the other tab.
+    expect(offerIn(one)).not.toBeInTheDocument();
+    cleanup();
+    await open({ store: storeOf() });
+    expect(offer()).toHaveTextContent("Resume your stopwatch? It is at 04:00.");
+  });
+
+  it("the oldest running in another tab, the next one is offered", async () => {
+    await open({ store: storeOf() });
+    start(/^Stopwatch/);
+    await reopenAfter(5_000, { store: storeOf() });
+    start(/^AMRAP/);
+    cleanup();
+    now += 5_000;
+    const locks = createFakeLockManager();
+    const one = await open({ store: storeOf(locks) });
+    expect(offerIn(one)).toHaveTextContent("Resume your stopwatch?");
+    tap(one, "Resume");
+    const two = await open({ store: storeOf(locks) });
+    expect(offerIn(two)).toHaveTextContent("Resume your AMRAP?");
+  });
+
+  it("what another tab does with its timer leaves an offer being answered as it is", async () => {
+    await open({ store: storeOf() });
+    start(/^Stopwatch/);
+    cleanup();
+    now += 5_000;
+    const locks = createFakeLockManager();
+    const one = await open({ store: storeOf(locks) });
+    tap(one, "Discard");
+    const other = storeOf(locks);
+    other.save({ ...other.loadAll()[0]!, id: "another", startedAt: now });
+    other.hold("another");
+    await tellTabs();
+    expect(screen.getByRole("alertdialog", { name: "Discard this timer?" })).toBeInTheDocument();
   });
 
   it("offered in both, the one that resumes it takes it from the other", async () => {

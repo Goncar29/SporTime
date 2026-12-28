@@ -64,7 +64,7 @@ export interface UserStores {
    */
   trainingInProgress?: TrainingInProgressStore;
   /**
-   * The timer in progress, kept on this device and erased with it on sign-out (gym-mode D1); none
+   * The timers in progress, kept on this device and erased with it on sign-out (gym-mode D1); none
    * where a timer is not kept.
    */
   timerInProgress?: TimerInProgressStore;

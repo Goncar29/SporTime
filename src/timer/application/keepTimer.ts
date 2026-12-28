@@ -1,13 +1,14 @@
 import type { WorkoutConfig } from "../../workouts/domain/workout";
 import type { KeptTimer } from "../domain/keptTimer";
 import type { Session } from "../domain/session";
-import type { TimerInProgressStore } from "./ports";
+import type { Clock, TimerInProgressStore } from "./ports";
 import type { TimerController } from "./timerController";
 
 interface Dependencies {
   controller: TimerController;
   config: WorkoutConfig;
   store: TimerInProgressStore;
+  clock: Clock;
   /** The timer kept that the controller goes on with; without it, a new one. */
   resumed?: KeptTimer | undefined;
 }
@@ -39,9 +40,16 @@ const isGoingOn = ({ status }: Session) => status === "running" || status === "p
  * skips or marks, never on each tick, as its settings and session tell where it is at any time.
  * Each run has an id of its own, "Go again" too.
  */
-export function keepTimer({ controller, config, store, resumed }: Dependencies): TimerKeeper {
+export function keepTimer({
+  controller,
+  config,
+  store,
+  clock,
+  resumed,
+}: Dependencies): TimerKeeper {
   const page = newId();
   let id = "";
+  let startedAt = 0;
   let last: Session | null = null;
   let letGo: () => void = () => undefined;
 
@@ -53,11 +61,13 @@ export function keepTimer({ controller, config, store, resumed }: Dependencies):
     if (!isGoingOn(session)) return;
     if (begins) {
       letGo();
-      id = id === "" && resumed ? resumed.id : newId();
+      const kept = id === "" ? resumed : undefined;
+      id = kept?.id ?? newId();
+      startedAt = kept?.startedAt ?? clock.now();
       // Before it is written, so another tab told of it already finds it running here (D6).
       letGo = store.hold(id);
     }
-    store.save({ id, page, config, session });
+    store.save({ id, page, startedAt, config, session });
   };
 
   controller.subscribe(keep);
@@ -67,7 +77,7 @@ export function keepTimer({ controller, config, store, resumed }: Dependencies):
   return {
     finish(finishedAt) {
       const run = { id, letGo };
-      store.save({ id, page, config, session: controller.getSession(), finishedAt });
+      store.save({ id, page, startedAt, config, session: controller.getSession(), finishedAt });
       return {
         id: run.id,
         onHeld() {
