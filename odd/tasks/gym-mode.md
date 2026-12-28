@@ -11,11 +11,30 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
 - S4. If the phone closes the app with a timer or a rest running (user's choice): "Sí, incluirlo (recomendado)": "Primero lo reproduzco; si se confirma, se recupera con el tiempo correcto al volver".
 - S5. User, standing rule: "cuando veas que los test salen en verdes no confies, hay que tener evidencia de que todo salga correctamente".
 
+- S6. A timer that reached its end while the app was closed (user's choice): "Preguntar si guardarlo (recomendado)": "\"Tu Tabata terminó a las 18:42. ¿Guardarlo en el historial?\"".
+- S7. Entering gym mode (user's choice): "Un botón, y recuerda tu elección (recomendado)": "Lo tocás una vez y los próximos temporizadores y descansos ya se abren así".
+- S8. Leaving it to pause or exit (user's choice): "Mantener apretado 1 segundo (recomendado)": "Difícil de activar sin querer y fácil con las manos transpiradas". The question said: "En modo gimnasio los toques no hacen nada."
+- S9. The screen between sets (user's choice): "Sí, todo el entrenamiento (recomendado)": "No tenés que desbloquear el teléfono para anotar cada serie; gasta más batería".
+- S10. Told to the user without objection: on return the app offers "Retomar" or "Descartar", as with a training; time goes on while closed, and a paused timer stays paused; gym mode serves the timer and the rest, "con los números en el color de cada fase sobre negro".
+
+## Decisions (agent-owned)
+
+- D1. The running timer is kept on this device, per account, in localStorage, written when it starts, pauses, resumes, skips or marks, never on each tick: its config and session are enough. What is read is validated whole or dropped. It is erased when the timer is finished and recorded, exited or discarded, and with the account's copy on sign-out and account deletion. The privacy text names it.
+- D2. It is offered, never opened by itself: sound needs a tap. The tap on Resume unlocks it, and no cue from before that moment plays.
+- D3. Finished while closed: its real end is calculated from the saved session, and the history entry carries that time, not the time of return. Saving it can never make two entries, also if the app closes midway. Not saved while running: a timer resumed and finished later is recorded as always.
+- D4. A stopwatch or other open-ended timer has no end: it is offered with the time it has reached. A phone clock set backwards never gives a negative time.
+- D5. The rest is kept apart from the training, whose stored format does not change. Resuming the training resumes its rest where it should be; if it ended meanwhile, nothing is shown and no cue plays. A rest without its training is dropped.
+- D6. Two tabs: a timer running in one is not offered in another, nor recorded twice.
+- D7. Gym mode is its own help topic, as the topics of timers and training are full; recovery goes in the text of those two.
+- D8. Locked, no control acts by touch, click or a stray key; holding 1 s anywhere unlocks, with visible progress and an instruction on screen. The same must be possible with the keyboard and a screen reader, without trapping them. The phone's own buttons and gestures cannot be blocked, and the help says so.
+- D9. The digits move a little from time to time, to spare OLED screens.
+
 ## Tasks
 
-- [ ] T1 (S4) Reproduce the loss, then keep a running timer or rest across a reload. Route: to be set once the code is mapped.
-- [ ] T2 (S2, S3) Gym mode, with its help, What's new, README and e2e. Route: to be set once the code is mapped.
-- [ ] T3 (S5) Independent verify, native review if due, pruebas, evidence at phone size, PR. Route: parent.
+- [ ] T1 (S4, S6, S10, D1-D6) Keep a running timer and rest across the app being closed; offer, resume, save or discard; sign-out, privacy, help text, README, e2e. Route: worker, test-first.
+- [ ] T2 (S9) The screen stays on during the whole training. Route: parent, after T1, test-first.
+- [ ] T3 (S2, S3, S7, S8, S10, D7-D9) Gym mode for the timer and the rest, its setting, help, What's new, README, e2e. Route: worker, after T2, test-first.
+- [ ] T4 (S5) Independent verify, native review if due, pruebas, evidence at phone size, PR. Route: parent.
 
 ## Log
 
@@ -26,3 +45,5 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
   - The screen wake lock works in Chrome, in Safari 16.4 and in installed iOS apps since 18.4, and the app already holds it while a timer runs.
   - A finding about today's app: WebKit maps `transient` to the category of `ambient`, so on iPhone the cues should mix with the music without lowering it, and the silent switch may mute them. Not tested: no iPhone (audio-over-music S10).
 - L3 (2026-12-27): The user answered the questions quoted in S2 and S4.
+- L4 (2026-12-27): Reproduced by the parent on 6f9471a with a temporary Playwright spec: a Tabata and a stopwatch at 0:30, page reloaded: the home screen, no timer, no offer to resume, localStorage empty. For the rest, e2e/training.spec.ts already asserts "Its rest is not resumed", which T1 changes.
+- L5 (2026-12-27): The user answered the questions quoted in S6-S9.
