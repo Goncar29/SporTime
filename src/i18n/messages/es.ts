@@ -247,7 +247,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste. También se queda aquí si ya viste el recorrido de bienvenida.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el timer en curso, el entrenamiento en curso y su descanso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste. También se queda aquí si ya viste el recorrido de bienvenida.",
     },
     {
       heading: "Lo que no hacemos",
@@ -632,6 +632,21 @@ export const es: Messages = {
   bodyChartLast: (value) => `Último: ${value}`,
   bodyChartNone: "No hay registros de esta medida en este periodo.",
   resumeTrainingOffer: (name) => `¿Retomar tu entrenamiento de ${name}?`,
+  timerNames: {
+    stopwatch: "cronómetro",
+    forTime: "For Time",
+    amrap: "AMRAP",
+    emom: "EMOM",
+    tabata: "Tabata",
+    intervals: "timer de intervalos",
+  },
+  resumeTimerOffer: (name, time) => `¿Retomar tu ${name}? Va por ${time}.`,
+  resumePausedTimerOffer: (name, time) => `¿Retomar tu ${name}? Está en pausa en ${time}.`,
+  timerEndedOffer: (name, time, date) =>
+    `Tu ${name} terminó ${date === undefined ? "" : `el ${date} `}${/^0?1:/.test(time) ? "a la" : "a las"} ${time}. ¿Guardarlo en el historial?`,
+  dontSaveTimer: "No guardar",
+  discardTimer: "¿Descartar este timer?",
+  discardTimerNote: "No se guardará en el historial.",
   openSession: (name, when) => `Abrir ${name}, ${when}`,
   sessionEdited: "Editada",
   sessionWhen: "Fecha y hora",
@@ -785,7 +800,7 @@ export const es: Messages = {
           "En «EMOM», «Tabata» e «Intervalos», abre «Nombres de las rondas» para ponerle nombre al trabajo de cada ronda, como Burpees.",
           "Toca «Iniciar». Puedes tocar «Pausa» y, en pausa, «Salir». «Saltar» pasa a la siguiente fase; en «Cronómetro» y «For Time», toca «Terminar» cuando acabes el trabajo.",
           "En «Cronómetro», «Vuelta» marca cada vuelta; en «AMRAP», toca «+1 Ronda» cada vez que completes una.",
-          "Al terminar, la sesión se guarda en «Historial». La pantalla se mantiene encendida mientras el timer corre.",
+          "Al terminar, la sesión se guarda en «Historial». La pantalla se mantiene encendida mientras el timer corre. Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar»; si ya terminó, te pregunta si guardarlo.",
         ],
         example: "Tabata: 8 rondas de 20 s de trabajo y 10 s de descanso.",
       },
@@ -844,7 +859,7 @@ export const es: Messages = {
           "Al anotar una serie empieza la «Pausa» del ejercicio, con los avisos del timer; puedes tocar «Saltar descanso».",
           "Verás «La última vez» y tu «Récord»; si lo superas, aparece «¡Récord nuevo!». Si la última vez llegaste al tope de repeticiones, te sugiere más peso.",
           "Muévete con «Ejercicio anterior» y «Siguiente ejercicio»; «Deshacer la última serie» borra la última que anotaste.",
-          "Toca «Terminar» y confírmalo: la sesión se guarda en «Historial». Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar».",
+          "Toca «Terminar» y confírmalo: la sesión se guarda en «Historial». Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar», y el descanso sigue donde tiene que estar.",
         ],
         example:
           "Press banca: escribes 8 y 60 kg, tocas «Serie hecha» y empiezan los 90 s de pausa.",

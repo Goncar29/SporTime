@@ -5318,8 +5318,8 @@ describe("training a routine (T2, T3, S1-S4, S6)", () => {
       expect(offer()).not.toBeInTheDocument();
       expect(screen.getByRole("heading", { level: 2, name: "Exercise 2" })).toBeInTheDocument();
       expect(screen.getByText("Exercise 2 of 2")).toBeInTheDocument();
-      // Its rest is not resumed.
-      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+      // Its rest goes on too, wherever it is by now (gym-mode D5).
+      expect(screen.getByRole("timer", { name: "Resting" })).toHaveTextContent("01:30");
       click("Previous exercise");
       expect(setsDone()).toEqual(["Set 1: 10 × 60 kg"]);
 

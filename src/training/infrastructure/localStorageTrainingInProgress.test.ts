@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Routine } from "../../routines/domain/routine";
 import { logSet, startTraining } from "../domain/training";
 import {
@@ -86,4 +86,77 @@ it("keeps a grouped training's groups (routine-groups D4)", () => {
   kept.save(logSet(grouped, { reps: 8 }));
   expect(kept.load()).toEqual(logSet(grouped, { reps: 8 }));
   expect(kept.load()?.current).toBe(1);
+});
+
+describe("the rest kept apart from the training (gym-mode D5)", () => {
+  const REST_KEY = "sportime.rest.u1";
+  const rest = { routineId: "r1", trainingStartedAt: 1_000, seconds: 90, startedAt: 5_000 };
+
+  it("is kept under its own key, and the training is stored exactly as before", () => {
+    const kept = createLocalStorageTrainingInProgress("u1");
+    kept.save(training);
+    const stored = localStorage.getItem("sportime.training.u1");
+    kept.saveRest(rest);
+    expect(localStorage.getItem("sportime.training.u1")).toBe(stored);
+    expect(stored).toBe(JSON.stringify(training));
+    expect(createLocalStorageTrainingInProgress("u1").loadRest(training)).toEqual(rest);
+    expect(createLocalStorageTrainingInProgress("u2").loadRest(training)).toBeNull();
+    kept.eraseRest();
+    expect(localStorage.getItem(REST_KEY)).toBeNull();
+    expect(kept.load()).toEqual(training);
+  });
+
+  it("goes with its training", () => {
+    const kept = createLocalStorageTrainingInProgress("u1");
+    kept.save(training);
+    kept.saveRest(rest);
+    kept.erase();
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it("is dropped when it is not of that training, or there is none", () => {
+    const kept = createLocalStorageTrainingInProgress("u1");
+    for (const other of [
+      { ...rest, routineId: "r2" },
+      { ...rest, trainingStartedAt: 2_000 },
+    ]) {
+      kept.saveRest(other);
+      expect(kept.loadRest(training)).toBeNull();
+      expect(localStorage.getItem(REST_KEY)).toBeNull();
+    }
+    kept.saveRest(rest);
+    expect(kept.load()).toBeNull();
+    expect(localStorage.getItem(REST_KEY)).toBeNull();
+  });
+
+  it("is dropped when it cannot be read whole", () => {
+    const kept = createLocalStorageTrainingInProgress("u1");
+    for (const raw of [
+      "not json",
+      "null",
+      "[]",
+      JSON.stringify({ ...rest, seconds: 0 }),
+      JSON.stringify({ ...rest, seconds: 3_601 }),
+      JSON.stringify({ ...rest, startedAt: "5" }),
+    ]) {
+      localStorage.setItem(REST_KEY, raw);
+      expect(kept.loadRest(training)).toBeNull();
+      expect(localStorage.getItem(REST_KEY)).toBeNull();
+    }
+  });
+
+  it("never breaks the training when the storage is full or blocked", () => {
+    const fails = () => {
+      throw new Error("QuotaExceededError");
+    };
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(fails);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(fails);
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(fails);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const kept = createLocalStorageTrainingInProgress("u1");
+    kept.saveRest(rest);
+    kept.eraseRest();
+    expect(kept.loadRest(training)).toBeNull();
+    expect(warn).toHaveBeenCalled();
+  });
 });

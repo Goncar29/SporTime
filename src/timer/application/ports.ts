@@ -1,4 +1,5 @@
 import type { Announcement, Cue } from "../domain/cues";
+import type { KeptTimer } from "../domain/keptTimer";
 import type { SoundSettings } from "../domain/soundSettings";
 
 export interface Clock {
@@ -43,4 +44,28 @@ export interface SoundSettingsStore {
 export interface ScreenAwake {
   acquire(): void;
   release(): void;
+}
+
+/**
+ * The timer in progress, kept on this device while it goes on (gym-mode D1), so a page closed or
+ * reloaded can offer to resume it. One per account: a new timer replaces it. Erased with the rest
+ * of the account's data on this device when signing out or deleting the account. Never throws: a
+ * timer not kept is only not offered again.
+ */
+export interface TimerInProgressStore {
+  /** The timer kept, or null when there is none or it cannot be read back whole. */
+  load(): KeptTimer | null;
+  /** Replaces the timer kept. */
+  save(kept: KeptTimer): void;
+  /** Forgets the timer kept; given an id, only when it is that one. */
+  erase(id?: string): void;
+  /** Says that this page runs that timer, until the returned function is called or it closes. */
+  hold(id: string): () => void;
+  /**
+   * Calls `onFree` once no page runs that timer: at once when it cannot be known. Returns the
+   * function that stops waiting.
+   */
+  whenFree(id: string, onFree: () => void): () => void;
+  /** Calls `listener` when another tab changes the timer kept. Returns the unsubscribe function. */
+  subscribe(listener: () => void): () => void;
 }

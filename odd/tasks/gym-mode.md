@@ -31,7 +31,7 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
 
 ## Tasks
 
-- [ ] T1 (S4, S6, S10, D1-D6) Keep a running timer and rest across the app being closed; offer, resume, save or discard; sign-out, privacy, help text, README, e2e. Route: worker, test-first.
+- [x] T1 (S4, S6, S10, D1-D6) Keep a running timer and rest across the app being closed; offer, resume, save or discard; sign-out, privacy, help text, README, e2e. Route: worker, test-first. Commit: the one that holds L6
 - [ ] T2 (S9) The screen stays on during the whole training. Route: parent, after T1, test-first.
 - [ ] T3 (S2, S3, S7, S8, S10, D7-D9) Gym mode for the timer and the rest, its setting, help, What's new, README, e2e. Route: worker, after T2, test-first.
 - [ ] T4 (S5) Independent verify, native review if due, pruebas, evidence at phone size, PR. Route: parent.
@@ -47,3 +47,8 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
 - L3 (2026-12-27): The user answered the questions quoted in S2 and S4.
 - L4 (2026-12-27): Reproduced by the parent on 6f9471a with a temporary Playwright spec: a Tabata and a stopwatch at 0:30, page reloaded: the home screen, no timer, no offer to resume, localStorage empty. For the rest, e2e/training.spec.ts already asserts "Its rest is not resumed", which T1 changes.
 - L5 (2026-12-27): The user answered the questions quoted in S6-S9.
+- L6 (2026-12-27): T1 by gentle-ai-worker, test-first; its code read by the parent.
+  - Each run has an id, which is its history entry's id too, so recording it again is still one session. It is erased once this device holds the entry; closed between a finish or a Save and that, the next start records it without asking.
+  - The rest is kept apart from the training, under its own key. Tabs tell each other with Web Locks; without them a timer may be offered twice, and is still one session.
+  - RED: 67 tests in all. 29 rules broken on purpose, all caught. Checks reported: vp check clean, unit 3685/3685, e2e 143/143, emulator 104 of 105: muscle-corrections.spec.ts:115 reloads offline before the service worker is ready, and fails on the base commit as well (6 of 24 runs).
+  - Known limits: one timer is kept per account, so a new one replaces an offer not answered; a page only suspended, not closed, still records the time of return as its end, as before.

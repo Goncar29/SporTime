@@ -72,6 +72,18 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
     expect(text).toContain("15");
   });
 
+  it("tells that a closed app does not lose the timer or the rest, as the app says it (gym-mode S4, S6)", () => {
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    const timers = t.help.topics.timers.steps.join(" ");
+    const training = t.help.topics.training.steps.join(" ");
+    for (const label of [t.resume, t.discard]) {
+      expect(timers).toContain(quoted(label));
+      expect(training).toContain(quoted(label));
+    }
+    expect(timers).toMatch(language === "es" ? /si ya terminó/ : /if it already finished/);
+    expect(training).toMatch(language === "es" ? /el descanso sigue/ : /the rest goes on/);
+  });
+
   it("names the muscle map's unassigned list exactly as the session detail shows it", () => {
     const text = t.help.topics.muscleMap.steps.join(" ");
     expect(text).toContain(t.musclesUnassigned.replace(/:$/, ""));

@@ -3,6 +3,7 @@ import {
   asksBeforeLeaving,
   cacheContains,
   clearEmulatorData,
+  deleteAccount,
   eventually,
   finishStopwatch,
   googleButton,
@@ -136,6 +137,94 @@ test("signing out sends what is pending first, then erases the account from this
   await openTab(page, "History");
   await expect(page.getByRole("listitem")).toHaveCount(1, { timeout: 30_000 });
 });
+
+/** The timer in progress this device keeps for the account, or null (gym-mode D1). */
+const keptTimer = (page: Page, uid: string) =>
+  page.evaluate((who) => localStorage.getItem(`sportime.timer.${who}`), uid);
+
+/** Starts a Tabata and closes the page; when it opens again, the timer ended an hour ago. */
+async function closeWhileTimerEnds(page: Page, uid: string) {
+  await openTab(page, "Timer");
+  await page.getByRole("button", { name: /^Tabata/ }).click();
+  await startButton(page).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  const kept = await keptTimer(page, uid);
+  if (kept === null) throw new Error("The timer is not kept");
+  await page.goto("about:blank");
+  // The same as if it had started an hour and 4 minutes before.
+  const run = JSON.parse(kept) as { session: { anchorAt: number } };
+  run.session.anchorAt -= 3_840_000;
+  return { ended: JSON.stringify(run), endedAt: run.session.anchorAt + 240_000 };
+}
+
+test("a timer that ended while the app was closed is one session with its real time, though saved twice (gym-mode S6, D3)", async ({
+  page,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("closed"));
+  const { ended, endedAt } = await closeWhileTimerEnds(page, uid);
+  const reopen = async () => {
+    // As kept before the app closed: also what is left when it closes between saving and erasing.
+    await page.goto("/");
+    await page.evaluate(
+      ([who, kept]) => {
+        localStorage.setItem(`sportime.timer.${who}`, kept!);
+      },
+      [uid, ended],
+    );
+    await page.reload();
+    await expect(startButton(page)).toBeVisible({ timeout: 30_000 });
+  };
+  const question = page.getByRole("region", { name: /^Your Tabata finished at/ });
+
+  for (let times = 1; times <= 2; times += 1) {
+    await reopen();
+    await question.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(1, { timeout: 30_000 });
+    await eventually(() => historyCount(uid)).toBe(1);
+    await expect.poll(() => outboxKeys(page, uid)).toEqual([]);
+    expect(await keptTimer(page, uid)).toBeNull();
+    // Nothing was refused the second time either.
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
+  const [session] = await stored(uid, "history");
+  expect(session?.fields.finishedAt?.integerValue).toBe(String(endedAt));
+  expect(session?.fields.activeMs?.integerValue).toBe("230000");
+});
+
+for (const [how, end] of [
+  ["signing out", signOut],
+  ["deleting the account", deleteAccount],
+] as const) {
+  test(`${how} erases the kept timer and rest from this device (gym-mode D1, D5)`, async ({
+    page,
+  }) => {
+    const uid = await signInAs(await openedPage(page), uniqueName("kept"));
+    await openTab(page, "Timer");
+    await page.getByRole("button", { name: /^Stopwatch/ }).click();
+    await startButton(page).click();
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    expect(await keptTimer(page, uid)).not.toBeNull();
+    await page.reload();
+    await expect(page.getByRole("region", { name: /^Resume your stopwatch\?/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.evaluate((who) => {
+      localStorage.setItem(`sportime.rest.${who}`, "{}");
+    }, uid);
+
+    await end(page);
+
+    const left = () =>
+      page.evaluate(
+        (who) =>
+          Object.keys(localStorage).filter(
+            (key) => /^sportime\.(timer|rest)\./.test(key) && key.endsWith(who),
+          ),
+        uid,
+      );
+    expect(await left()).toEqual([]);
+  });
+}
 
 test("signing out sends a held muscle correction first, then leaves none on this device (muscle-map D10)", async ({
   page,

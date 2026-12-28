@@ -654,6 +654,21 @@ export interface Messages {
   finishWithoutIt: string;
   /** Offered when the app starts with a training kept on the device (T11, S13); `name` isolated. */
   resumeTrainingOffer(name: string): string;
+  /** Each kind of timer as "your …" names it, in the offers below (gym-mode S6). */
+  timerNames: Record<WorkoutMode, string>;
+  /**
+   * Offered when the app starts with a timer kept on the device (gym-mode S10); `time` is the one
+   * it has reached, like "03:12".
+   */
+  resumeTimerOffer(name: string, time: string): string;
+  /** The same, for a timer that was paused. */
+  resumePausedTimerOffer(name: string, time: string): string;
+  /** Asked when it ended while the app was closed (S6); `date` only when that was not today. */
+  timerEndedOffer(name: string, time: string, date?: string): string;
+  dontSaveTimer: string;
+  /** Asked before forgetting a timer that can still be resumed. */
+  discardTimer: string;
+  discardTimerNote: string;
   /** The body log (body log T3, S1-S7, D1-D6): the Profile item and its page. */
   myBody: string;
   /** The kg/cm | lb/in switch (D3): its group's name and each choice. */

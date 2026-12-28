@@ -67,6 +67,10 @@ interface TrainingScreenProps {
    * Called inside the click on Set done, since browsers only unlock audio during a user gesture.
    */
   startRest: (seconds: number) => TimerController;
+  /** The rest already going on when the training is resumed (gym-mode D5). */
+  resumedRest?: TimerController | null;
+  /** The rest ended by itself or was skipped; one replaced by another set's is not told. */
+  onRestGone?: () => void;
   /** The session to keep, or null when no set was done. */
   onFinish: (draft: RoutineSessionDraft | null) => void;
   /** Leaves without keeping anything. */
@@ -100,6 +104,8 @@ export function TrainingScreen({
   now,
   history,
   startRest,
+  resumedRest = null,
+  onRestGone,
   onFinish,
   onExit,
   plateStore,
@@ -141,11 +147,17 @@ export function TrainingScreen({
     if (stepSheetsClosed === 0) return;
     (editStepRef.current ?? headingRef.current)?.focus({ preventScroll: true });
   }, [stepSheetsClosed]);
-  const [rest, setRest] = useState<TimerController | null>(null);
+  const [rest, setRest] = useState<TimerController | null>(resumedRest);
   /** Said once in a live region: the rest started, or it ended by itself. */
-  const [restNote, setRestNote] = useState<"resting" | "over" | null>(null);
+  const [restNote, setRestNote] = useState<"resting" | "over" | null>(
+    resumedRest ? "resting" : null,
+  );
   // Read on unmount, so a rest still running is stopped with the screen.
   const restRef = useRef<TimerController | null>(null);
+  useEffect(() => {
+    // One resumed, too.
+    restRef.current = rest;
+  }, [rest]);
   // A rest that ends, by itself or skipped, takes Skip rest with it: focus left there goes to
   // the exercise.
   const restGone = useRef(false);
@@ -177,7 +189,8 @@ export function TrainingScreen({
     restRef.current?.dispose();
     restRef.current = null;
     setRest(null);
-  }, []);
+    onRestGone?.();
+  }, [onRestGone]);
 
   const endRest = useCallback(() => {
     stopRest();

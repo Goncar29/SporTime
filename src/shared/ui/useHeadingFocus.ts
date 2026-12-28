@@ -18,6 +18,12 @@ export function focusIsLost(): boolean {
   return focused === null || focused === document.body || !focused.isConnected;
 }
 
+/** Moves the focus to the shown screen's heading when what had it is gone; for one without a view. */
+export function focusHeadingIfLost() {
+  const heading = focusIsLost() ? findHeading() : null;
+  if (heading) focusHeading(heading);
+}
+
 /**
  * When the screen shown changes and the focus went with the old one (the button that changed it
  * is gone), moves it to the new screen's main heading, so keyboard and screen reader users carry

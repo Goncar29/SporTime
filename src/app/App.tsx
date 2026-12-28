@@ -15,7 +15,10 @@ import type { BodyLog, BodyUnitsStore } from "../body/application/ports";
 import { PlateCalculatorScreen } from "../plates/ui/PlateCalculatorScreen";
 import { BodyScreen } from "../body/ui/BodyScreen";
 import type { HistoryLog, MuscleCorrections, WeightSteps } from "../history/application/ports";
-import { recordFinishedSessions } from "../history/application/recordFinishedSessions";
+import {
+  recordFinishedSessions,
+  recordKeptTimer,
+} from "../history/application/recordFinishedSessions";
 import { ExportScreen } from "../history/ui/ExportScreen";
 import { HistoryScreen } from "../history/ui/HistoryScreen";
 import { MyExercisesScreen } from "../history/ui/MyExercisesScreen";
@@ -65,12 +68,18 @@ import type {
   CuePlayer,
   ScreenAwake,
   SoundSettingsStore,
+  TimerInProgressStore,
   VoicePlayer,
 } from "../timer/application/ports";
+import { keepTimer, type TimerKeeper } from "../timer/application/keepTimer";
 import { createTimerController, type TimerController } from "../timer/application/timerController";
+import { finishKept, sessionToResume, type KeptTimer } from "../timer/domain/keptTimer";
+import { createSession, type Session } from "../timer/domain/session";
 import { parseSoundSettings } from "../timer/domain/soundSettings";
+import { ResumeTimerOffer } from "../timer/ui/ResumeTimerOffer";
 import { TimerScreen } from "../timer/ui/TimerScreen";
 import { spokenPhrase } from "../timer/ui/spokenPhrase";
+import { useKeptTimer } from "../timer/ui/useKeptTimer";
 import type { RoutineSessionDraft } from "../history/domain/routineSession";
 import type { TrainingInProgressStore } from "../training/application/ports";
 import { restTimeline, startTraining, type Training } from "../training/domain/training";
@@ -93,7 +102,7 @@ import { WorkoutSetup } from "../workouts/ui/WorkoutSetup";
 import { useHoldUpdates } from "../update/ui/UpdateProvider";
 import styles from "./App.module.css";
 import { TabBar, type Tab } from "./TabBar";
-import { useHeadingFocus } from "../shared/ui/useHeadingFocus";
+import { focusHeadingIfLost, useHeadingFocus } from "../shared/ui/useHeadingFocus";
 
 export interface TimerDependencies {
   clock: Clock;
@@ -111,6 +120,8 @@ interface ActiveWorkout {
   mode: WorkoutMode;
   timeline: Timeline;
   controller: TimerController;
+  /** Keeps it on the device while it goes on; none where nothing is kept. */
+  keeper: TimerKeeper | undefined;
 }
 
 const initialConfigs = () =>
@@ -164,6 +175,11 @@ interface AppProps {
    * without it, nothing is kept.
    */
   trainingInProgress?: TrainingInProgressStore;
+  /**
+   * The timer in progress, kept on this device so a reload can offer it back (gym-mode S4, D1);
+   * without it, nothing is kept.
+   */
+  timerInProgress?: TimerInProgressStore;
   /**
    * Who the user blocked from sending them routines (T27); without it, nobody can be blocked and
    * Contacts offers no blocked list.
@@ -285,6 +301,7 @@ export function App({
   receiving,
   seenRoutines,
   trainingInProgress,
+  timerInProgress,
   blocked: blockedSenders,
   deleteAccount,
   deletionConfirmedByRedirect,
@@ -305,6 +322,15 @@ export function App({
    * is resumed, discarded or replaced by a new one.
    */
   const [resumable, setResumable] = useState(() => trainingInProgress?.load() ?? null);
+  /** The rest of the training resumed, going on where it should be (gym-mode D5). */
+  const [resumedRest, setResumedRest] = useState<TimerController | null>(null);
+  /** A timer kept on the device that no page runs (gym-mode S4), offered back the same way. */
+  const keptTimer = useKeptTimer(timerInProgress);
+  // The offer goes with the button that answered it, whose focus goes to the screen's heading.
+  const [timersAnswered, setTimersAnswered] = useState(0);
+  useEffect(() => {
+    if (timersAnswered > 0) focusHeadingIfLost();
+  }, [timersAnswered]);
   // Read without forgetting it, so a second render (StrictMode) still finds it; forgotten below.
   const [addEmail, setAddEmail] = useState(() => pendingAdd?.read() ?? null);
   const [screen, setScreen] = useState<Screen>(() =>
@@ -444,7 +470,7 @@ export function App({
   const tour = useWelcomeTour({
     accountCreatedAt,
     clock: timer.clock,
-    waits: busy || resumable !== null || ADDING_SCREENS.includes(screen),
+    waits: busy || resumable !== null || keptTimer.waits || ADDING_SCREENS.includes(screen),
   });
   /** The screen shown now; null under a running workout or a training. */
   const screenShown = useRef<Screen | null>(screen);
@@ -531,8 +557,15 @@ export function App({
     },
   });
 
-  const handleStart = () => {
-    const config = currentConfig();
+  const reportSessionFailure = (error: unknown) => {
+    setSaveFailure({
+      what: "session",
+      kind: reportStoreFailure("Saving a finished session", error),
+    });
+  };
+
+  /** Runs a timer: a new one, or the one kept on the device from where it should be. */
+  const runTimer = (config: WorkoutConfig, resumed?: KeptTimer) => {
     const timeline = buildTimeline(config);
     const controller = createTimerController({
       timeline,
@@ -541,32 +574,85 @@ export function App({
       screenAwake: timer.screenAwake,
       voice: announcer(),
       sound,
+      initial: resumed?.session,
     });
+    const keeper =
+      timerInProgress && keepTimer({ controller, config, store: timerInProgress, resumed });
     recordFinishedSessions({
       controller,
       config,
       log: history,
       clock: timer.clock,
-      onFailure(error) {
-        setSaveFailure({
-          what: "session",
-          kind: reportStoreFailure("Saving a finished session", error),
-        });
-      },
+      onFailure: reportSessionFailure,
+      onFinish: keeper?.finish,
     });
     // Started inside the click handler because browsers only unlock audio during a user gesture.
-    controller.start();
-    setActive({ mode: selectedMode, timeline, controller });
+    if (resumed) controller.goOn();
+    else controller.start();
+    // One kept from before was resumed, or replaced by this one.
+    keptTimer.clear();
+    setActive({ mode: config.mode, timeline, controller, keeper });
   };
 
   const handleExit = () => {
     active?.controller.dispose();
+    active?.keeper?.leave();
     setActive(null);
+    // Another tab's may be kept since.
+    keptTimer.read();
   };
 
-  /** The rest after a set (S3): the timer's own countdown, sounds and vibration, started now. */
-  const startRest = (seconds: number) => {
-    const controller = createTimerController({
+  /** Puts a timer kept on the device that finished in the history, then forgets it (gym-mode D3). */
+  const recordKept = (kept: KeptTimer, finishedAt: number) => {
+    if (!timerInProgress) return;
+    // As if it ran here meanwhile, so no other tab records it too (D6).
+    const letGo = timerInProgress.hold(kept.id);
+    recordKeptTimer(history, kept, finishedAt, () => {
+      timerInProgress.erase(kept.id);
+      letGo();
+    }).catch((error: unknown) => {
+      letGo();
+      reportSessionFailure(error);
+    });
+  };
+  const keptFinished = keptTimer.timer?.finishedAt === undefined ? null : keptTimer.timer;
+  const recordKeptNow = useRef(recordKept);
+  useEffect(() => {
+    recordKeptNow.current = recordKept;
+  });
+  const { clear: clearKeptTimer } = keptTimer;
+  useEffect(() => {
+    // It finished, or was answered to be saved, and the app closed before the history had it: it is
+    // not asked about again.
+    if (keptFinished?.finishedAt === undefined || blocked) return;
+    recordKeptNow.current(keptFinished, keptFinished.finishedAt);
+    clearKeptTimer();
+  }, [keptFinished, blocked, clearKeptTimer]);
+
+  /** Answers the offer of a kept timer, unless another tab did or resumed it meanwhile (D6). */
+  const answerKeptTimer = (offered: KeptTimer, answer: () => void) => {
+    if (keptTimer.isStill(offered)) answer();
+    else keptTimer.read();
+  };
+  const saveKeptTimer = (offered: KeptTimer) => {
+    const finished = finishKept(offered);
+    if (finished.finishedAt === undefined) return;
+    // Kept as answered first: closed before the history has it, the next start only records it.
+    timerInProgress?.save(finished);
+    recordKept(finished, finished.finishedAt);
+    keptTimer.clear();
+    setTimersAnswered((times) => times + 1);
+    setScreen("history");
+  };
+  const discardKeptTimer = ({ id }: KeptTimer) => {
+    timerInProgress?.erase(id);
+    keptTimer.clear();
+    setTimersAnswered((times) => times + 1);
+  };
+
+  /** The rest after a set (S3): the timer's own countdown, sounds and vibration. */
+  const createRest = (seconds: number, initial?: Session) =>
+    createTimerController({
       timeline: restTimeline(seconds),
       clock: timer.clock,
       cues: timer.cues,
@@ -575,10 +661,47 @@ export function App({
       sound,
       // Back to work when it ends, never "Workout complete" (T10, JD-A-003).
       ending: "restOver",
+      initial,
     });
+
+  /** Keeps the rest on the device while it goes on (gym-mode D5). */
+  const keepRest = ({ routineId, startedAt }: Training, seconds: number, restStartedAt: number) => {
+    trainingInProgress?.saveRest({
+      routineId,
+      trainingStartedAt: startedAt,
+      seconds,
+      startedAt: restStartedAt,
+    });
+  };
+
+  const startRest = (seconds: number) => {
+    const controller = createRest(seconds);
+    if (training) keepRest(training, seconds, timer.clock.now());
     // Started inside the click handler because browsers only unlock audio during a user gesture.
     controller.start();
     return controller;
+  };
+
+  /** Resumes a training kept on the device, with its rest where it should be (gym-mode D5). */
+  const resumeTraining = (kept: Training) => {
+    const rest = trainingInProgress?.loadRest(kept) ?? null;
+    const now = timer.clock.now();
+    let controller: TimerController | null = null;
+    if (rest !== null && rest.startedAt + rest.seconds * 1_000 > now) {
+      // A clock set backwards since does not make it longer (D4).
+      const startedAt = Math.min(rest.startedAt, now);
+      if (startedAt !== rest.startedAt) keepRest(kept, rest.seconds, startedAt);
+      controller = createRest(rest.seconds, {
+        ...createSession(),
+        status: "running",
+        anchorAt: startedAt,
+      });
+      // From the tap, which sound needs.
+      controller.goOn();
+    } else trainingInProgress?.eraseRest();
+    setResumedRest(controller);
+    setResumable(null);
+    setTraining(kept);
   };
 
   /** Starts training a routine (T2), kept on the device as it goes (T11, S13). */
@@ -588,6 +711,8 @@ export function App({
     setResumable(null);
     if (started.exercises.length > 0) trainingInProgress?.save(started);
     else trainingInProgress?.erase();
+    trainingInProgress?.eraseRest();
+    setResumedRest(null);
     setTraining(started);
   };
 
@@ -665,6 +790,10 @@ export function App({
             now={() => timer.clock.now()}
             history={history.subscribe}
             startRest={startRest}
+            resumedRest={resumedRest}
+            onRestGone={() => {
+              trainingInProgress?.eraseRest();
+            }}
             onFinish={finishTrainingSession}
             onExit={leaveTraining}
             plateStore={timer.plateStore}
@@ -1184,7 +1313,9 @@ export function App({
             onChange={(config) => {
               setConfigs((current) => ({ ...current, [config.mode]: config }));
             }}
-            onStart={handleStart}
+            onStart={() => {
+              runTimer(currentConfig());
+            }}
             saveForm={
               <SaveWorkoutForm
                 key={`${editingWorkout?.id ?? "new"}:${formVersion}`}
@@ -1238,12 +1369,34 @@ export function App({
   return (
     <>
       <div className={styles.withTabs} inert={blocked}>
+        {keptTimer.timer !== null && keptFinished === null && (
+          <ResumeTimerOffer
+            key={keptTimer.timer.id}
+            timer={keptTimer.timer}
+            clock={timer.clock}
+            onResume={(offered) => {
+              answerKeptTimer(offered, () => {
+                const session = sessionToResume(offered.session, timer.clock.now());
+                runTimer(offered.config, { ...offered, session });
+              });
+            }}
+            onSave={(offered) => {
+              answerKeptTimer(offered, () => {
+                saveKeptTimer(offered);
+              });
+            }}
+            onDiscard={(offered) => {
+              answerKeptTimer(offered, () => {
+                discardKeptTimer(offered);
+              });
+            }}
+          />
+        )}
         {resumable && (
           <ResumeTrainingOffer
             training={resumable}
             onResume={() => {
-              setResumable(null);
-              setTraining(resumable);
+              resumeTraining(resumable);
             }}
             onDiscard={() => {
               trainingInProgress?.erase();
@@ -1254,11 +1407,11 @@ export function App({
         {content}
         {/*
           What's new, once per update (feature-help D4): never over a running workout or training,
-          which leave the tabs, nor while a kept training is offered back or the session ends; nor
+          which leave the tabs, nor while a kept timer or training is offered back or the session ends; nor
           in the start that shows the welcome tour, which goes first (welcome-tour D5).
         */}
         <WhatsNew
-          paused={busy || resumable !== null || tour.holdsNews}
+          paused={busy || resumable !== null || keptTimer.waits || tour.holdsNews}
           accountCreatedAt={accountCreatedAt}
         />
         {tour.shown && (

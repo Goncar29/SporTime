@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { defaultConfig } from "../../workouts/domain/workout";
 import type { HistoryEntry } from "../domain/historyEntry";
 import type { RoutineSession } from "../domain/routineSession";
@@ -49,6 +49,17 @@ describe("createFakeHistoryLog", () => {
     expect(listed[0]?.finishedAt).toBe(150);
     expect(listed.at(-1)?.finishedAt).toBe(1);
     expect(new Set(listed.map(({ id }) => id)).size).toBe(150);
+  });
+
+  it("adds a session once under the id given, however many times (gym-mode D3)", async () => {
+    const log = createFakeHistoryLog("u1");
+    const onHeld = vi.fn();
+    await log.add(at(10), { id: "run-1", onHeld });
+    await log.add(at(10), { id: "run-1", onHeld });
+    await log.add(at(20), { id: "run-2", onHeld });
+    expect(onHeld).toHaveBeenCalledTimes(3);
+    const ids = (await log.listAll()).map(({ id }) => id);
+    expect(ids).toEqual(["run-2", "run-1"]);
   });
 
   it("lists nothing for a user with no sessions", async () => {

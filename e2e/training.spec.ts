@@ -129,13 +129,32 @@ test("resumes a training after a reload, where it was, and finishes it (T11, S13
 
   await expect(page.getByRole("heading", { level: 2, name: "Bench press" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Sets done" })).toHaveText("Set 1: 10 × 60 kg");
-  // Its rest is not resumed.
+  // Its rest goes on where it should be (gym-mode D5).
+  await expect(page.getByRole("timer", { name: "Resting" })).toHaveText(/^01:(2|1)\d$/);
+  await page.getByRole("button", { name: "Skip rest" }).click();
   await expect(page.getByRole("timer")).toHaveCount(0);
 
   await finishAndSeeHistory(page);
   await page.reload();
   await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
   await expect(page.getByText(/^Resume your training/)).toHaveCount(0);
+});
+
+test("a rest that ended while the page was closed is not shown again (gym-mode D5)", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await seedPush(page);
+  await trainPush(page);
+  await page.getByRole("button", { name: "Set done" }).click();
+  await expect(page.getByRole("timer")).toBeVisible();
+  await page.goto("about:blank");
+  await page.clock.fastForward(100_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByRole("list", { name: "Sets done" })).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  await expect(page.getByText("Rest over")).toHaveCount(0);
 });
 
 test.describe("in Spanish", () => {

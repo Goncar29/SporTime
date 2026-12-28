@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { buildTimeline, type Timeline } from "../../workouts/domain/timeline";
 import { defaultConfig } from "../../workouts/domain/workout";
+import type { Session } from "../domain/session";
 import { DEFAULT_SOUND_SETTINGS, type SoundSettings } from "../domain/soundSettings";
 import { createTimerController } from "./timerController";
 
@@ -390,5 +391,96 @@ describe("a rest after a set (routine training, T10, S3)", () => {
     expect(off.controller.getView().status).toBe("finished");
     expect(off.cues.play).toHaveBeenLastCalledWith("work");
     expect(off.cues.play).not.toHaveBeenCalledWith("finish");
+  });
+});
+
+describe("a timer resumed from what was kept (gym-mode D2, S10)", () => {
+  // 5 s to get ready, then 20 s of work and 10 s of rest, twice.
+  const kept = {
+    status: "running",
+    positionMs: 0,
+    anchorAt: 1_000,
+    skippedMs: 0,
+    marks: [],
+  } as const;
+
+  function resumeAt(ms: number, initial: Session = kept) {
+    let now = 1_000 + ms;
+    const cues = { unlock: vi.fn(), play: vi.fn(), vibrate: vi.fn() };
+    const voice = { unlock: vi.fn(), canSpeak: () => true, say: vi.fn() };
+    const screenAwake = { acquire: vi.fn(), release: vi.fn() };
+    const controller = createTimerController({
+      timeline,
+      clock: { now: () => now },
+      cues,
+      voice,
+      sound: { ...DEFAULT_SOUND_SETTINGS, voice: true },
+      screenAwake,
+      initial,
+    });
+    return {
+      controller,
+      cues,
+      voice,
+      screenAwake,
+      advanceTo(next: number) {
+        now = 1_000 + next;
+        controller.tick();
+      },
+    };
+  }
+
+  it("goes on where it should be, with no cue from before, and the later ones", () => {
+    // Half a second into the first rest, whose cue nobody heard.
+    const t = resumeAt(25_500);
+    t.controller.goOn();
+    expect(t.controller.getView()).toMatchObject({
+      status: "running",
+      phaseIndex: 2,
+      phaseElapsedMs: 500,
+    });
+    expect(t.cues.unlock).toHaveBeenCalledOnce();
+    expect(t.voice.unlock).toHaveBeenCalledOnce();
+    expect(t.screenAwake.acquire).toHaveBeenCalledOnce();
+    t.advanceTo(25_600);
+    expect(t.cues.play).not.toHaveBeenCalled();
+    expect(t.cues.vibrate).not.toHaveBeenCalled();
+    expect(t.voice.say).not.toHaveBeenCalled();
+
+    t.advanceTo(35_000);
+    expect(t.cues.play).toHaveBeenCalledWith("work");
+    expect(t.voice.say).toHaveBeenCalledOnce();
+  });
+
+  it("one paused stays so, but the tap already unlocks the sound for Skip", () => {
+    const t = resumeAt(900_000, { ...kept, status: "paused", positionMs: 7_000, anchorAt: null });
+    t.controller.goOn();
+    expect(t.controller.getView()).toMatchObject({ status: "paused", positionMs: 7_000 });
+    expect(t.cues.unlock).toHaveBeenCalledOnce();
+    expect(t.cues.play).not.toHaveBeenCalled();
+    t.controller.skip();
+    expect(t.cues.play).toHaveBeenCalledWith("rest");
+  });
+
+  it("stays paused where it was, and goes on from there", () => {
+    const t = resumeAt(900_000, { ...kept, status: "paused", positionMs: 7_000, anchorAt: null });
+    expect(t.controller.getView()).toMatchObject({ status: "paused", positionMs: 7_000 });
+    t.advanceTo(950_000);
+    expect(t.controller.getView().positionMs).toBe(7_000);
+    expect(t.screenAwake.acquire).not.toHaveBeenCalled();
+    t.controller.resume();
+    t.advanceTo(951_000);
+    expect(t.controller.getView()).toMatchObject({ status: "running", positionMs: 8_000 });
+    expect(t.cues.play).not.toHaveBeenCalled();
+  });
+
+  it("goes again from the start, with its first cues", () => {
+    const t = resumeAt(25_500);
+    t.controller.goOn();
+    t.controller.reset();
+    t.controller.start();
+    expect(t.controller.getView()).toMatchObject({ status: "running", positionMs: 0, marks: [] });
+    t.advanceTo(30_500);
+    expect(t.cues.play).toHaveBeenCalledWith("work");
   });
 });

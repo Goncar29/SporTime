@@ -88,8 +88,11 @@ interface Options<T, Draft> extends EditsDurability {
 
 export interface CreatedItems<T, Draft> extends HeldWrites {
   subscribe: SubscribeToNewest<T>;
-  /** Settles when the server answers, like the others here. */
-  add: (draft: Draft) => Promise<void>;
+  /**
+   * Settles when the server answers, like the others here. Under an id of its own, one added again
+   * is still one item, and `onHeld` tells that this device holds it, long before the answer.
+   */
+  add: (draft: Draft, under?: { id: string; onHeld: () => void }) => Promise<void>;
   /**
    * Changes an item where it is: in the outbox, or in Firestore, at once when the account is ready.
    * Before that, the edit is held on this device and made only if the server still has a version
@@ -359,8 +362,13 @@ export function createCreatedItems<T extends { id: string }, Draft>({
         };
         return item ? [{ id, edited: item, versions, isOver, stored }] : [];
       }),
-    async add(draft) {
-      const { answer } = await guard(() => items.add(draft));
+    async add(draft, under) {
+      const { answer } = await guard(() => {
+        const added = items.add(draft, under?.id);
+        // Told before any wait: the outbox holds it already.
+        under?.onHeld();
+        return added;
+      });
       await answer;
     },
     async update(id, draft) {
