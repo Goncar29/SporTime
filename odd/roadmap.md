@@ -25,7 +25,7 @@ This file is the shared roadmap, so both PCs see it. Engram memory is per PC and
 
 ## Next, in the agreed order (2026-12-22)
 
-1. **Lock-screen timer** (Media Session API).
+1. **Gym mode** and a running timer that survives the app being closed (gym-mode.md), in place of the lock-screen timer: on the web, a lock-screen card stops the user's music. An optional card for those who train without music may come later.
 2. **In-app feedback, last.** The app is free for now, so it would be a free `mailto:` link that opens the user's email with the device details filled in, with no Firebase cost. Storing feedback in Firestore fits the free plan. Automatic notifications need Cloud Functions, which means the paid Blaze plan.
 
 ## Housekeeping

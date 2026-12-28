@@ -1,0 +1,28 @@
+# Gym mode, and a running timer that is not lost
+
+Objective: follow the timer or the rest without the phone locking, and find it where it should be if the phone closed the app.
+Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap, "Next", item 1.
+
+## Specs
+
+- S1. Roadmap, agreed with the user: "**Lock-screen timer** (Media Session API)." Replaced by S2, after the research in L2.
+- S2. What to build (user's choice): "Modo gimnasio (recomendado)": "Pantalla casi negra con la cuenta en grande; tu música y los avisos siguen".
+- S3. As it was explained to the user: "El modo gimnasio agregaría la pantalla oscura, los números grandes y protección contra toques accidentales."
+- S4. If the phone closes the app with a timer or a rest running (user's choice): "Sí, incluirlo (recomendado)": "Primero lo reproduzco; si se confirma, se recupera con el tiempo correcto al volver".
+- S5. User, standing rule: "cuando veas que los test salen en verdes no confies, hay que tener evidencia de que todo salga correctamente".
+
+## Tasks
+
+- [ ] T1 (S4) Reproduce the loss, then keep a running timer or rest across a reload. Route: to be set once the code is mapped.
+- [ ] T2 (S2, S3) Gym mode, with its help, What's new, README and e2e. Route: to be set once the code is mapped.
+- [ ] T3 (S5) Independent verify, native review if due, pruebas, evidence at phone size, PR. Route: parent.
+
+## Log
+
+- L1 (2026-12-27): The user: "continuemos", on the roadmap order agreed on 2026-12-22.
+- L2 (2026-12-27): Research by gentle-ai-explore, from documentation and the source of Chromium and WebKit; nothing tried on a phone.
+  - A lock-screen card needs media that takes the audio focus on Android and the playback session on iOS: both stop the user's music.
+  - Hidden silent pages freeze after about a minute; scheduled notifications were abandoned; a push needs an outside scheduler, as Spark has no functions, and stores the user's rest times there.
+  - The screen wake lock works in Chrome, in Safari 16.4 and in installed iOS apps since 18.4, and the app already holds it while a timer runs.
+  - A finding about today's app: WebKit maps `transient` to the category of `ambient`, so on iPhone the cues should mix with the music without lowering it, and the silent switch may mute them. Not tested: no iPhone (audio-over-music S10).
+- L3 (2026-12-27): The user answered the questions quoted in S2 and S4.
