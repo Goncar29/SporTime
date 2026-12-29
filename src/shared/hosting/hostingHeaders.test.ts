@@ -1,6 +1,8 @@
 // @vitest-environment node
 import firebaseConfig from "../../../firebase.json";
 import indexHtml from "../../../index.html?raw";
+import securityTxt from "../../../public/security.txt?raw";
+import { CONTACT_EMAIL } from "../domain/contactEmail";
 import { authDomainFor } from "../firebase/firebaseApp";
 
 interface HeaderRule {
@@ -110,6 +112,36 @@ describe("hosting headers", () => {
     expect(header(pageRule(), "X-Frame-Options")).toBe("DENY");
   });
 
+  it("turns off the device features the app never uses, and none it does (security-upkeep S2)", () => {
+    const features = (header(pageRule(), "Permissions-Policy") ?? "").split(", ");
+    expect(features).toEqual(
+      [
+        "accelerometer",
+        "bluetooth",
+        "camera",
+        "display-capture",
+        "geolocation",
+        "gyroscope",
+        "hid",
+        "magnetometer",
+        "microphone",
+        "midi",
+        "payment",
+        "serial",
+        "usb",
+      ].map((feature) => `${feature}=()`),
+    );
+    // The screen that stays on, the cues and the copy buttons need these.
+    for (const used of ["screen-wake-lock", "autoplay", "clipboard-write"]) {
+      expect(features.join()).not.toContain(used);
+    }
+  });
+
+  it("keeps other sites' windows apart, but not the pop-up of the Google sign-in (security-upkeep S2)", () => {
+    // "same-origin" would cut the pop-up from the app, and the sign-in would never end.
+    expect(header(pageRule(), "Cross-Origin-Opener-Policy")).toBe("same-origin-allow-popups");
+  });
+
   it("still leaves Firebase's own sign-in pages under /__/ without the app's policy", () => {
     for (const path of ["/", "/index.html", "/sw.js", "/assets/index.js", "/_", "/_x", "/x__"]) {
       expect(coversPath(path), path).toBe(true);
@@ -128,6 +160,30 @@ describe("hosting headers", () => {
     expect(rules.find((rule) => rule.source === "/assets/**")?.headers).toEqual([
       { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
     ]);
+  });
+});
+
+describe("security.txt (security-upkeep S2)", () => {
+  it("is served at its standard address, before the rule that answers everything with the app", () => {
+    // From a file of another name: Hosting is told not to deploy anything that starts with a dot.
+    expect(live.rewrites[0]).toEqual({
+      source: "/.well-known/security.txt",
+      destination: "/security.txt",
+    });
+    expect(live.rewrites.at(-1)?.destination).toBe("/index.html");
+  });
+
+  it("says whom to write to, and until when it holds", () => {
+    const fields = new Map(
+      securityTxt
+        .trim()
+        .split("\n")
+        .map((line) => line.split(/: (.*)/s).slice(0, 2) as [string, string]),
+    );
+    expect([...fields.keys()]).toEqual(["Contact", "Expires", "Preferred-Languages", "Canonical"]);
+    expect(fields.get("Contact")).toBe(`mailto:${CONTACT_EMAIL}`);
+    expect(fields.get("Expires")).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(fields.get("Canonical")).toBe("https://sportime-4dc6e.web.app/.well-known/security.txt");
   });
 });
 

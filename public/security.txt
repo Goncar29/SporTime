@@ -1,0 +1,4 @@
+Contact: mailto:carlosngonzalez0@gmail.com
+Expires: 2027-12-29T00:00:00Z
+Preferred-Languages: es, en
+Canonical: https://sportime-4dc6e.web.app/.well-known/security.txt
