@@ -32,6 +32,24 @@ Every feature in detail: [docs/features.md](docs/features.md). What was built an
 
 ### Architecture
 
+```mermaid
+flowchart LR
+    user(["Person training"]) --> app["The app<br/>React, installable"]
+    app --> device[("On the device<br/>works offline")]
+    device -- "when there is<br/>a connection" --> rules{{"Security rules"}}
+    rules --> db[("Firestore")]
+    app -- "signs in" --> auth["Google"]
+
+    classDef green fill:#dcfce7,stroke:#15803d,color:#14532d
+    classDef amber fill:#fef3c7,stroke:#b45309,color:#78350f
+    classDef violet fill:#ede9fe,stroke:#6d28d9,color:#4c1d95
+    class app green
+    class device amber
+    class rules,db,auth violet
+```
+
+The whole system, the inside of a feature and the path of a session saved offline, in diagrams: [docs/architecture.md](docs/architecture.md).
+
 The code follows a **hexagonal architecture** (ports and adapters), organised by feature so the folder names say what the app does:
 
 ```
