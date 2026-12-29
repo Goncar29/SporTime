@@ -44,6 +44,8 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
       t.recordToBeat(""),
       t.lastTime(""),
       t.newRecord(""),
+      // A screen's name, though it is among the help's own texts.
+      t.help.guide,
     ];
     const texts = [...shownTexts(rest), ...built];
     const quote = language === "es" ? /«([^«»]+)»/g : /“([^“”]+)”/g;
@@ -111,6 +113,18 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
     // The screen stays on between sets too (S9).
     expect(text).toMatch(language === "es" ? /todo un entrenamiento/ : /whole training/);
     expect(summary).toMatch(language === "es" ? /casi negra/ : /almost black/);
+  });
+
+  it("names the feedback's controls, tells what it carries and leaves out, and what to do with no email app (feedback D5)", () => {
+    const text = t.help.topics.feedback.steps.join(" ");
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    for (const label of [t.settings, t.help.guide, t.feedback.send, t.feedback.openEmail, t.copy])
+      expect(text).toContain(quoted(label));
+    expect(text).toMatch(
+      language === "es"
+        ? /la versión de la app, tu navegador y sistema, tu pantalla, tu idioma y si la app está instalada\. No se agrega nada de tu cuenta ni de tus entrenamientos/
+        : /the app's version, your browser and system, your screen, your language and whether the app is installed\. Nothing about your account or your workouts/,
+    );
   });
 
   it("names the muscle map's unassigned list exactly as the session detail shows it", () => {

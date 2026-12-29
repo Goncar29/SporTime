@@ -7,9 +7,16 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-interface BrowserEnvironment extends EventTarget {
+export interface InstalledEnvironment {
   matchMedia(query: string): { matches: boolean };
   navigator: { userAgent: string; maxTouchPoints: number; standalone?: boolean };
+}
+
+interface BrowserEnvironment extends InstalledEnvironment, EventTarget {}
+
+/** Whether the app is running as an installed one. Safari on iOS has its own flag for it. */
+export function runsInstalled(env: InstalledEnvironment): boolean {
+  return env.matchMedia("(display-mode: standalone)").matches || env.navigator.standalone === true;
 }
 
 /**
@@ -18,11 +25,8 @@ interface BrowserEnvironment extends EventTarget {
  */
 export function createBrowserInstall(env: BrowserEnvironment = window): InstallController {
   const listeners = new Set<() => void>();
-  // Safari on iOS has its own flag for a home-screen app.
-  const runsInstalled =
-    env.matchMedia("(display-mode: standalone)").matches || env.navigator.standalone === true;
   let offer: InstallPromptEvent | null = null;
-  let installed = runsInstalled;
+  let installed = runsInstalled(env);
 
   const changed = () => {
     listeners.forEach((listener) => {

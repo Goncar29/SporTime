@@ -1,5 +1,6 @@
 import { useId } from "react";
 import screenStyles from "../../account/ui/AccountScreens.module.css";
+import { FeedbackSection } from "../../feedback/ui/FeedbackSection";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import { HELP_TOPICS } from "../domain/helpTopic";
 import styles from "./HelpLists.module.css";
@@ -12,7 +13,7 @@ interface GuideScreenProps {
 /**
  * Profile → How to use (D5, S4): every help topic in the catalogue's order, the language too,
  * which has no "?" of its own. Each row, named by its title and described by its summary, opens
- * the topic's help.
+ * the topic's help. After them, feedback, for who did not find theirs (feedback D1).
  */
 export function GuideScreen({ onBack }: GuideScreenProps) {
   const { t } = useI18n();
@@ -65,6 +66,7 @@ export function GuideScreen({ onBack }: GuideScreenProps) {
           );
         })}
       </ul>
+      <FeedbackSection />
       {help.dialog}
     </main>
   );

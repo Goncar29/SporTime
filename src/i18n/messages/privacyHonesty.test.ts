@@ -49,6 +49,21 @@ it("the sign-in notes and the privacy notice name the date you started using Spo
   );
 });
 
+it("the privacy notice tells what a feedback email carries, and that deleting the account does not delete it (feedback D6)", () => {
+  expect(MESSAGES.en.privacySections[1]?.body).toContain(
+    "It comes with the app's version, your browser and system, your screen size, your language and whether the app is installed, which you can delete before sending.",
+  );
+  expect(MESSAGES.es.privacySections[1]?.body).toContain(
+    "Lleva la versión de la app, tu navegador y sistema, el tamaño de tu pantalla, tu idioma y si la app está instalada, y puedes borrar esos datos antes de enviarlo.",
+  );
+  expect(MESSAGES.en.privacySections[4]?.body).toContain(
+    "The emails you sent us stay in our mailbox",
+  );
+  expect(MESSAGES.es.privacySections[4]?.body).toContain(
+    "Los correos que nos enviaste quedan en nuestro buzón",
+  );
+});
+
 it("the privacy notice tells that this device keeps whether the welcome tour was seen (welcome-tour D4)", () => {
   expect(MESSAGES.en.privacySections[2]?.body).toContain(
     "Whether you saw the welcome tour stays here too.",

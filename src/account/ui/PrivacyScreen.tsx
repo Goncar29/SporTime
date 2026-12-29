@@ -1,8 +1,6 @@
 import { useI18n } from "../../i18n/ui/I18nProvider";
+import { CONTACT_EMAIL } from "../../shared/domain/contactEmail";
 import styles from "./AccountScreens.module.css";
-
-/** The person responsible for the data. */
-const CONTACT_EMAIL = "carlosngonzalez0@gmail.com";
 
 interface PrivacyScreenProps {
   onBack: () => void;

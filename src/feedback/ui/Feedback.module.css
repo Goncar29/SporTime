@@ -1,0 +1,64 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+
+.send,
+.open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.send {
+  border: 1px solid var(--line);
+  color: var(--text);
+  background: transparent;
+}
+
+.open {
+  border: 0;
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.send:focus-visible,
+.open:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The address and the details are lines, read from the left. */
+.copy {
+  white-space: pre-line;
+  font-size: 1rem;
+}
+
+/* Copy goes under them: beside, it would break the address in two on a small phone. */
+.copy button {
+  flex-direction: column;
+  align-items: stretch;
+  text-align: start;
+}
+
+.copy button > :last-child {
+  justify-content: center;
+}

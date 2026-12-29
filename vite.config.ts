@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import { execFileSync } from "node:child_process";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
@@ -34,7 +35,24 @@ const preloadFonts = {
   },
 };
 
+/**
+ * The version a feedback email tells: the date and short id of the commit built, so the same commit
+ * always builds the same files. Without git, as in a downloaded copy, it is unknown.
+ */
+function appVersion(): string {
+  try {
+    const git = ["log", "-1", "--format=%cs (%h)", "--abbrev=7"];
+    return execFileSync("git", git, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   staged: {
     "*": "vp check --fix",
   },

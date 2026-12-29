@@ -40,13 +40,13 @@ const TEXTS = {
   },
 } as const;
 
-/** The fake account was created on 2026-12-28 at noon, 13 days before the browser's clock. */
+/** The fake account was created on 2026-12-29 at noon, 12 days before the browser's clock. */
 async function startAsNew(page: Page) {
   await page.clock.setFixedTime(new Date(2027, 0, 10, 12));
   await page.addInitScript(() => {
     localStorage.setItem(
       "sportime.fakeAuthCreatedAt",
-      String(new Date(2026, 11, 28, 12).getTime()),
+      String(new Date(2026, 11, 29, 12).getTime()),
     );
   });
   await page.goto("/");
