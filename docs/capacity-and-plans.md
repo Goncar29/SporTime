@@ -14,7 +14,8 @@ cannot do, and what to check before moving to the paid **Blaze** plan.
 - With mixed, everyday use the app serves about **150 to 250 people a day** on Spark.
 - For the original target of **50 people**, reads use about 20% (typical users) to 54% (heavy
   users on two devices) of the daily quota.
-- The biggest gap of the free plan is not capacity but **no backups**.
+- The free plan has no backups of Google's, so the project makes its own: an encrypted copy every
+  day ([backups.md](backups.md)).
 
 ## Spark daily limits that matter
 
@@ -39,9 +40,14 @@ Pacific time). The app keeps showing what each device has cached but stops synci
 - **Show more:** re-reads what is shown plus the next 20 (41 reads the first time, 61 the second).
 - **Actions** (save, edit, share, receive): about 10 reads a day.
 
+- **The daily backup**, once for everyone: one read per document in the database. It copies nothing
+  over 15,000 documents, so it takes at most about 16,500 reads, a third of the daily quota. Every
+  run by hand costs the same again ([backups.md](backups.md#what-it-costs)).
+
 ## Daily capacity estimate
 
-"Safe" keeps 30% headroom (35,000 reads a day).
+"Safe" keeps 30% headroom (35,000 reads a day). With a database near 15,000 documents the backup
+would take all of it.
 
 | Profile                   | Assumption                                                    | Reads per user per day | Max users | Safe users |
 | ------------------------- | ------------------------------------------------------------- | ---------------------- | --------- | ---------- |
@@ -87,7 +93,7 @@ to 10), find the screen that reads too much, or move to Blaze.
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Daily Firestore quotas                | Capacity above.                                                                                                                                                                     |
 | One user can use up the quota for all | A signed-in user running a script that reads their own data in a loop can exhaust the daily reads, and the app stops syncing for everyone. Rules limit what is read, not how often. |
-| **No backups**                        | Scheduled backups and point-in-time recovery need Blaze. A bug or rules mistake that deletes data cannot be undone.                                                                 |
+| No backups of Google's                | Scheduled backups and point-in-time recovery need Blaze. The project's own daily copy covers it ([backups.md](backups.md)), but loses up to a day of changes.                       |
 | No Cloud Functions                    | Everything runs in the app and is enforced by security rules (account deletion, sharing, receiving), which is why the rules are complex.                                            |
 | No budget alerts                      | Usage must be checked by hand.                                                                                                                                                      |
 | Cloud Storage                         | Not used today (profile photos come from Google). User uploads (photos, videos) would need Blaze.                                                                                   |
@@ -120,16 +126,25 @@ Paying does not change these:
 stops the app on Spark but is **billed** on Blaze. Before switching:
 
 1. Create a low budget alert (for example 5 dollars) with an email notice.
-2. Enable App Check, so only the app (not a script) can reach Firestore.
-3. Watch the usage during the first week to have a baseline.
-4. Optionally, a Function that disables billing when the budget is exceeded (a pattern Google
-   documents).
+2. Watch the usage during the first week to have a baseline.
+3. Have a manual brake ready: Firestore rules that refuse the reads **and keep accepting the
+   writes**. Never refuse the writes: Firestore drops for good what a device had queued offline,
+   as with App Check below. **Not tried yet**: prove it on the emulator before relying on it.
+
+Not used, on purpose:
+
+- **App Check enforcement.** Firestore drops for good the changes made offline when the device
+  reconnects without a valid token
+  ([firebase-js-sdk#10777](https://github.com/firebase/firebase-js-sdk/issues/10777), open on
+  2026-12-29), which can happen with a blocker or a poor connection. Look at it again once fixed.
+- **A Function that turns billing off.** Google warns that resources may be lost for good.
+- **Google's spend caps.** They do not cover Firestore.
 
 **What Blaze enables**
 
 | Capability       | Use in SporTime                                                                                                                                           |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Backups / PITR   | Protect users' data. The first thing to turn on.                                                                                                          |
+| Backups / PITR   | Optional: the project already has its own. Point-in-time recovery would add going back to any minute of the last 7 days.                                  |
 | Cloud Functions  | Push notices ("someone shared a routine with you"), cleaning old inbox copies, server-side account deletion, counting active users without third parties. |
 | Cloud Storage    | Exercise photos or videos uploaded by users.                                                                                                              |
 | Budget alerts    | Automatic usage notices.                                                                                                                                  |
@@ -137,11 +152,11 @@ stops the app on Spark but is **billed** on Blaze. Before switching:
 
 ## When to switch
 
-Spark is enough today for up to 50 users; its one serious gap is having no backups. Move to Blaze
-when any of these holds:
+Spark is enough today for up to 50 users, and the data already has a copy every day
+([backups.md](backups.md)). Move to Blaze when any of these holds:
 
-1. The app has real users over time and their data must not be lost (backups).
-2. Reads approach 35,000 a day.
+1. Reads approach 35,000 a day, the backup's included.
+2. The database approaches 15,000 documents, where the backup stops.
 3. Notifications or user uploads are wanted.
 
-Order when switching: App Check and a budget alert first, then Blaze, then backups.
+Order when switching: Blaze, then a budget alert the same day. The daily copy stays as it is.

@@ -172,6 +172,10 @@ curl -s https://sportime-pruebas.web.app/ | grep -o 'assets/index-[^"]*\.js'
 If it is the old one, the deploy did not land: a phone's cache is not the cause. If the site is
 right but the phone still shows the previous version, reload or close and reopen the app.
 
+## Backups
+
+What protects the data and how to recover it: [docs/backups.md](docs/backups.md).
+
 ## Capacity and plans
 
 How many daily users fit on Firebase's free Spark plan, its limits, and what to check before

@@ -35,5 +35,6 @@ An optional lock-screen card (Media Session API), for those who train without mu
 
 ## Housekeeping
 
-- Old branches are kept until the user decides about them. Never delete branches unasked.
+- Never delete branches unasked. feat/routine-groups and feat/history-session-edit came from the other PC and stay, as the user asked on 2026-12-29.
+- Dependabot tells of advisories on GitHub and proposes their fixes since 2026-12-29.
 - public/security.txt expires on 2027-12-29: renew its date before then, or a unit test fails that day.

@@ -12,3 +12,6 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 .firebase
+
+# Keys and copies of the backups (docs/backups.md): never here.
+*.age

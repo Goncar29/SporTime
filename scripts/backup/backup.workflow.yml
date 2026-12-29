@@ -1,0 +1,163 @@
+# The daily backup. It does not run here: it is `.github/workflows/backup.yml` of the private
+# repository Goncar29/sportime-backups, which has nothing else (backups D3, docs/backups.md).
+# Every action is named by its full commit id, as a version can be moved to other code.
+name: Backup
+
+on:
+  schedule:
+    # After midnight in California all year, when the free quota of reads starts again. At an odd
+    # minute, as GitHub delays or drops what everyone asks for on the hour.
+    - cron: "23 8 * * *"
+  workflow_dispatch:
+    inputs:
+      run_anyway:
+        description: Run even after 2 others in 20 hours. It may use up the reads of everyone's day.
+        type: boolean
+        default: false
+
+# Two at once would read the database twice. The one in progress ends first.
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  # To prove to Google which repository this is. It is what replaces a key.
+  id-token: write
+  # To count the runs of the last hours.
+  actions: read
+
+jobs:
+  backup:
+    name: Copy, encrypt and keep
+    # Google refuses any other branch too.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # The limit of documents is of each run, and three can use up the free reads of a whole day,
+      # which stops the app for everyone (docs/backups.md).
+      - name: Do not read too much in one day
+        # Run again, the daily one keeps its name and is still one run in the list: it is refused too.
+        if: github.event_name == 'workflow_dispatch' || github.run_attempt > 1
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ANYWAY: ${{ inputs.run_anyway }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [[ "$RUN_ANYWAY" == "true" ]]; then
+            echo "::warning::Not counting the other runs, as asked."
+            exit 0
+          fi
+          if [[ "$RUN_ATTEMPT" != "1" ]]; then
+            echo "::error::Running one again is not counted by GitHub as another run. Start a new one by hand instead."
+            exit 1
+          fi
+          since="$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          others="$(gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/runs" \
+            -f created=">=$since" -F per_page=100 --jq '
+              [.workflow_runs[]
+                | select(.id != (env.GITHUB_RUN_ID | tonumber))
+                | select(.status != "completed" or .conclusion == "success")]
+              | length')"
+          # Anything else refuses too, as when the answer is not a number.
+          if [[ ! "$others" =~ ^[01]$ ]]; then
+            echo "::error::There were already ${others:-an unknown number of} runs in the last 20 hours, and each one can cost a third of the free reads of the day. To run it on purpose, start it with run_anyway."
+            exit 1
+          fi
+
+      # The lock, not the key: with it anyone can close a copy, and nobody can open one.
+      - name: Check the public key
+        shell: bash
+        env:
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+        run: |
+          if [[ ! "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]; then
+            echo "::error::The variable AGE_RECIPIENT is not a public key of age."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Goncar29/SporTime
+          # >>> REPLACE with the full id of a reviewed commit of main. Never a branch: whoever could
+          # >>> change it would read everyone's data.
+          ref: REPLACE_WITH_A_FULL_COMMIT_ID
+          sparse-checkout: scripts/backup
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Not Ubuntu's, which is older: it does not know the kind of key (age1pq1) that age makes since
+      # its version 1.4. This one takes both. The sum is of what its author published.
+      - name: Install age
+        shell: bash
+        env:
+          AGE_VERSION: v1.4.0
+          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o age.tar.gz \
+            "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz"
+          echo "${AGE_SHA256}  age.tar.gz" | sha256sum --check --quiet
+          tar -xzf age.tar.gz
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+
+      # Last, as the access it gives is short: 10 minutes, and only to read Firestore.
+      - id: google
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: ${{ vars.GOOGLE_PROJECT }}
+          workload_identity_provider: ${{ vars.GOOGLE_PROVIDER }}
+          service_account: ${{ vars.GOOGLE_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          access_token_scopes: https://www.googleapis.com/auth/datastore
+          create_credentials_file: false
+          export_environment_variables: false
+
+      # The plain text only goes through the pipe. A failure on either side of it fails the step,
+      # so the next ones do not run and nothing is kept.
+      - name: Copy and encrypt
+        shell: bash
+        env:
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+          BACKUP_PROJECT: ${{ vars.GOOGLE_PROJECT }}
+          BACKUP_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/backup"
+          node scripts/backup/runCopy.ts |
+            age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/backup/sportime-$(date -u +%Y-%m-%d).age"
+
+      - name: Check that it is encrypted, and not empty
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="$(ls "$RUNNER_TEMP"/backup/*.age)"
+          if [[ "$(head -c 21 "$file")" != "age-encryption.org/v1" ]]; then
+            echo "::error::The file is not one of age's."
+            exit 1
+          fi
+          # Encrypting nothing gives up to 1,700 bytes, by the kind of key.
+          if (( $(stat -c %s "$file") < 4000 )); then
+            echo "::error::The file is too small to be a copy."
+            exit 1
+          fi
+
+      # It expires alone, which a commit would not (backups D8). The privacy text tells the 28 days.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backup
+          path: ${{ runner.temp }}/backup/*.age
+          if-no-files-found: error
+          retention-days: 28
+          # What is encrypted does not get smaller.
+          compression-level: 0

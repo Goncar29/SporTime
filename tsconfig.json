@@ -13,6 +13,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": [
       "vite/client",
       "vite-plugin-pwa/client",
@@ -25,6 +26,7 @@
     "e2e",
     "e2e-emulator",
     "firestore",
+    "scripts/backup",
     "vite.config.ts",
     "vitest.rules.config.ts",
     "playwright.config.ts",

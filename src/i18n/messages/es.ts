@@ -268,7 +268,7 @@ export const es: Messages = {
     },
     {
       heading: "Dónde se guarda",
-      body: "Tu cuenta y tus datos se guardan en Google Firebase. Cada cuenta solo puede acceder a sus propios datos, salvo ese nombre y esa foto mientras permitas que te encuentren por email. Si nos envías comentarios, nos llegan como un correo desde tu dirección, que queda en nuestro buzón. Lleva la versión de la app, tu navegador y sistema, el tamaño de tu pantalla, tu idioma y si la app está instalada, y puedes borrar esos datos antes de enviarlo.",
+      body: "Tu cuenta y tus datos se guardan en Google Firebase. Cada cuenta solo puede acceder a sus propios datos, salvo ese nombre y esa foto mientras permitas que te encuentren por email. Cada día hacemos una copia cifrada de tus datos y guardamos cada una durante 4 semanas en GitHub. Solo las usamos para recuperar datos perdidos por error. Si nos envías comentarios, nos llegan como un correo desde tu dirección, que queda en nuestro buzón. Lleva la versión de la app, tu navegador y sistema, el tamaño de tu pantalla, tu idioma y si la app está instalada, y puedes borrar esos datos antes de enviarlo.",
     },
     {
       heading: "En este dispositivo",
@@ -280,7 +280,7 @@ export const es: Messages = {
     },
     {
       heading: "Eliminar tus datos",
-      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Los correos que nos enviaste quedan en nuestro buzón: escríbenos para que los borremos. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
+      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Tus datos siguen en las copias de seguridad hasta que vencen, como máximo 4 semanas después. Los correos que nos enviaste quedan en nuestro buzón: escríbenos para que los borremos. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
     },
   ],
   privacyContactHeading: "Contacto",
