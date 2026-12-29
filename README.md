@@ -127,7 +127,7 @@ vp dev       # start the dev server
 | `vp run test:e2e`      | End-to-end tests in Chrome with fake sign-in and storage (Playwright). |
 | `vp run test:emulator` | End-to-end tests against the Firebase Auth and Firestore emulators.    |
 
-The emulator scripts need the Firebase CLI's emulators, which require Java 21 (the version CI uses).
+The emulator scripts need the Firebase CLI's emulators, which require Java 25 (the version CI uses).
 
 GitHub Actions runs `vp check`, the unit tests, the build, the rules tests and both end-to-end
 suites on every pull request and on each push to `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)).

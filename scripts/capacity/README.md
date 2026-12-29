@@ -6,7 +6,7 @@ production).
 
 ## Run
 
-From the repository root, in Git Bash (Java 21 for the emulator):
+From the repository root, in Git Bash (Java 25 for the emulator):
 
 ```bash
 export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-21.0.13.9-hotspot" PATH="$JAVA_HOME/bin:$PATH" APPDATA='C:\Users\carlo\AppData\Roaming' JAVA_TOOL_OPTIONS=-Xmx384m
