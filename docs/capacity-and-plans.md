@@ -120,10 +120,18 @@ Paying does not change these:
 stops the app on Spark but is **billed** on Blaze. Before switching:
 
 1. Create a low budget alert (for example 5 dollars) with an email notice.
-2. Enable App Check, so only the app (not a script) can reach Firestore.
-3. Watch the usage during the first week to have a baseline.
-4. Optionally, a Function that disables billing when the budget is exceeded (a pattern Google
-   documents).
+2. Watch the usage during the first week to have a baseline.
+3. Know the manual brake: deploying Firestore rules that refuse everything stops the reads in
+   about a minute, and the app goes on offline until they are put back.
+
+Not used, on purpose:
+
+- **App Check enforcement.** Firestore drops for good the changes made offline when the device
+  reconnects without a valid token
+  ([firebase-js-sdk#10777](https://github.com/firebase/firebase-js-sdk/issues/10777), open on
+  2026-12-29), which can happen with a blocker or a poor connection. Look at it again once fixed.
+- **A Function that turns billing off.** Google warns that resources may be lost for good.
+- **Google's spend caps.** They do not cover Firestore.
 
 **What Blaze enables**
 
@@ -144,4 +152,4 @@ when any of these holds:
 2. Reads approach 35,000 a day.
 3. Notifications or user uploads are wanted.
 
-Order when switching: App Check and a budget alert first, then Blaze, then backups.
+Order when switching: Blaze, a budget alert the same day, then backups ([backups.md](backups.md)).
