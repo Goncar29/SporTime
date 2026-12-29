@@ -15,6 +15,7 @@ import {
   musclesOnDevice,
   openTab,
   queuedWrites,
+  readyOffline,
   reloaded,
   restoreNetwork,
   saveWorkout,
@@ -322,8 +323,7 @@ test("a weight step held offline survives a reload and is sent on reconnect (nex
 }) => {
   const uid = await signInAs(await openedPage(page), uniqueName("steps"));
   // The page reloads offline below, which only the service worker can serve.
-  await page.evaluate(async () => navigator.serviceWorker.ready);
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await readyOffline(page);
   await context.setOffline(true);
   await leaveWeightStepsOnDevice(page, uid);
   await page.reload();
@@ -410,8 +410,7 @@ test("Sign out anyway discards the unsent changes and erases the account from th
   const name = uniqueName("discarding");
   const uid = await signInAs(await openedPage(page), name);
   // The page reloads offline below, which only the service worker can serve.
-  await page.evaluate(async () => navigator.serviceWorker.ready);
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await readyOffline(page);
   await saveWorkout(page, "Synced");
   await eventually(() => storedNames(uid)).toEqual(["Synced"]);
 

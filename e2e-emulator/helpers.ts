@@ -164,10 +164,18 @@ export const storedNames = async (uid: string) =>
 let accounts = 0;
 export const uniqueName = (name: string) => `${name}-${Date.now()}-${++accounts}`;
 
-export async function signIn(page: Page, name: string): Promise<string> {
-  const uid = await signInAs(await openedPage(page), uniqueName(name));
+/**
+ * Waits until the service worker serves the page: before that, a reload offline has nothing to load
+ * the app from. Every test that reloads offline needs it, by itself or through signIn.
+ */
+export async function readyOffline(page: Page) {
   await page.evaluate(async () => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+}
+
+export async function signIn(page: Page, name: string): Promise<string> {
+  const uid = await signInAs(await openedPage(page), uniqueName(name));
+  await readyOffline(page);
   return uid;
 }
 
