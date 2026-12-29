@@ -133,7 +133,7 @@ test("keyboard focus stays on the screen when the timer or the screen changes (T
   await openTab(page, "Profile");
   await press(page.getByRole("button", { name: "Settings" }));
   await expect(heading("Settings")).toBeFocused();
-  await press(page.getByRole("button", { name: "Back" }));
+  await press(page.getByRole("button", { name: "Back", exact: true }));
   await expect(heading("Profile")).toBeFocused();
   expect(await activeTag(page)).not.toBe("BODY");
 });

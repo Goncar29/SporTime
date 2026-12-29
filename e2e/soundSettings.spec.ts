@@ -165,7 +165,7 @@ test("the voice speaks the app's language", async ({ page }) => {
   await openTab(page, "Profile");
   await page.getByRole("button", { name: "Settings" }).click();
   await option(page, "Voice announcements").check();
-  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("button", { name: "Español" }).click();
   await openTab(page, "Timer");
   await page.getByRole("button", { name: /^Iniciar/ }).click();

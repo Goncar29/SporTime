@@ -1,5 +1,6 @@
 import { useId } from "react";
 import accountStyles from "../../account/ui/AccountScreens.module.css";
+import { FeedbackSection } from "../../feedback/ui/FeedbackSection";
 import { HelpButton } from "../../help/ui/HelpButton";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import {
@@ -86,6 +87,7 @@ export function SettingsScreen({
           </p>
         )}
       </section>
+      <FeedbackSection />
     </main>
   );
 }

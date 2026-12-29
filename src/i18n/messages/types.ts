@@ -76,7 +76,29 @@ export interface MarkMessages {
   count(total: number): string;
 }
 
+/** Sending feedback by email (feedback S1-S5). */
+export interface FeedbackMessages {
+  heading: string;
+  intro: string;
+  /** The button in Settings and How to use, and the title of what it opens. */
+  send: string;
+  explanation: string;
+  openEmail: string;
+  /** Before what can be copied, for where there is no email app. */
+  otherwise: string;
+  subject: string;
+  /** The names of the details, before a colon. */
+  version: string;
+  browser: string;
+  screen: string;
+  language: string;
+  installed: string;
+  yes: string;
+  no: string;
+}
+
 export interface Messages {
+  feedback: FeedbackMessages;
   tagline: string;
   language: string;
   modes: Record<WorkoutMode, { label: string; description: string }>;

@@ -235,6 +235,23 @@ export const en: Messages = {
   spokenTenSecondsLeft: "10 seconds left",
   spokenHalfway: "Halfway",
   spokenFinish: "Workout complete",
+  feedback: {
+    heading: "Feedback",
+    intro: "Something wrong or missing? Tell us.",
+    send: "Send feedback",
+    explanation:
+      "Your email opens with the details below filled in, to help us find the problem. You can delete them before sending.",
+    openEmail: "Open email",
+    otherwise: "If it doesn't open, copy this and write to us from your email:",
+    subject: "Feedback about Sportime",
+    version: "App version",
+    browser: "Browser",
+    screen: "Screen",
+    language: "Language",
+    installed: "Installed",
+    yes: "yes",
+    no: "no",
+  },
   privacy: "Privacy",
   privacySections: [
     {
@@ -243,7 +260,7 @@ export const en: Messages = {
     },
     {
       heading: "Where it is kept",
-      body: "Your account and your data are stored with Google Firebase. Each account can only reach its own data, apart from that name and photo while you let people find you by email.",
+      body: "Your account and your data are stored with Google Firebase. Each account can only reach its own data, apart from that name and photo while you let people find you by email. If you send us feedback, it reaches us as an email from your address, kept in our mailbox. It comes with the app's version, your browser and system, your screen size, your language and whether the app is installed, which you can delete before sending.",
     },
     {
       heading: "On this device",
@@ -255,7 +272,7 @@ export const en: Messages = {
     },
     {
       heading: "Removing your data",
-      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, the muscles you set for an exercise, the weight step you choose for an exercise, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
+      body: "Delete account, on the main screen, permanently removes your account, your saved workouts, your routines, including those contacts sent you, your finished sessions, your body weight and measurements, the muscles you set for an exercise, the weight step you choose for an exercise, your contacts, the people you blocked and your name and photo from finding by email. Anyone who added you as a contact keeps the name, photo and email they saw then. Routines you shared stay with the people you sent them to, with your Google name, email and photo. The emails you sent us stay in our mailbox: write to us to have them deleted. Close the app in other tabs and on other devices first: anything they save after the deletion can stay on our servers, with no account left to reach or remove it.",
     },
   ],
   privacyContactHeading: "Contact",
@@ -958,6 +975,18 @@ export const en: Messages = {
         ],
         example:
           "You download the CSV and open it in a spreadsheet: one row per set, with the date, exercise, reps and weight.",
+      },
+      feedback: {
+        title: "Feedback",
+        summary: "Write to us about a problem or an idea, by email.",
+        steps: [
+          "Go to “Profile” → “Settings”, or to the end of “How to use”, and tap “Send feedback”.",
+          "Tap “Open email” and write above the details already filled in: the app's version, your browser and system, your screen, your language and whether the app is installed. You can delete those details. Nothing about your account or your workouts is added.",
+          "Send it from your email app: we get it from your address, so we can answer you.",
+          "If no email opens, tap “Copy” to take our address and the details to wherever you read your email.",
+        ],
+        example:
+          "The voice doesn't count down on your phone: you tap “Send feedback”, write what happened and send it.",
       },
       language: {
         title: "Language",

@@ -10,6 +10,7 @@ import { HelpStoreProvider } from "./HelpStoreProvider";
 import { WhatsNew } from "./WhatsNew";
 
 const ALL = [
+  "2026-12-feedback",
   "2026-12-gym-mode",
   "2026-12-weekly-muscles",
   "2026-12-progress-measures",
@@ -35,7 +36,7 @@ const seen = (...news: string[]) => JSON.stringify({ tips: [], news });
 
 /** An account from before the entries, and one created on their day (local time, D7). */
 const EXISTING = new Date(2026, 0, 15).getTime();
-const NEW = new Date(2026, 11, 28, 10).getTime();
+const NEW = new Date(2026, 11, 29, 10).getTime();
 
 function renderSheet(
   store: HelpStore,
@@ -70,7 +71,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
     const memory = memoryStore();
     renderSheet(memory.store);
     const sheet = screen.getByRole("dialog", { name: "What's new" });
-    expect(within(sheet).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(7);
     fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(memory.news()).toEqual(ALL);
   });
@@ -100,6 +101,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
   it("lists only the unseen entries, with title, summary and How it works, until closed", () => {
     const memory = memoryStore(
       seen(
+        "2026-12-feedback",
         "2026-12-gym-mode",
         "2026-12-weekly-muscles",
         "2026-12-progress-measures",
@@ -125,6 +127,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
     expect(within(sheet).getByRole("button", { name: "Close" })).toHaveFocus();
     // Not seen until it is closed.
     expect(memory.news()).toEqual([
+      "2026-12-feedback",
       "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-progress-measures",
@@ -143,7 +146,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
     const memory = memoryStore(seen());
     const { unmount } = renderSheet(memory.store);
     const sheet = screen.getByRole("dialog", { name: "What's new" });
-    expect(within(sheet).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(7);
     fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(memory.news()).toEqual(ALL);
@@ -227,6 +230,7 @@ describe("WhatsNew, the one-time sheet (D4, D7)", () => {
   it("says it in Spanish", () => {
     const memory = memoryStore(
       seen(
+        "2026-12-feedback",
         "2026-12-gym-mode",
         "2026-12-weekly-muscles",
         "2026-12-progress-measures",

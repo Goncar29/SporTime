@@ -85,3 +85,4 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
   - A stopwatch closed for some 10 s came back at 22 s, 22.6 by the clock; a rest at 84 s, 83.3 by the clock, locked both. Taps on the locked screen did nothing: 6 on a timer, 20 on a rest, with no set logged. With the browser's real wake lock, one is held for the whole training, also with no rest, and none after leaving.
   - Not proven: a real phone, with music and the screen left alone: asked of the user.
 - L16 (2026-12-28): Asked to try it on the phone with music, and to answer "dale" if all was well, the user: "dale". PR #60.
+- L17 (2026-12-28): PR #60 merged by the user as ac44baa with green CI, and live the same day: 113 files identical to the build, the same bundle as pruebas (index-BCGSAdfr.js).

@@ -243,6 +243,23 @@ export const es: Messages = {
   spokenTenSecondsLeft: "Quedan 10 segundos",
   spokenHalfway: "Mitad",
   spokenFinish: "Entrenamiento terminado",
+  feedback: {
+    heading: "Comentarios",
+    intro: "¿Algo falla o falta? Cuéntanos.",
+    send: "Enviar comentarios",
+    explanation:
+      "Se abre tu correo con los datos de abajo ya escritos, para ayudarnos a encontrar el problema. Puedes borrarlos antes de enviar.",
+    openEmail: "Abrir correo",
+    otherwise: "Si no se abre, copia esto y escríbenos desde tu correo:",
+    subject: "Comentarios sobre Sportime",
+    version: "Versión de la app",
+    browser: "Navegador",
+    screen: "Pantalla",
+    language: "Idioma",
+    installed: "Instalada",
+    yes: "sí",
+    no: "no",
+  },
   privacy: "Privacidad",
   privacySections: [
     {
@@ -251,7 +268,7 @@ export const es: Messages = {
     },
     {
       heading: "Dónde se guarda",
-      body: "Tu cuenta y tus datos se guardan en Google Firebase. Cada cuenta solo puede acceder a sus propios datos, salvo ese nombre y esa foto mientras permitas que te encuentren por email.",
+      body: "Tu cuenta y tus datos se guardan en Google Firebase. Cada cuenta solo puede acceder a sus propios datos, salvo ese nombre y esa foto mientras permitas que te encuentren por email. Si nos envías comentarios, nos llegan como un correo desde tu dirección, que queda en nuestro buzón. Lleva la versión de la app, tu navegador y sistema, el tamaño de tu pantalla, tu idioma y si la app está instalada, y puedes borrar esos datos antes de enviarlo.",
     },
     {
       heading: "En este dispositivo",
@@ -263,7 +280,7 @@ export const es: Messages = {
     },
     {
       heading: "Eliminar tus datos",
-      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
+      body: "Eliminar cuenta, en la pantalla principal, borra de forma permanente tu cuenta, tus entrenamientos guardados, tus rutinas, también las que te enviaron tus contactos, tus sesiones terminadas, tu peso y tus medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, tus contactos, las personas que bloqueaste y tu nombre y foto de la búsqueda por email. Quien te haya agregado como contacto conserva el nombre, la foto y el email que vio entonces. Las rutinas que compartiste se quedan con las personas a las que se las enviaste, con tu nombre, email y foto de Google. Los correos que nos enviaste quedan en nuestro buzón: escríbenos para que los borremos. Cierra antes la app en otras pestañas y otros dispositivos: lo que guarden después de la eliminación puede quedar en nuestros servidores, sin una cuenta que pueda acceder a ello o borrarlo.",
     },
   ],
   privacyContactHeading: "Contacto",
@@ -987,6 +1004,18 @@ export const es: Messages = {
         ],
         example:
           "Descargas el CSV y lo abres en una planilla: una fila por serie, con la fecha, el ejercicio, las repeticiones y el peso.",
+      },
+      feedback: {
+        title: "Comentarios",
+        summary: "Escríbenos sobre un problema o una idea, por correo.",
+        steps: [
+          "Ve a «Perfil» → «Configuración», o al final de «Cómo usar», y toca «Enviar comentarios».",
+          "Toca «Abrir correo» y escribe arriba de los datos ya completados: la versión de la app, tu navegador y sistema, tu pantalla, tu idioma y si la app está instalada. Puedes borrar esos datos. No se agrega nada de tu cuenta ni de tus entrenamientos.",
+          "Envíalo desde tu app de correo: nos llega desde tu dirección, así que podemos responderte.",
+          "Si no se abre ningún correo, toca «Copiar» para llevar nuestra dirección y los datos adonde leas tu correo.",
+        ],
+        example:
+          "La voz no hace la cuenta atrás en tu teléfono: tocas «Enviar comentarios», escribes qué pasó y lo envías.",
       },
       language: {
         title: "Idioma",
