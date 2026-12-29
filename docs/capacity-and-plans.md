@@ -121,8 +121,9 @@ stops the app on Spark but is **billed** on Blaze. Before switching:
 
 1. Create a low budget alert (for example 5 dollars) with an email notice.
 2. Watch the usage during the first week to have a baseline.
-3. Know the manual brake: deploying Firestore rules that refuse everything stops the reads in
-   about a minute, and the app goes on offline until they are put back.
+3. Have a manual brake ready: Firestore rules that refuse the reads **and keep accepting the
+   writes**. Never refuse the writes: Firestore drops for good what a device had queued offline,
+   as with App Check below. **Not tried yet**: prove it on the emulator before relying on it.
 
 Not used, on purpose:
 
