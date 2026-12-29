@@ -24,7 +24,7 @@ Branch: feat/feedback, from main at ac44baa (the version in production). Roadmap
 ## Tasks
 
 - [x] T1 (S1-S5, D1-D6) The button, the dialog, the version, help, What's new, privacy, README, e2e. Route: inline, with the tests. Commit: the one that holds the button and its follow-up, with L2
-- [ ] T2 (S6) Pruebas, evidence at phone size, PR. Route: parent. Evidence:
+- [x] T2 (S6) Pruebas, evidence at phone size, PR. Route: parent. Evidence: L3, L4
 
 ## Log
 
@@ -37,3 +37,4 @@ Branch: feat/feedback, from main at ac44baa (the version in production). Roadmap
 - L3 (2026-12-28): Independent verify by gentle-ai-verify on f83a2f9, for the build that now runs git: it builds in a shallow clone, and says "unknown" with no .git, no git, no commits or a folder of another owner; the same commit gives the same files. The installed check equals the base in 4992 comparisons. PR #61.
   - Fixed: with log.showSignature set and a signed commit, as GitHub's merges are, gpg's words went into the version (D2). Also a help sentence that could be read as deleting the workouts.
   - Accepted: a copy without .git inside another repository takes that one's commit; and every commit changes the build, so a deploy of documents alone reaches the users as an update, and pruebas no longer serves the same bundle as production: each is compared with its own build.
+- L4 (2026-12-28): The user, on the phone with hosting:pruebas: "ya lo probe enviando un correo y funciona, abre mi app de correo para enviar con los datos". CI green on 46689a3, emulator and rules included. PR #61 merged by the user as bba9301, and live the same day: 115 files identical to the build (index-Dn8NXmq8.js, version "2026-12-28 (bba9301)").

@@ -23,10 +23,13 @@ This file is the shared roadmap, so both PCs see it. Engram memory is per PC and
 | 15  | Welcome tour for new accounts                    | welcome-tour.md                                            | #58      |
 | 16  | Weekly volume per muscle                         | weekly-muscles.md                                          | #59      |
 | 17  | Gym mode, and a timer the phone closed           | gym-mode.md                                                | #60      |
+| 18  | Feedback by email                                | feedback.md                                                | #61      |
 
 ## Next, in the agreed order (2026-12-22)
 
-1. **In-app feedback, last.** The app is free for now, so it would be a free `mailto:` link that opens the user's email with the device details filled in, with no Firebase cost. Storing feedback in Firestore fits the free plan. Automatic notifications need Cloud Functions, which means the paid Blaze plan.
+Everything agreed on that date is done. What comes next is to be agreed with the user.
+
+Feedback goes by email, at no cost. Storing it in Firestore would fit the free plan; automatic notifications need Cloud Functions, which means the paid Blaze plan.
 
 An optional lock-screen card (Media Session API), for those who train without music, was left for later: it stops the music.
 
