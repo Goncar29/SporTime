@@ -33,19 +33,20 @@ Every feature in detail: [docs/features.md](docs/features.md). What was built an
 ### Architecture
 
 ```mermaid
-flowchart LR
-    user(["Person training"]) --> app["The app<br/>React, installable"]
-    app --> device[("On the device<br/>works offline")]
-    device -- "when there is<br/>a connection" --> rules{{"Security rules"}}
-    rules --> db[("Firestore")]
-    app -- "signs in" --> auth["Google"]
+flowchart TB
+    app["<b>The app</b><br/>timers, routines, training, progress"]
+    device[("<b>On the device</b><br/>saved here first, works offline")]
+    cloud{{"<b>Firebase</b><br/>sign-in, security rules, Firestore"}}
+
+    app --> device
+    device -- "when there is a connection" --> cloud
 
     classDef green fill:#dcfce7,stroke:#15803d,color:#14532d
     classDef amber fill:#fef3c7,stroke:#b45309,color:#78350f
     classDef violet fill:#ede9fe,stroke:#6d28d9,color:#4c1d95
     class app green
     class device amber
-    class rules,db,auth violet
+    class cloud violet
 ```
 
 The whole system, the inside of a feature and the path of a session saved offline, in diagrams: [docs/architecture.md](docs/architecture.md).
