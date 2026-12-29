@@ -7,6 +7,7 @@ import {
   openTab,
   openedPage,
   queuedWrites,
+  readyOffline,
   restoreNetwork,
   saveWorkout,
   setMuscles,
@@ -125,6 +126,7 @@ test("a removal made offline survives a reload and is applied on reconnect, and 
   await openSession(page);
   await expect(intensity(page, "Calves")).toHaveAttribute("data-intensity", "4");
   await expect(intensity(page, "Forearms")).toHaveAttribute("data-intensity", "2");
+  await readyOffline(page);
 
   await context.setOffline(true);
   const sheet = await openSheet(page, "Malabares");

@@ -115,5 +115,8 @@ export default defineConfig({
     // 106-128 s on 11). With 2, the full run takes about 90 s instead of 142 s and
     // its slowest test about 1.7 s.
     maxWorkers: 2,
+    // Only there to end a test that hangs, not to measure one: some render long lists that take jsdom
+    // 2 s on an idle machine, and passed the default of 5 s whenever the machine was busy.
+    testTimeout: 20_000,
   },
 });

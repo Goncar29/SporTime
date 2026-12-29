@@ -35,7 +35,4 @@ An optional lock-screen card (Media Session API), for those who train without mu
 
 ## Housekeeping
 
-- muscle-corrections.spec.ts:115 (emulator) fails now and then: it reloads offline without waiting for the service worker.
-- history-session-edit.md: T2 and T2b are done but still unchecked.
-- The SessionDetail "stops adding exercises at 150" test times out at 5 s on slow machines.
 - Old branches are kept until the user decides about them. Never delete branches unasked.
