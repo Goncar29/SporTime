@@ -29,3 +29,6 @@ Branches: chore/update-dependencies (T1), then feat/security-headers (T2), from 
 - L3 (2026-12-29): T2, test-first: 4 RED. security.txt goes in the site's root with a rewrite for its standard address, as Hosting is told not to deploy names that start with a dot. The opener policy leaves pop-ups alone: "same-origin" would cut the Google sign-in's.
   - Left out: Cross-Origin-Embedder-Policy, which would stop Google's profile photos, and Cross-Origin-Resource-Policy, which would stop the image of link previews.
   - On hosting:pruebas with Chrome: the wake lock is granted, camera, microphone, location, payment and USB are off, the Google pop-up opens and closing it brings the button back; no console messages, after taking out "bluetooth", which Chrome does not know.
+- L4 (2026-12-29): The user, on hosting:pruebas with T1 and T2 together and their own Google account: "ya cerre sesion y abri nuevamente, no tuve problemas con eso".
+  - The user: "si notas que pasan y antes fallaban recuerda que debes de tener evidencias". For the rules test given more time, the rule was broken in 3 ways, letting 192.168.x or .internal through or turned around: 4, 3 and 7 tests failed; intact, none. The headers were broken in 4 ways, all caught.
+  - Native review of T2: approved, no findings. That of T1 cannot run: the lockfile exceeds its size limit.
