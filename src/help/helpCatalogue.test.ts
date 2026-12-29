@@ -122,8 +122,8 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
       expect(text).toContain(quoted(label));
     expect(text).toMatch(
       language === "es"
-        ? /la versión de la app, tu navegador y sistema, tu pantalla, tu idioma y si la app está instalada\. No se agrega nada de tu cuenta ni de tus entrenamientos/
-        : /the app's version, your browser and system, your screen, your language and whether the app is installed\. Nothing about your account or your workouts/,
+        ? /la versión de la app, tu navegador y sistema, tu pantalla, tu idioma y si la app está instalada\. Puedes borrar esos datos\. No se agrega nada de tu cuenta ni de tus entrenamientos/
+        : /the app's version, your browser and system, your screen, your language and whether the app is installed\. You can delete those details\. Nothing about your account or your workouts/,
     );
   });
 

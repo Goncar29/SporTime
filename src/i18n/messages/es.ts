@@ -1010,7 +1010,7 @@ export const es: Messages = {
         summary: "Escríbenos sobre un problema o una idea, por correo.",
         steps: [
           "Ve a «Perfil» → «Configuración», o al final de «Cómo usar», y toca «Enviar comentarios».",
-          "Toca «Abrir correo» y escribe arriba de los datos ya completados: la versión de la app, tu navegador y sistema, tu pantalla, tu idioma y si la app está instalada. No se agrega nada de tu cuenta ni de tus entrenamientos, y puedes borrarlos.",
+          "Toca «Abrir correo» y escribe arriba de los datos ya completados: la versión de la app, tu navegador y sistema, tu pantalla, tu idioma y si la app está instalada. Puedes borrar esos datos. No se agrega nada de tu cuenta ni de tus entrenamientos.",
           "Envíalo desde tu app de correo: nos llega desde tu dirección, así que podemos responderte.",
           "Si no se abre ningún correo, toca «Copiar» para llevar nuestra dirección y los datos adonde leas tu correo.",
         ],

@@ -41,7 +41,8 @@ const preloadFonts = {
  */
 function appVersion(): string {
   try {
-    const git = ["log", "-1", "--format=%cs (%h)", "--abbrev=7"];
+    // A builder's log.showSignature would add gpg's words before it, on a signed commit.
+    const git = ["log", "-1", "--no-show-signature", "--format=%cs (%h)", "--abbrev=7"];
     return execFileSync("git", git, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],

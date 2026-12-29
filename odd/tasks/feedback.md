@@ -34,3 +34,6 @@ Branch: feat/feedback, from main at ac44baa (the version in production). Roadmap
   - After that, e2e 168/168.
   - Seen at 320x568, 390x844 and 844x390: the address broke in two at 320 px beside Copy, which now goes under it.
   - Native review (risk, reliability): approved, one suggestion, the README's count of topics, fixed.
+- L3 (2026-12-28): Independent verify by gentle-ai-verify on f83a2f9, for the build that now runs git: it builds in a shallow clone, and says "unknown" with no .git, no git, no commits or a folder of another owner; the same commit gives the same files. The installed check equals the base in 4992 comparisons. PR #61.
+  - Fixed: with log.showSignature set and a signed commit, as GitHub's merges are, gpg's words went into the version (D2). Also a help sentence that could be read as deleting the workouts.
+  - Accepted: a copy without .git inside another repository takes that one's commit; and every commit changes the build, so a deploy of documents alone reaches the users as an update, and pruebas no longer serves the same bundle as production: each is compared with its own build.

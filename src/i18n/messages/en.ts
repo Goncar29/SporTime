@@ -981,7 +981,7 @@ export const en: Messages = {
         summary: "Write to us about a problem or an idea, by email.",
         steps: [
           "Go to “Profile” → “Settings”, or to the end of “How to use”, and tap “Send feedback”.",
-          "Tap “Open email” and write above the details already filled in: the app's version, your browser and system, your screen, your language and whether the app is installed. Nothing about your account or your workouts is added, and you can delete them.",
+          "Tap “Open email” and write above the details already filled in: the app's version, your browser and system, your screen, your language and whether the app is installed. You can delete those details. Nothing about your account or your workouts is added.",
           "Send it from your email app: we get it from your address, so we can answer you.",
           "If no email opens, tap “Copy” to take our address and the details to wherever you read your email.",
         ],
