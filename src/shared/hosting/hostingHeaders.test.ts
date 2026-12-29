@@ -117,7 +117,6 @@ describe("hosting headers", () => {
     expect(features).toEqual(
       [
         "accelerometer",
-        "bluetooth",
         "camera",
         "display-capture",
         "geolocation",
