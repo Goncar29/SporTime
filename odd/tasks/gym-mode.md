@@ -37,7 +37,7 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
 - [x] T1b (S4, S6, D11, D12) Follow-ups of the native review of T1 (L7). Route: the same worker, test-first. Commit: the one that holds L8
 - [x] T2 (S9) The screen stays on during the whole training. Route: worker, with T3, as both change the training screen, test-first. Commit: the one that holds L10
 - [x] T3 (S2, S3, S7, S8, S10, D7-D9) Gym mode for the timer and the rest, its setting, help, What's new, README, e2e. Route: worker, with T2, test-first. Commit: the one that holds L10
-- [ ] T4 (S5) Independent verify, native review if due, pruebas, evidence at phone size, PR. Route: parent.
+- [x] T4 (S5) Independent verify, native review if due, pruebas, evidence at phone size, PR. Route: parent. Evidence: L11-L16
 
 ## Log
 
@@ -84,3 +84,4 @@ Branch: feat/gym-mode, from main at d1ac193 (the version in production). Roadmap
   - The whole browser closed by mistake with a locked Tabata running: opened again, "¿Retomar tu Tabata? Va por 01:09."; later, "Tu Tabata terminó a las 21:43. ¿Guardarlo en el historial?", and Guardar added one session at 21:43, still one after opening again. It was deleted, and the user's 9 sessions are the same.
   - A stopwatch closed for some 10 s came back at 22 s, 22.6 by the clock; a rest at 84 s, 83.3 by the clock, locked both. Taps on the locked screen did nothing: 6 on a timer, 20 on a rest, with no set logged. With the browser's real wake lock, one is held for the whole training, also with no rest, and none after leaving.
   - Not proven: a real phone, with music and the screen left alone: asked of the user.
+- L16 (2026-12-28): Asked to try it on the phone with music, and to answer "dale" if all was well, the user: "dale". PR #60.
