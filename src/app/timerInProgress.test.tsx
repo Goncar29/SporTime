@@ -1,3 +1,4 @@
+import type { OtherTabsStatus } from "../account/application/ports";
 import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -51,6 +52,7 @@ interface Options {
   store?: TimerInProgressStore | undefined;
   strict?: boolean;
   accountCreatedAt?: number | null;
+  otherTabs?: OtherTabsStatus;
 }
 
 /** Opens the app in a page of its own; `reopen` closes the one shown first. */
@@ -60,6 +62,7 @@ async function open({
   store = createLocalStorageTimerInProgress("test"),
   strict = false,
   accountCreatedAt = null,
+  otherTabs = "idle",
 }: Options = {}) {
   const timer = {
     clock: { now: () => now },
@@ -72,7 +75,7 @@ async function open({
     ...history,
     add: vi.fn((draft: HistoryDraft, under?: AddUnder) => history.add(draft, under)),
   };
-  const app = (
+  const app = (status: OtherTabsStatus) => (
     <I18nProvider store={{ get: () => language, set: vi.fn() }} browserLanguages={[language]}>
       <App
         timer={timer}
@@ -82,14 +85,23 @@ async function open({
         timerInProgress={store}
         trainingInProgress={createLocalStorageTrainingInProgress("test")}
         accountCreatedAt={accountCreatedAt}
+        otherTabs={status}
         deleteAccount={() => Promise.resolve()}
         deletionConfirmedByRedirect={() => Promise.resolve(false)}
       />
     </I18nProvider>
   );
-  const page = render(strict ? <StrictMode>{app}</StrictMode> : app);
+  const page = render(strict ? <StrictMode>{app(otherTabs)}</StrictMode> : app(otherTabs));
   await settled();
-  return { timer, log, view: within(page.container), unmount: page.unmount };
+  return {
+    timer,
+    log,
+    view: within(page.container),
+    unmount: page.unmount,
+    setOtherTabs: (status: OtherTabsStatus) => {
+      page.rerender(app(status));
+    },
+  };
 }
 /** The phone closed the app, `ms` went by, and it is opened again. */
 async function reopenAfter(ms: number, options?: Options) {
@@ -554,6 +566,23 @@ describe("a timer that ended while the app was closed (gym-mode S6, D3)", () => 
     ]);
     expect(offer()).toHaveTextContent("Resume your stopwatch?");
     expect(keptKeys()).toHaveLength(1);
+  });
+
+  it("one cut short waits while another tab signs out, and is recorded if that does not end it", async () => {
+    const neverHeld = { ...createFakeHistoryLog("test"), add: () => new Promise<void>(() => {}) };
+    await open({ history: neverHeld });
+    start(/^For Time/);
+    advance(40_000);
+    click("Finish");
+    await settled();
+    const { log, setOtherTabs } = await reopenAfter(1_000, { otherTabs: "signingOut" });
+    expect(log.add).not.toHaveBeenCalled();
+    expect(keptKeys()).toHaveLength(1);
+    setOtherTabs("idle");
+    await settled();
+    expect(log.add).toHaveBeenCalledOnce();
+    expect(await stored()).toHaveLength(1);
+    expect(keptKeys()).toEqual([]);
   });
 
   it("says the day when it was not today", async () => {

@@ -293,6 +293,17 @@ describe("locked, only a hold of 1 s unlocks (gym-mode S8, D8)", () => {
     expect(locked()).toBe(true);
   });
 
+  it("leaving the page cancels it: what was lifted meanwhile is not told", async () => {
+    await open({ gymMode: true });
+    start();
+    press();
+    advance(500);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(cover()).toHaveAttribute("data-holding", "false");
+    advance(1_000);
+    expect(locked()).toBe(true);
+  });
+
   it("a finger that trembles still unlocks", async () => {
     await open({ gymMode: true });
     start();

@@ -237,6 +237,27 @@ for (const [how, end] of [
   });
 }
 
+test("a timer that runs in one tab is not offered in another until that one closes (gym-mode D6)", async ({
+  page,
+  context,
+}) => {
+  await signInAs(await openedPage(page), uniqueName("tabs"));
+  await openTab(page, "Timer");
+  await page.getByRole("button", { name: /^Stopwatch/ }).click();
+  await startButton(page).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(startButton(other)).toBeVisible({ timeout: 30_000 });
+  const offered = other.getByRole("region", { name: /^Resume your stopwatch\?/ });
+  // Long enough for it to have come up.
+  await other.waitForTimeout(2_000);
+  await expect(offered).toHaveCount(0);
+  await page.close();
+  await expect(offered).toBeVisible();
+});
+
 test("nothing in progress is kept after a sign-out in another tab (gym-mode D12)", async ({
   page,
 }) => {
