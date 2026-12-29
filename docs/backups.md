@@ -129,6 +129,8 @@ list="$(
 )"
 ```
 
+If it says that path 2 is in neither, nobody was in the search by email: take `directory` out and repeat it.
+
 With the list of Authentication open beside it, answer `y` only for those that are there. It has both the uids and the emails:
 
 ```bash
@@ -146,7 +148,19 @@ age -d -i "$key" "$dir"/*.age |
   node scripts/backup/runRecover.ts --create-missing "${keep[@]}"
 ```
 
-Then do step 8, and `unset list names keep`. An id with a quote or a backslash is not in that list: if there is one, the comparison of step 8 still shows it as missing.
+Compare again: nothing must be `missing`. Then close it all.
+
+```bash
+age -d -i "$key" "$dir"/*.age |
+  node scripts/backup/runRecover.ts "${keep[@]}"
+```
+
+```bash
+unset BACKUP_ACCESS_TOKEN list names keep
+rm -r "$dir"
+```
+
+An id with a quote or a backslash is not in that list. To see if there is one, repeat the first block before closing.
 
 The fields come back exactly as they were. The times Firestore keeps of when each document was created and updated are new; the app does not use them.
 
@@ -157,7 +171,7 @@ The fields come back exactly as they were. The times Firestore keeps of when eac
 
 ### Every week
 
-It takes a few minutes, writes nothing, and proves the key, the file and the script. One block at a time:
+It takes a few minutes, writes nothing, and proves the key, the file and the script. In the folder of this repository, one block at a time:
 
 1. There must be a green run for each day. The page of a run tells how many documents each collection had: a sudden drop is a sign of lost data.
 
@@ -209,7 +223,7 @@ So in one day, besides the daily run:
 | Comparisons and recoveries of single accounts      | About ten                |
 | Comparisons with `users` whole when it is all lost | They cost almost nothing |
 
-GitHub refuses a run by hand if there were already 2 in the last 20 hours, done or in progress. It does not count the failed ones, which may have read too. To run it on purpose: `gh workflow run backup.yml -R Goncar29/sportime-backups -f run_anyway=true`. The daily run is never refused.
+GitHub refuses a run by hand if there were already 2 in the last 20 hours, done or in progress. It does not count the failed ones, which may have read too. To run it on purpose: `gh workflow run backup.yml -R Goncar29/sportime-backups -f run_anyway=true`. The daily run is never refused, but **Re-run is, always**: GitHub does not count it as another run. Start a new one by hand instead.
 
 - When the documents get near 15,000, choose: a higher `--limit` in the workflow, or the Blaze plan ([capacity-and-plans.md](capacity-and-plans.md)).
 - Putting back is one write for each document, of the 20,000 a day.
@@ -235,7 +249,7 @@ Use the same version of `age` or a newer one to open a copy: what version 1.4 ma
 
 **After changing it:**
 
-1. Run the workflow by hand, and do the weekly check: it proves the new key.
+1. Run the workflow by hand, wait until it is green, and do the weekly check: it proves the new key. Before that, the last copy still opens only with the old one.
 2. Keep the old file for 4 weeks, as the copies until then only open with it. Then delete it from both places.
 
 - **If the key was lost**, change it at once: the copies there are can no longer be opened.

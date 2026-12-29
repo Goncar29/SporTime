@@ -38,16 +38,22 @@ jobs:
       # The limit of documents is of each run, and three can use up the free reads of a whole day,
       # which stops the app for everyone (docs/backups.md).
       - name: Do not read too much in one day
-        if: github.event_name == 'workflow_dispatch'
+        # Run again, the daily one keeps its name and is still one run in the list: it is refused too.
+        if: github.event_name == 'workflow_dispatch' || github.run_attempt > 1
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ANYWAY: ${{ inputs.run_anyway }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           if [[ "$RUN_ANYWAY" == "true" ]]; then
             echo "::warning::Not counting the other runs, as asked."
             exit 0
+          fi
+          if [[ "$RUN_ATTEMPT" != "1" ]]; then
+            echo "::error::Running one again is not counted by GitHub as another run. Start a new one by hand instead."
+            exit 1
           fi
           since="$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
           others="$(gh api --method GET \

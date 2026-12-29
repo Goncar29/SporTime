@@ -328,6 +328,13 @@ describe("the workflow", () => {
     expect(code).not.toContain("secrets.");
   });
 
+  it("runs once a day, never two at once, with a short access (S5, D7)", () => {
+    expect(code.match(/cron: .*/g)).toEqual(['cron: "23 8 * * *"']);
+    expect(code).toMatch(/^concurrency:\n {2}group: backup\n {2}cancel-in-progress: false$/m);
+    expect(code).toMatch(/^ {10}access_token_lifetime: 600s$/m);
+    expect(code).toMatch(/^ {10}persist-credentials: false$/m);
+  });
+
   describe("the guard of the runs by hand", () => {
     const NAME = "Do not read too much in one day";
     const at = (id: number, status: string, conclusion: string | null) => ({
@@ -336,7 +343,7 @@ describe("the workflow", () => {
       conclusion,
     });
     const THIS = at(1, "in_progress", null);
-    const guard = (runs: object[], anyway = "false") => {
+    const guard = (runs: object[], anyway = "false", attempt = "1") => {
       writeFileSync(join(scratch, "runs.json"), JSON.stringify({ workflow_runs: runs }));
       // As gh does: the answer, through the filter that follows --jq.
       standIn(
@@ -349,11 +356,14 @@ describe("the workflow", () => {
         GITHUB_REPOSITORY: "Goncar29/sportime-backups",
         GITHUB_RUN_ID: "1",
         RUN_ANYWAY: anyway,
+        RUN_ATTEMPT: attempt,
       });
     };
 
-    it("is only for them: the daily run is never refused", () => {
-      expect(stepWith(NAME)).toMatch(/^ {8}if: github\.event_name == 'workflow_dispatch'$/m);
+    it("is only for them, and for one that is run again: the daily run is never refused", () => {
+      expect(stepWith(NAME)).toMatch(
+        /^ {8}if: github\.event_name == 'workflow_dispatch' \|\| github\.run_attempt > 1$/m,
+      );
       expect(steps[0]).toContain(NAME);
     });
 
@@ -374,6 +384,15 @@ describe("the workflow", () => {
         expect(ended.stdout).toContain("run_anyway");
         expect(guard([THIS, at(2, "completed", "success"), other], "true").status).toBe(0);
       }
+    });
+
+    it("refuses to run one again, which GitHub does not count, unless asked to run anyway", () => {
+      const again = guard([THIS], "false", "2");
+      expect(again.status).toBe(1);
+      expect(again.stdout).toContain("Start a new one by hand");
+      // The daily one has no inputs.
+      expect(guard([THIS], "", "2").status).toBe(1);
+      expect(guard([THIS], "true", "2").status).toBe(0);
     });
 
     it("refuses when it cannot know", () => {

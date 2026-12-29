@@ -1,5 +1,5 @@
 /**
- * Stands in for gcloud in setup.test.ts: it knows the few commands of setup.sh and keeps what they
+ * Stands in for gcloud in shell.test.ts: it knows the few commands of setup.sh and keeps what they
  * make in the file STATE. It proves the script's order and decisions, not what Google answers.
  */
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";

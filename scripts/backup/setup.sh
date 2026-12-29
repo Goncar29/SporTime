@@ -173,6 +173,8 @@ set_up() {
     --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id"
     --attribute-condition="$condition"
   )
+  # A new group takes some seconds to be known too.
+  patiently providers list --format='value(name)'
   provider="$(provider_state)"
   case "$provider" in
     ACTIVE) providers update-oidc "$PROVIDER" "${settings[@]}" ;;
