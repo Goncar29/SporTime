@@ -1,0 +1,28 @@
+# Security upkeep: dependencies and headers
+
+Objective: close what a security check of the live site and of the dependencies found, without changing what the app does.
+Branches: chore/update-dependencies (T1), then feat/security-headers (T2), from main at ddd37d6. Not in a roadmap: asked by the user.
+
+## Specs
+
+- S1. The user, on 2026-12-29, sent a report of the live site: "use una web para ver si teniamos problemas de seguridad: https://web-check.xyz/check/sportime-4dc6e.web.app puedes chequearlo?"
+- S2. Proposed and accepted ("haz las dos"): "Agregar `Permissions-Policy`, la cabecera de ventanas y `security.txt`. Es chico, y lo probaría en el sitio de pruebas."
+- S3. Proposed and accepted ("haz las dos"): "Actualizar las dependencias con avisos y correr toda la suite."
+- S4. "crees que deberiamos actualizar typescript a la ultima version? dice que mejora mucho a su nueva version como la velocidad, que dices?" Answered: the fast one is version 7, already in use (7.0.2, 2.5 s for the whole code); 7.1.2 goes with S3.
+
+## Decisions (agent-owned)
+
+- D1. Dependencies first by compatible updates; a major version only where it closes an advisory, one at a time. No version is forced on a package that does not ask for it, unless its own range allows it.
+- D2. What is left open is listed with the reason, never silenced.
+
+## Tasks
+
+- [x] T1 (S3, S4, D1, D2) Update the dependencies; whole suite, build, pruebas. Route: inline. Commit: the one that holds L2
+- [ ] T2 (S2) Permissions-Policy, Cross-Origin-Opener-Policy, security.txt; tests, pruebas with a real Google sign-in. Route: inline, test-first. Commit:
+
+## Log
+
+- L1 (2026-12-29): Checked by the parent. The report's 2 issues, SPF and DMARC, belong to web.app, which is Google's. TLS A+, strict CSP, HSTS. `pnpm audit`: 52 (3 critical), 10 of them (1 critical) under `firebase`: @grpc/grpc-js and websocket-driver, server code for Node with no trace in the built files.
+- L2 (2026-12-29): Advisories 52 -> 3 (3 critical, 36 high -> none). Compatible updates, vite-plus 1.12.0 (its 1.4.0 had a critical one), TypeScript 7.1.2, and one major, firebase-tools 16, which alone closed 23. It needs Java 25 for the emulators: CI and documents changed. AGENTS.md's block is written by vite-plus on install.
+  - Left, all moderate and only in tools (D2): glob and minimatch under workbox-build (the build) and archiver (firebase-tools), whose own ranges ask for the old ones.
+  - Unit 3779, rules 349, e2e 168, emulator 108. One rules test was cut at 5 s: with the old firebase-tools it takes the same 5.4 s, so the limit is now 20 s, as for the unit tests.
