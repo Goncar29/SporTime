@@ -34,22 +34,39 @@ Every feature in detail: [docs/features.md](docs/features.md). What was built an
 
 ```mermaid
 flowchart TB
-    app["<b>The app</b><br/>timers, routines, training, progress"]
-    device[("<b>On the device</b><br/>saved here first, works offline")]
-    cloud{{"<b>Firebase</b><br/>sign-in, security rules, Firestore"}}
+    user(["Person training"])
 
-    app --> device
-    device -- "when there is a connection" --> cloud
+    subgraph app["The app"]
+        direction LR
+        train["Train"] ~~~ progress["Follow your<br/>progress"] ~~~ people["Share"] ~~~ account["Account<br/>and help"]
+    end
+
+    subgraph device["On the device"]
+        direction LR
+        cues["Sound, voice<br/>and screen on"] ~~~ local[("Settings and<br/>unsent changes")] ~~~ worker["Service worker:<br/>opens offline"]
+    end
+
+    subgraph firebase["Firebase"]
+        direction LR
+        auth["Google<br/>sign-in"] ~~~ rules{{"Security<br/>rules"}} --> db[("Firestore")] ~~~ hosting["Hosting"]
+    end
+
+    user --> app
+    app -- "saves here first" --> device
+    device -- "sends when there is a connection" --> firebase
 
     classDef green fill:#dcfce7,stroke:#15803d,color:#14532d
     classDef amber fill:#fef3c7,stroke:#b45309,color:#78350f
     classDef violet fill:#ede9fe,stroke:#6d28d9,color:#4c1d95
-    class app green
-    class device amber
-    class cloud violet
+    class train,progress,people,account green
+    class cues,local,worker amber
+    class auth,rules,db,hosting violet
+    style app fill:transparent,stroke:#15803d
+    style device fill:transparent,stroke:#b45309
+    style firebase fill:transparent,stroke:#6d28d9
 ```
 
-The whole system, the inside of a feature and the path of a session saved offline, in diagrams: [docs/architecture.md](docs/architecture.md).
+The parts of each layer, the inside of a feature and the path of a session saved offline: [docs/architecture.md](docs/architecture.md).
 
 The code follows a **hexagonal architecture** (ports and adapters), organised by feature so the folder names say what the app does:
 

@@ -1,44 +1,10 @@
 # Architecture
 
-How Sportime is put together, from the outside in: the whole system, the inside of a feature, and what happens to a session saved with no connection. Names of folders are those of `src/`.
+How Sportime is put together, from the outside in: the parts of the system, the inside of a feature, and what happens to a session saved with no connection. Names of folders are those of `src/`.
 
-## The whole system
+## The parts of the system
 
-Three layers, one over another. Training and saving work with no connection; signing in, adding contacts, sharing and exporting need one.
-
-```mermaid
-flowchart TB
-    user(["Person training"])
-
-    subgraph app["The app"]
-        direction LR
-        train["Train"] ~~~ progress["Follow your<br/>progress"] ~~~ people["Share"] ~~~ account["Account<br/>and help"]
-    end
-
-    subgraph device["On the device"]
-        direction LR
-        cues["Sound, voice<br/>and screen on"] ~~~ local[("Settings and<br/>unsent changes")] ~~~ worker["Service worker:<br/>opens offline"]
-    end
-
-    subgraph firebase["Firebase"]
-        direction LR
-        auth["Google<br/>sign-in"] ~~~ rules{{"Security<br/>rules"}} --> db[("Firestore")] ~~~ hosting["Hosting"]
-    end
-
-    user --> app
-    app -- "saves here first" --> device
-    device -- "sends when there is a connection" --> firebase
-
-    classDef green fill:#dcfce7,stroke:#15803d,color:#14532d
-    classDef amber fill:#fef3c7,stroke:#b45309,color:#78350f
-    classDef violet fill:#ede9fe,stroke:#6d28d9,color:#4c1d95
-    class train,progress,people,account green
-    class cues,local,worker amber
-    class auth,rules,db,hosting violet
-    style app fill:transparent,stroke:#15803d
-    style device fill:transparent,stroke:#b45309
-    style firebase fill:transparent,stroke:#6d28d9
-```
+The app, the device and Firebase are three layers, one over another: the diagram is in the [README](../README.md#architecture). Training and saving work with no connection; signing in, adding contacts, sharing and exporting need one.
 
 | In the app               | Folders                                               | What it reaches                                                           |
 | ------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------- |
