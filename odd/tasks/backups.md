@@ -26,8 +26,8 @@ Branch: feat/backups, from main at c317032. Asked by the user, not in a roadmap.
 ## Tasks
 
 - [x] T1 (S1) GitHub's alerts and fixes for advisories; old branches. Route: inline. Evidence: L1
-- [ ] T2 (S4, S5, D3-D6, D9) scripts/backup: copy and recover, tested against the emulator. Route: worker, test-first. Commit:
-- [ ] T3 (S2, S4, D1, D7, D8) Privacy text, docs/backups.md, the set-up script and the workflow for the private repository. Route: the same worker. Commit:
+- [x] T2 (S4, S5, D3-D6, D9) scripts/backup: copy and recover, tested against the emulator. Route: worker, test-first. Commit: the one that adds copy.ts
+- [x] T3 (S2, S4, D1, D7, D8) Privacy text, docs/backups.md, the set-up script and the workflow for the private repository. Route: the same worker. Commit: the one that adds setup.sh
 - [ ] T4 Independent verify; the key and Cloud Shell by the user; the private repository; publish; a first copy, and one recovered to prove it. Route: parent and user. Evidence:
 
 ## Log
@@ -36,3 +36,7 @@ Branch: feat/backups, from main at c317032. Asked by the user, not in a roadmap.
 - L2 (2026-12-29): Delete protection on. Firestore's backups need Blaze, cost nothing worth noting at this size, and go to a new database when restored. Google's spend caps do not cover Firestore.
 - L3 (2026-12-29): The user, asked whether to add App Check before Blaze or go with a budget alert alone: "hazlo". Checked before writing any code: with App Check enforced, Firestore drops for good what was queued offline if there is no valid token on reconnecting (firebase-js-sdk#10777, reproduced there in a browser with the persistent cache, open and with no answer; the SDK in use, 13.5.1, has only the fix for streams already open). Installed versions without App Check would never have a token. It would risk the very data the backups are for, so it was not built, and the user is asked again.
 - L4 (2026-12-29): Asked again without App Check, the user chose S4.
+- L5 (2026-12-29): T2 and T3 by gentle-ai-worker; its code read by the parent. A query with allDescendants and no collection gives every collection, also under missing parents, and honours the read time. Added by it: a whole collection can be compared but not written, as it would bring back deleted accounts.
+  - 52 rules broken on purpose, all caught in the end, five after a stronger test. vp check clean; rules suite 396/396, texts 219/219; setup.sh against a fake gcloud, the workflow's steps against a fake age.
+- L6 (2026-12-29): By the parent, with the real age 1.4.0 and Node 24.24.0 against the emulator: copy, encrypt, delete, compare, create. What was recovered is identical, a newer change and another account are untouched, nothing readable in the file nor names in the log. Another key and a cut file: exit 1, nothing written.
+  - Not proven yet: against Google, setup.sh, the read-only role, the owner's token, and the workflow on GitHub. T4 does.

@@ -268,7 +268,7 @@ export const es: Messages = {
     },
     {
       heading: "Dónde se guarda",
-      body: "Tu cuenta y tus datos se guardan en Google Firebase. Cada cuenta solo puede acceder a sus propios datos, salvo ese nombre y esa foto mientras permitas que te encuentren por email. Google hace una copia de todo cada día y guarda cada una durante 4 semanas. Solo las usamos para recuperar datos perdidos por error. Si nos envías comentarios, nos llegan como un correo desde tu dirección, que queda en nuestro buzón. Lleva la versión de la app, tu navegador y sistema, el tamaño de tu pantalla, tu idioma y si la app está instalada, y puedes borrar esos datos antes de enviarlo.",
+      body: "Tu cuenta y tus datos se guardan en Google Firebase. Cada cuenta solo puede acceder a sus propios datos, salvo ese nombre y esa foto mientras permitas que te encuentren por email. Hacemos una copia cifrada de todo cada día y guardamos cada una durante 4 semanas en GitHub. Solo las usamos para recuperar datos perdidos por error. Si nos envías comentarios, nos llegan como un correo desde tu dirección, que queda en nuestro buzón. Lleva la versión de la app, tu navegador y sistema, el tamaño de tu pantalla, tu idioma y si la app está instalada, y puedes borrar esos datos antes de enviarlo.",
     },
     {
       heading: "En este dispositivo",

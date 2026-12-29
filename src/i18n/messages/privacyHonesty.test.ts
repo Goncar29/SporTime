@@ -64,12 +64,12 @@ it("the privacy notice tells what a feedback email carries, and that deleting th
   );
 });
 
-it("the privacy notice tells of the backups, and how long they keep what an account deleted (backups S2, D1)", () => {
+it("the privacy notice tells of the backups, and how long they keep what an account deleted (backups S2, S4, D1)", () => {
   expect(MESSAGES.en.privacySections[1]?.body).toContain(
-    "Google makes a copy of it all every day and keeps each one for 4 weeks. We use them only to recover data lost by mistake.",
+    "We make an encrypted copy of it all every day and keep each one for 4 weeks on GitHub. We use them only to recover data lost by mistake.",
   );
   expect(MESSAGES.es.privacySections[1]?.body).toContain(
-    "Google hace una copia de todo cada día y guarda cada una durante 4 semanas. Solo las usamos para recuperar datos perdidos por error.",
+    "Hacemos una copia cifrada de todo cada día y guardamos cada una durante 4 semanas en GitHub. Solo las usamos para recuperar datos perdidos por error.",
   );
   expect(MESSAGES.en.privacySections[4]?.body).toContain(
     "Your data stays in the backups until they expire, 4 weeks later at most.",

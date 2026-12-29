@@ -260,7 +260,7 @@ export const en: Messages = {
     },
     {
       heading: "Where it is kept",
-      body: "Your account and your data are stored with Google Firebase. Each account can only reach its own data, apart from that name and photo while you let people find you by email. Google makes a copy of it all every day and keeps each one for 4 weeks. We use them only to recover data lost by mistake. If you send us feedback, it reaches us as an email from your address, kept in our mailbox. It comes with the app's version, your browser and system, your screen size, your language and whether the app is installed, which you can delete before sending.",
+      body: "Your account and your data are stored with Google Firebase. Each account can only reach its own data, apart from that name and photo while you let people find you by email. We make an encrypted copy of it all every day and keep each one for 4 weeks on GitHub. We use them only to recover data lost by mistake. If you send us feedback, it reaches us as an email from your address, kept in our mailbox. It comes with the app's version, your browser and system, your screen size, your language and whether the app is installed, which you can delete before sending.",
     },
     {
       heading: "On this device",
