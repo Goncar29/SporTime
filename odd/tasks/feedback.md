@@ -23,9 +23,14 @@ Branch: feat/feedback, from main at ac44baa (the version in production). Roadmap
 
 ## Tasks
 
-- [ ] T1 (S1-S5, D1-D6) The button, the dialog, the version, help, What's new, privacy, README, e2e. Route: inline, test-first. Commit:
+- [x] T1 (S1-S5, D1-D6) The button, the dialog, the version, help, What's new, privacy, README, e2e. Route: inline, with the tests. Commit: the one that holds the button and its follow-up, with L2
 - [ ] T2 (S6) Pruebas, evidence at phone size, PR. Route: parent. Evidence:
 
 ## Log
 
 - L1 (2026-12-28): The user: "continuamos". Asked, they answered the questions quoted in S2-S5.
+- L2 (2026-12-28): T1 inline by the parent. The tests were written with the code, so no RED was seen for them; 15 rules broken on purpose prove them, all caught.
+  - Unit 3779/3779. The first e2e run had 2 failures, in a11y and soundSettings: looking for "Back" also found "Send feedback"; those two selectors are exact now.
+  - After that, e2e 168/168.
+  - Seen at 320x568, 390x844 and 844x390: the address broke in two at 320 px beside Copy, which now goes under it.
+  - Native review (risk, reliability): approved, one suggestion, the README's count of topics, fixed.
