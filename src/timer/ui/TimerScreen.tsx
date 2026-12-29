@@ -1,9 +1,13 @@
+import { useState } from "react";
 import { useHeadingFocus } from "../../shared/ui/useHeadingFocus";
+import type { Messages } from "../../i18n/messages/types";
 import { useI18n } from "../../i18n/ui/I18nProvider";
 import type { Phase, Timeline } from "../../workouts/domain/timeline";
 import { MARK_KINDS, type WorkoutMode } from "../../workouts/domain/workout";
 import type { TimerController, TimerView } from "../application/timerController";
 import { formatClock } from "../domain/format";
+import { GymLock } from "./GymLock";
+import { GymModeButtons, type GymMode } from "./GymModeButtons";
 import { phaseLabel } from "./phaseLabel";
 import styles from "./TimerScreen.module.css";
 import { useTimerView } from "./useTimerView";
@@ -14,41 +18,102 @@ interface TimerScreenProps {
   mode: WorkoutMode;
   timeline: Timeline;
   controller: TimerController;
+  /** Whether it opens in gym mode (gym-mode S7); without it, none is offered. */
+  gymMode?: GymMode | undefined;
   onExit: () => void;
 }
 
-export function TimerScreen({ mode, timeline, controller, onExit }: TimerScreenProps) {
+/** What is shown of the phase, on the usual screen and on the gym mode's. */
+function phaseTexts(t: Messages, mode: WorkoutMode, next: Phase | undefined, view: TimerView) {
+  const { phase, phaseElapsedMs, phaseRemainingMs, marks } = view;
+  const markKind = MARK_KINDS[mode];
+  return {
+    label: phaseLabel(t, phase),
+    counters: [
+      ...(phase.totalRounds > 1 ? [t.round(phase.round, phase.totalRounds)] : []),
+      ...(phase.totalSets > 1 ? [t.set(phase.set, phase.totalSets)] : []),
+      ...(markKind && marks.length > 0 ? [t[markKind].count(marks.length)] : []),
+    ],
+    clock:
+      phase.display === "countdown"
+        ? formatClock(phaseRemainingMs ?? 0, "ceil")
+        : formatClock(phaseElapsedMs),
+    next:
+      next &&
+      t.next(
+        next.durationMs
+          ? `${phaseLabel(t, next)} ${formatClock(next.durationMs)}`
+          : phaseLabel(t, next),
+      ),
+  };
+}
+
+export function TimerScreen({ mode, timeline, controller, gymMode, onExit }: TimerScreenProps) {
+  const { t } = useI18n();
   const view = useTimerView(controller);
+  /** Held to unlock it: until it is locked, resumed or started again (gym-mode S8). */
+  const [unlocked, setUnlocked] = useState(false);
+  const lock = () => {
+    setUnlocked(false);
+  };
+  const running = view.status === "running";
+  const locked = gymMode?.on === true && running && !unlocked;
+  const next = timeline.phases[view.phaseIndex + 1];
+  const texts = locked ? phaseTexts(t, mode, next, view) : null;
   // The summary replaces the running timer, even when it finishes by itself: the focus on its
   // buttons goes to the summary's heading, and back to the timer's on Go again (T9 B4).
-  useHeadingFocus(view.status === "finished" ? "finished" : "running");
-
-  if (view.status === "finished") {
-    return (
-      <FinishedSummary
-        mode={mode}
-        timeline={timeline}
-        view={view}
-        onAgain={() => {
-          controller.reset();
-          controller.start();
-        }}
-        onExit={onExit}
-      />
-    );
-  }
+  useHeadingFocus(view.status === "finished" ? "finished" : locked ? "locked" : "running");
 
   return (
-    <ActiveTimer
-      mode={mode}
-      next={timeline.phases[view.phaseIndex + 1]}
-      view={view}
-      onPause={controller.pause}
-      onResume={controller.resume}
-      onSkip={controller.skip}
-      onMark={controller.mark}
-      onExit={onExit}
-    />
+    <>
+      {view.status === "finished" ? (
+        <FinishedSummary
+          mode={mode}
+          timeline={timeline}
+          view={view}
+          onAgain={() => {
+            lock();
+            controller.reset();
+            controller.start();
+          }}
+          onExit={onExit}
+        />
+      ) : (
+        !locked && (
+          <ActiveTimer
+            mode={mode}
+            next={next}
+            view={view}
+            gymMode={gymMode}
+            onLock={running ? lock : undefined}
+            onPause={controller.pause}
+            onResume={() => {
+              lock();
+              controller.resume();
+            }}
+            onSkip={controller.skip}
+            onMark={controller.mark}
+            onExit={onExit}
+          />
+        )
+      )}
+      <GymLock
+        as="main"
+        face={
+          texts && {
+            phase: view.phase.kind,
+            name: texts.label,
+            counters: texts.counters,
+            clock: texts.clock,
+            next: texts.next,
+            positionMs: view.positionMs,
+          }
+        }
+        onUnlock={() => {
+          setUnlocked(true);
+        }}
+      />
+    </>
   );
 }
 
@@ -56,6 +121,8 @@ interface ActiveTimerProps {
   mode: WorkoutMode;
   next: Phase | undefined;
   view: TimerView;
+  gymMode: GymMode | undefined;
+  onLock: (() => void) | undefined;
   onPause: () => void;
   onResume: () => void;
   onSkip: () => void;
@@ -67,6 +134,8 @@ function ActiveTimer({
   mode,
   next,
   view,
+  gymMode,
+  onLock,
   onPause,
   onResume,
   onSkip,
@@ -74,29 +143,17 @@ function ActiveTimer({
   onExit,
 }: ActiveTimerProps) {
   const { t } = useI18n();
-  const { phase, phaseElapsedMs, phaseRemainingMs, status, marks } = view;
+  const { phase, phaseElapsedMs, phaseRemainingMs, status } = view;
   const paused = status === "paused";
   const markKind = MARK_KINDS[mode];
   const mark = markKind && t[markKind];
   const openEnded = phase.durationMs === null;
-
-  const clock =
-    phase.display === "countdown"
-      ? formatClock(phaseRemainingMs ?? 0, "ceil")
-      : formatClock(phaseElapsedMs);
+  const { label, counters, clock, next: nextLabel } = phaseTexts(t, mode, next, view);
   const progress = phase.durationMs ? Math.min(1, phaseElapsedMs / phase.durationMs) : 0;
   const finalSeconds =
     !paused && phaseRemainingMs !== null && phaseRemainingMs <= FINAL_COUNTDOWN_MS
       ? Math.ceil(phaseRemainingMs / 1_000)
       : null;
-  const nextLabel =
-    next &&
-    t.next(
-      next.durationMs
-        ? `${phaseLabel(t, next)} ${formatClock(next.durationMs)}`
-        : phaseLabel(t, next),
-    );
-  const label = phaseLabel(t, phase);
 
   return (
     <main className={styles.screen} data-phase={phase.kind} data-paused={paused}>
@@ -112,9 +169,9 @@ function ActiveTimer({
         <h1 className={styles.phaseLabel}>{paused ? t.paused : label}</h1>
         {paused && <span className={styles.visuallyHidden}>{label}</span>}
         <p className={styles.counters}>
-          {phase.totalRounds > 1 && <span>{t.round(phase.round, phase.totalRounds)}</span>}
-          {phase.totalSets > 1 && <span>{t.set(phase.set, phase.totalSets)}</span>}
-          {mark && marks.length > 0 && <span>{mark.count(marks.length)}</span>}
+          {counters.map((counter) => (
+            <span key={counter}>{counter}</span>
+          ))}
         </p>
       </header>
 
@@ -147,6 +204,11 @@ function ActiveTimer({
         <button className={styles.secondary} onClick={onSkip}>
           {phase.display === "countup" ? t.finish : t.skip}
         </button>
+        {gymMode && (
+          <div className={styles.gym}>
+            <GymModeButtons mode={gymMode} onLock={onLock} className={styles.gymButton} />
+          </div>
+        )}
       </footer>
     </main>
   );

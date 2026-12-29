@@ -18,10 +18,17 @@ export interface TimerView {
 
 export interface TimerController {
   getView: () => TimerView;
+  /** The run as it is now: a new object at each change, and the same one on each tick (gym-mode D1). */
+  getSession: () => Session;
   subscribe: (listener: () => void) => () => void;
   start: () => void;
   pause: () => void;
   resume: () => void;
+  /**
+   * Goes on with the `initial` run, from the tap that asks for it: sound needs one. One that was
+   * paused stays so (gym-mode D2, S10).
+   */
+  goOn: () => void;
   skip: () => void;
   mark: () => void;
   reset: () => void;
@@ -38,6 +45,10 @@ interface Dependencies {
   screenAwake: ScreenAwake;
   /** A workout ends with its finish (the default); a rest after a set with "Rest over" (S3). */
   ending?: Ending;
+  /**
+   * Where it goes on from (gym-mode D2), with `goOn`, instead of from the start.
+   */
+  initial?: Session | undefined;
 }
 
 export function createTimerController({
@@ -48,9 +59,11 @@ export function createTimerController({
   sound,
   screenAwake,
   ending = "finish",
+  initial,
 }: Dependencies): TimerController {
-  let current: Session = session.createSession();
-  let lastPositionMs = BEFORE_START;
+  let current: Session = initial ?? session.createSession();
+  // Nothing from before the moment it is resumed is heard any more (gym-mode D2).
+  let lastPositionMs = initial ? session.positionAt(initial, clock.now()) : BEFORE_START;
   let awake = false;
   const listeners = new Set<() => void>();
 
@@ -119,6 +132,7 @@ export function createTimerController({
 
   return {
     getView: () => view,
+    getSession: () => current,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -133,6 +147,10 @@ export function createTimerController({
     resume() {
       unlockSound();
       commit(session.resume(current, clock.now()));
+    },
+    goOn() {
+      unlockSound();
+      commit(current);
     },
     skip() {
       commit(session.skip(current, timeline, clock.now()));

@@ -11,7 +11,11 @@ export function createFakeHistoryLog(userId: string): HistoryLog {
   return {
     // Only the newest, like the Firestore query.
     subscribe: (onData, onError) => list.subscribe(onData, onError, HISTORY_WINDOW),
-    add: list.add,
+    async add(draft, under) {
+      const added = list.add(draft, under?.id);
+      under?.onHeld();
+      await added;
+    },
     remove: list.remove,
     update(entry) {
       // Only a routine session, over a routine session, as the Firestore rules allow.

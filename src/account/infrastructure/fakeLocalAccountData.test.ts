@@ -42,6 +42,25 @@ it("erases the training in progress kept on the device (T11, S13)", async () => 
   expect(Object.fromEntries(Object.entries(localStorage))).toEqual(kept);
 });
 
+it("erases every timer and the rest in progress kept on the device (gym-mode D1, D5)", async () => {
+  localStorage.setItem("sportime.timer#run1.me", '{"id":"run1"}');
+  localStorage.setItem("sportime.timer#run2.me", '{"id":"run2"}');
+  localStorage.setItem("sportime.rest.me", '{"seconds":90}');
+  const others = {
+    ...kept,
+    "sportime.timer#run1.other": "{}",
+    "sportime.timer#run1.not.me": "{}",
+    "sportime.rest.other": "{}",
+  };
+  Object.entries(others).forEach(([key, value]) => {
+    localStorage.setItem(key, value);
+  });
+
+  await createFakeLocalAccountData("me").erase();
+
+  expect(Object.fromEntries(Object.entries(localStorage))).toEqual(others);
+});
+
 it("keeps sign-out as it was otherwise: nothing waits to be sent, and nothing is cached", async () => {
   const local = createFakeLocalAccountData("me");
   await expect(local.sendPending()).resolves.toBe("sent");

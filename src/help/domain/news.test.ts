@@ -9,8 +9,9 @@ const at = (day: number, hours = 0, minutes = 0) =>
   new Date(2026, 11, day, hours, minutes).getTime();
 
 describe("the What's new entries (D4, D7)", () => {
-  it("are the muscles by week, the measures of Progress, the next weight, my exercises, supersets and the muscle map, newest first, each on a help topic and dated", () => {
+  it("are the gym mode, the muscles by week, the measures of Progress, the next weight, my exercises, supersets and the muscle map, newest first, each on a help topic and dated", () => {
     expect(NEWS).toEqual([
+      { id: "2026-12-gym-mode", topic: "gymMode", date: "2026-12-28" },
       { id: "2026-12-weekly-muscles", topic: "progress", date: "2026-12-27" },
       { id: "2026-12-progress-measures", topic: "progress", date: "2026-12-26" },
       { id: "2026-12-next-weight", topic: "nextWeight", date: "2026-12-26" },
@@ -65,6 +66,7 @@ describe("listedNews (weekly-muscles D9)", () => {
   it("lists a topic once, by its newest entry: they share the topic's text", () => {
     const listed = listedNews(NEWS).map(({ id }) => id);
     expect(listed).toEqual([
+      "2026-12-gym-mode",
       "2026-12-weekly-muscles",
       "2026-12-next-weight",
       "2026-12-my-exercises",

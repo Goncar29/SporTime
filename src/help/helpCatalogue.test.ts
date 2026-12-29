@@ -72,6 +72,47 @@ describe.each(["en", "es"] as const)("the %s help catalogue (D1)", (language) =>
     expect(text).toContain("15");
   });
 
+  it("tells that a closed app does not lose the timer or the rest, as the app says it (gym-mode S4, S6)", () => {
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    const timers = t.help.topics.timers.steps.join(" ");
+    const training = t.help.topics.training.steps.join(" ");
+    for (const label of [t.resume, t.discard]) {
+      expect(timers).toContain(quoted(label));
+      expect(training).toContain(quoted(label));
+    }
+    expect(timers).toMatch(language === "es" ? /si ya terminó/ : /if it already finished/);
+    expect(training).toMatch(language === "es" ? /el descanso sigue/ : /the rest goes on/);
+  });
+
+  it("tells how the gym mode locks, unlocks and is turned off, what it cannot block and what it spends (gym-mode D7)", () => {
+    const { summary, steps } = t.help.topics.gymMode;
+    const text = steps.join(" ");
+    const quoted = (label: string) => (language === "es" ? `«${label}»` : `“${label}”`);
+    const { enter, turnOff, lock, unlock } = t.gymMode;
+    for (const label of [enter, turnOff, lock, unlock, t.resume])
+      expect(text).toContain(quoted(label));
+    const told =
+      language === "es"
+        ? [
+            /1 segundo/,
+            /teclado/,
+            /lector de pantalla/,
+            /No puede bloquear los botones ni los gestos/,
+            /batería/,
+          ]
+        : [
+            /1 second/,
+            /keyboard/,
+            /screen reader/,
+            /can't block the phone's own buttons/,
+            /battery/,
+          ];
+    for (const part of told) expect(text).toMatch(part);
+    // The screen stays on between sets too (S9).
+    expect(text).toMatch(language === "es" ? /todo un entrenamiento/ : /whole training/);
+    expect(summary).toMatch(language === "es" ? /casi negra/ : /almost black/);
+  });
+
   it("names the muscle map's unassigned list exactly as the session detail shows it", () => {
     const text = t.help.topics.muscleMap.steps.join(" ");
     expect(text).toContain(t.musclesUnassigned.replace(/:$/, ""));

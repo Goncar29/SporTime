@@ -236,8 +236,11 @@ export interface RemovableItems<T, Draft> extends HeldWrites {
 
 /** What createCreatedItems builds on. */
 export interface CreatedItemsCore<T, Draft> extends Omit<RemovableItems<T, Draft>, "save"> {
-  /** Creates an item. Resolves like the changes of the others. */
-  add: (draft: Draft) => Promise<Change>;
+  /**
+   * Creates an item, under `id` when it has one already. Held here as soon as it returns; resolves
+   * like the changes of the others.
+   */
+  add: (draft: Draft, id?: string) => Promise<Change>;
   /** Asked only of items not being removed: a removal is held in it like a save. */
   outbox: Pick<Outbox<T, Draft>, "revise" | "follow" | "isAnswering" | "settle">;
   /** Whether the item is being removed, here or in another tab. */
@@ -582,8 +585,8 @@ function createItems<T extends { id: string }, Draft>({
 
   return {
     outbox,
-    async add(draft) {
-      const answer = outbox.add(draft);
+    async add(draft, id) {
+      const answer = outbox.add(draft, id);
       const made = answerLater(answer);
       await handedOver(answer);
       return made;

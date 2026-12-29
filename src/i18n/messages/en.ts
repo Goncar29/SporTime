@@ -101,6 +101,14 @@ export const en: Messages = {
   exit: "Exit",
   skip: "Skip",
   finish: "Finish",
+  gymMode: {
+    enter: "Gym mode",
+    turnOff: "Turn off gym mode",
+    lock: "Lock",
+    unlock: "Hold 1 s to unlock",
+    holding: "Keep holding…",
+    unlockNote: "With a screen reader, just activate this button.",
+  },
   lapMark: { action: "Lap", count: (total) => `Laps: ${total}` },
   roundMark: { action: "+1 Round", count: (total) => `Rounds: ${total}` },
   done: "Done!",
@@ -239,7 +247,7 @@ export const en: Messages = {
     },
     {
       heading: "On this device",
-      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, the weight step you choose for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the training in progress, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen. Whether you saw the welcome tour stays here too.",
+      body: "While you are signed in, this browser keeps your name, email and photo address, a copy of your saved workouts, routines, finished sessions, body measurements, the muscles you set for an exercise, the weight step you choose for an exercise, contacts and the people you blocked, a note of which received routines you have already seen, the timers in progress or waiting for your answer, the training in progress and its rest, and anything not yet sent, so the app works without a connection. All of it is erased from this device when you sign out: anything not yet sent is sent first, and if it can't be, the app warns you before erasing it. Your language choice, your sound settings, whether you use gym mode and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen. Whether you saw the welcome tour stays here too.",
     },
     {
       heading: "What we don't do",
@@ -610,6 +618,21 @@ export const en: Messages = {
   bodyChartLast: (value) => `Last: ${value}`,
   bodyChartNone: "No entries of this measure in this period.",
   resumeTrainingOffer: (name) => `Resume your training of ${name}?`,
+  timerNames: {
+    stopwatch: "stopwatch",
+    forTime: "For Time",
+    amrap: "AMRAP",
+    emom: "EMOM",
+    tabata: "Tabata",
+    intervals: "interval timer",
+  },
+  resumeTimerOffer: (name, time) => `Resume your ${name}? It is at ${time}.`,
+  resumePausedTimerOffer: (name, time) => `Resume your ${name}? It is paused at ${time}.`,
+  timerEndedOffer: (name, time, date) =>
+    `Your ${name} finished ${date === undefined ? "" : `on ${date} `}at ${time}. Save it to your history?`,
+  dontSaveTimer: "Don't save",
+  discardTimer: "Discard this timer?",
+  discardTimerNote: "It won't be saved in your history.",
   openSession: (name, when) => `Open ${name}, ${when}`,
   sessionEdited: "Edited",
   sessionWhen: "Date and time",
@@ -762,7 +785,7 @@ export const en: Messages = {
           "In “EMOM”, “Tabata” and “Intervals”, open “Round names” to name the work of each round, like Burpees.",
           "Tap “Start”. You can tap “Pause” and, while paused, “Exit”. “Skip” moves on to the next phase; in “Stopwatch” and “For Time”, tap “Finish” when the work is done.",
           "In “Stopwatch”, “Lap” marks each lap; in “AMRAP”, tap “+1 Round” each time you complete one.",
-          "When it ends, the session is saved in “History”. The screen stays on while the timer runs.",
+          "When it ends, the session is saved in “History”. The screen stays on while the timer runs. If the app closes midway, it offers to “Resume” or “Discard” it when you come back; if it already finished, it asks whether to save it.",
         ],
         example: "Tabata: 8 rounds of 20 s of work and 10 s of rest.",
       },
@@ -780,6 +803,21 @@ export const en: Messages = {
         ],
         example:
           "With “Voice announcements” and “Halfway” on, a 12-minute AMRAP says “Halfway” at 6 minutes.",
+      },
+      gymMode: {
+        title: "Gym mode",
+        summary:
+          "An almost black screen with the time in big digits, for timers and a routine's rests, where touches do nothing by accident.",
+        steps: [
+          "While a timer or a rest is running, tap “Gym mode”. It is remembered on this device: your next timers and rests open that way.",
+          "While it is locked, touches do nothing. To pause, skip or exit, hold any part of the screen for 1 second: the usual buttons come back.",
+          "With a keyboard, hold Enter or Space for 1 second on “Hold 1 s to unlock”. With a screen reader, just activate that button.",
+          "It locks again when you tap “Lock”, when you “Resume” a paused timer, and with each new timer or rest. When a timer or a rest ends, it unlocks by itself.",
+          "To turn it off, unlock it and tap “Turn off gym mode”: the next timers and rests open as usual again.",
+          "It can't block the phone's own buttons and gestures. The screen stays on while a timer runs and during a whole training, which uses more battery.",
+        ],
+        example:
+          "You log a set and its 90 s rest shows big, in blue on black. To cut it short, hold the screen for 1 second and tap “Skip rest”.",
       },
       savedWorkouts: {
         title: "Saved workouts",
@@ -817,7 +855,7 @@ export const en: Messages = {
           "Logging a set starts the exercise's “Rest”, with the timer's cues; you can tap “Skip rest”.",
           "You'll see “Last time” and your “Record”; beat it and “New record!” shows. If you reached the top reps last time, it suggests more weight.",
           "Move with “Previous exercise” and “Next exercise”; “Undo last set” removes the last one you logged.",
-          "Tap “Finish” and confirm: the session is saved in “History”. If the app closes midway, it offers to “Resume” or “Discard” it when you come back.",
+          "Tap “Finish” and confirm: the session is saved in “History”. If the app closes midway, it offers to “Resume” or “Discard” it when you come back, and the rest goes on where it should be.",
         ],
         example: "Bench press: you type 8 and 60 kg, tap “Set done” and the 90 s rest starts.",
       },

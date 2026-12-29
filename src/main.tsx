@@ -19,6 +19,7 @@ import {
   holdWhileEndingElsewhere,
   type EndingElsewhere,
 } from "./auth/application/heldSessionGateway";
+import type { AddUnder } from "./history/application/ports";
 import type { HistoryDraft } from "./history/domain/historyEntry";
 import type { MuscleCorrection } from "./history/domain/muscles/corrections";
 import type { WeightStep } from "./history/domain/weightStep";
@@ -36,6 +37,7 @@ import { startBrowserUpdates } from "./update/infrastructure/browserUpdates";
 import { UpdateProvider } from "./update/ui/UpdateProvider";
 import type { SavedWorkoutDraft } from "./workouts/domain/savedWorkout";
 import { localStorageSoundSettingsStore } from "./timer/infrastructure/localStorageSoundSettingsStore";
+import { localStorageGymModeStore } from "./timer/infrastructure/localStorageGymModeStore";
 import { localStoragePlateSettingsStore } from "./plates/infrastructure/localStoragePlateSettingsStore";
 import {
   createSystemVoice,
@@ -61,6 +63,7 @@ const timer = {
   cues: createWebAudioCuePlayer(),
   voice: createSystemVoice(),
   soundStore: localStorageSoundSettingsStore,
+  gymModeStore: localStorageGymModeStore,
   plateStore: localStoragePlateSettingsStore,
   bodyUnitsStore: localStorageBodyUnitsStore,
   screenAwake: createWakeLockScreenAwake(),
@@ -150,6 +153,8 @@ async function createStoresFactory(
       { createLocalStorageSeenRoutines: seenRoutinesFor },
       { createFakeLocalAccountData },
       { createLocalStorageTrainingInProgress: trainingInProgressFor },
+      { createLocalStorageTimerInProgress: timerInProgressFor },
+      { browserLocks: locksHere },
     ] = await Promise.all([
       import("./workouts/infrastructure/fakeWorkoutLibrary"),
       import("./history/infrastructure/fakeHistoryLog"),
@@ -166,6 +171,8 @@ async function createStoresFactory(
       import("./routines/infrastructure/localStorageSeenRoutines"),
       import("./account/infrastructure/fakeLocalAccountData"),
       import("./training/infrastructure/localStorageTrainingInProgress"),
+      import("./timer/infrastructure/localStorageTimerInProgress"),
+      import("./account/infrastructure/accountLock"),
     ]);
     return (userId) => {
       // No Firestore here, yet sign-out erases the seen marks and held blocks like production.
@@ -188,7 +195,13 @@ async function createStoresFactory(
           blocked,
         }),
         seenRoutines: seenRoutinesFor(userId),
-        trainingInProgress: trainingInProgressFor(userId),
+        trainingInProgress: trainingInProgressFor(userId, {
+          ended: signOutSignal.signedOutSinceLoad,
+        }),
+        timerInProgress: timerInProgressFor(userId, {
+          locks: locksHere(),
+          ended: signOutSignal.signedOutSinceLoad,
+        }),
         blocked,
         deleteAccount: () => authGateway.signOut(),
         deletionConfirmedByRedirect: () => Promise.resolve(false),
@@ -230,6 +243,7 @@ async function createStoresFactory(
     { createFirestoreBlockedSenders },
     { createLocalStorageSeenRoutines },
     { createLocalStorageTrainingInProgress },
+    { createLocalStorageTimerInProgress },
     { deleteAccount },
     { createFirebaseAccountIdentity },
     { createFirestoreAccountData },
@@ -262,6 +276,7 @@ async function createStoresFactory(
     import("./sharing/infrastructure/firestoreBlockedSenders"),
     import("./routines/infrastructure/localStorageSeenRoutines"),
     import("./training/infrastructure/localStorageTrainingInProgress"),
+    import("./timer/infrastructure/localStorageTimerInProgress"),
     import("./account/application/deleteAccount"),
     import("./account/infrastructure/firebaseAccountIdentity"),
     import("./account/infrastructure/firestoreAccountData"),
@@ -317,7 +332,22 @@ async function createStoresFactory(
     // Which received routines were seen: on this device only, erased with its other data.
     const seenRoutines = createLocalStorageSeenRoutines(userId);
     // The training in progress (T11, S13): on this device only, erased with its other data.
-    const trainingInProgress = createLocalStorageTrainingInProgress(userId);
+    // Nothing writes it any more once another tab ended the account's session (gym-mode D12).
+    const trainingInProgress = createLocalStorageTrainingInProgress(userId, {
+      ended: signOutSignal.signedOutSinceLoad,
+    });
+    // The timers in progress (gym-mode D1), the same way; a lock tells the account's other tabs
+    // which ones run here (D6).
+    const timerInProgress = createLocalStorageTimerInProgress(userId, {
+      locks: browserLocks(),
+      ended: signOutSignal.signedOutSinceLoad,
+    });
+    /** What only this device keeps, erased on sign-out and with the account. */
+    const eraseOnDevice = () => {
+      seenRoutines.erase();
+      trainingInProgress.erase();
+      timerInProgress.eraseAll();
+    };
     const identity = createFirebaseAccountIdentity(userId);
     // Changes wait while another tab signs out, and are refused once it did (or none without Web Locks).
     const otherTabs = createOtherTabs({
@@ -360,7 +390,8 @@ async function createStoresFactory(
     });
     const history = {
       ...historyLog,
-      add: (draft: HistoryDraft) => otherTabs.confirming(historyLog.add(draft)),
+      add: (draft: HistoryDraft, under?: AddUnder) =>
+        otherTabs.confirming(historyLog.add(draft, under)),
       update: (session: Parameters<typeof historyLog.update>[0]) =>
         otherTabs.confirming(historyLog.update(session)),
       remove: (id: string) => otherTabs.confirming(historyLog.remove(id)),
@@ -490,10 +521,7 @@ async function createStoresFactory(
         blocked,
       ],
       discardPendingWrites,
-      eraseOnDevice: () => {
-        seenRoutines.erase();
-        trainingInProgress.erase();
-      },
+      eraseOnDevice,
       serverHasWrites,
       clearCache: clearLocalCache,
       forget: () => {
@@ -510,8 +538,10 @@ async function createStoresFactory(
       async remove() {
         await identity.remove();
         signOutSignal.announce("deletion");
-        // Again, now that the other tabs write no more: one may have kept a refusal since erasing.
+        // Again, now that the other tabs write no more: one may have kept a refusal, or the timer it
+        // was running, since erasing.
         discardPendingWrites();
+        eraseOnDevice();
         // The account is gone, so its copy in Firestore's cache on this device goes too. Noted
         // first, so a page closed meanwhile, or another tab still holding the cache, leaves it to
         // be cleared on the next start; the deletion itself already succeeded either way.
@@ -537,6 +567,7 @@ async function createStoresFactory(
       receiving,
       seenRoutines,
       trainingInProgress,
+      timerInProgress,
       blocked,
       // Holds every change, here and in the other tabs, from erasing until the account is gone.
       deleteAccount: () =>
@@ -547,10 +578,7 @@ async function createStoresFactory(
             userId,
             email: () => signedInEmail(userId),
             discardPendingWrites,
-            eraseOnDevice: () => {
-              seenRoutines.erase();
-              trainingInProgress.erase();
-            },
+            eraseOnDevice,
           }),
           otherTabs,
         }),

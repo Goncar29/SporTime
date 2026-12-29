@@ -1,6 +1,6 @@
 .screen {
+  composes: phase from "./phaseColor.module.css";
   --ink: #0b0d10;
-  --phase: #c6ff2e;
   position: fixed;
   inset: 0;
   display: grid;
@@ -14,15 +14,6 @@
   transition: background-color 160ms ease-out;
 }
 
-.screen[data-phase="prepare"] {
-  --phase: #ffb020;
-}
-.screen[data-phase="rest"] {
-  --phase: #2de2f5;
-}
-.screen[data-phase="setRest"] {
-  --phase: #a5b0ff;
-}
 .screen[data-paused="true"],
 .screen[data-phase="finished"] {
   color: var(--phase);
@@ -173,6 +164,43 @@
 .secondary:focus-visible {
   outline: 3px solid currentcolor;
   outline-offset: 3px;
+}
+
+/* The gym mode's own, quieter: a row of their own on a phone held upright. */
+.gym {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 10px;
+}
+
+.gymButton {
+  flex: 1 1 auto;
+  min-height: 48px;
+  padding: 4px 12px;
+  border: 2px solid currentcolor;
+  border-radius: 14px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.gymButton:focus-visible {
+  outline: 3px solid currentcolor;
+  outline-offset: 3px;
+}
+
+/* Held sideways there is width to spare, and no height: beside the others, and never taller. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .gym {
+    flex: 2 1 0;
+  }
+  .gymButton {
+    font-size: 1.125rem;
+    line-height: 1.1;
+  }
 }
 
 .primary {

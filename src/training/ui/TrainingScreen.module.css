@@ -7,6 +7,11 @@
   padding: max(20px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
 }
 
+/* Lets part of the page be put out of reach without changing its layout. */
+.reachable {
+  display: contents;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -107,6 +112,19 @@
   border-radius: 16px;
   color: var(--ink);
   background: #2de2f5;
+}
+
+/* The gym mode's own, under the countdown. */
+.gym {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 12px;
+}
+
+/* On a narrow phone their words wrap. */
+.gym > .secondary {
+  flex: 1 1 auto;
+  min-width: min-content;
 }
 
 .rest .secondary {

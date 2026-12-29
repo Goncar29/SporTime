@@ -1,0 +1,14 @@
+/* The color of each phase, for whatever shows it; its name is always shown too. */
+.phase {
+  --phase: #c6ff2e;
+}
+
+.phase[data-phase="prepare"] {
+  --phase: #ffb020;
+}
+.phase[data-phase="rest"] {
+  --phase: #2de2f5;
+}
+.phase[data-phase="setRest"] {
+  --phase: #a5b0ff;
+}

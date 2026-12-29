@@ -25,6 +25,16 @@ const forTime = buildTimeline({
 });
 
 describe("session clock", () => {
+  it("never goes back when the phone's clock does (gym-mode D4)", () => {
+    const session = start(createSession(), 10_000);
+    expect(positionAt(session, 4_000)).toBe(0);
+    const resumed = resume(pause(session, 13_000), 20_000);
+    expect(positionAt(resumed, 15_000)).toBe(3_000);
+    expect(addMark(session, stopwatch, 4_000).marks).toEqual([
+      { phaseIndex: 0, phaseElapsedMs: 0 },
+    ]);
+  });
+
   it("position follows wall-clock time, not the number of ticks", () => {
     const session = start(createSession(), 1_000);
     expect(positionAt(session, 1_000)).toBe(0);

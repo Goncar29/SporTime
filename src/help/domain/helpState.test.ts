@@ -4,10 +4,11 @@ import { EMPTY_HELP_STATE, parseHelpState, withNewsSeen, withTipDismissed } from
 import { HELP_TOPICS } from "./helpTopic";
 
 describe("the help topics (D1)", () => {
-  it("are the 14 features of S4, in its order, with the next weight after training (next-weight T3) and My exercises after the muscle map (muscle-map D13)", () => {
+  it("are the 14 features of S4, in its order, with the gym mode after the sound (gym-mode D7), the next weight after training (next-weight T3) and My exercises after the muscle map (muscle-map D13)", () => {
     expect(HELP_TOPICS).toEqual([
       "timers",
       "sound",
+      "gymMode",
       "savedWorkouts",
       "routines",
       "supersets",

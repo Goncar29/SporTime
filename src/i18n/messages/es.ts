@@ -107,6 +107,14 @@ export const es: Messages = {
   exit: "Salir",
   skip: "Saltar",
   finish: "Terminar",
+  gymMode: {
+    enter: "Modo gimnasio",
+    turnOff: "Desactivar modo gimnasio",
+    lock: "Bloquear",
+    unlock: "Mantén presionado 1 s para desbloquear",
+    holding: "Sigue presionando…",
+    unlockNote: "Con un lector de pantalla, basta con activar este botón.",
+  },
   lapMark: { action: "Vuelta", count: (total) => `Vueltas: ${total}` },
   roundMark: { action: "+1 Ronda", count: (total) => `Rondas: ${total}` },
   done: "¡Listo!",
@@ -247,7 +255,7 @@ export const es: Messages = {
     },
     {
       heading: "En este dispositivo",
-      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, el entrenamiento en curso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste. También se queda aquí si ya viste el recorrido de bienvenida.",
+      body: "Mientras la sesión está abierta, este navegador conserva tu nombre, correo y dirección de la foto, una copia de tus entrenamientos guardados, rutinas, sesiones terminadas, medidas corporales, los músculos que asignas a un ejercicio, el incremento de peso que eliges para un ejercicio, contactos y personas bloqueadas, una marca de las rutinas recibidas que ya viste, los timers en curso o que esperan tu respuesta, el entrenamiento en curso y su descanso, y lo que aún no se haya enviado, para que la app funcione sin conexión. Todo eso se borra de este dispositivo al cerrar sesión: lo que falte enviar se envía antes, y si no se puede, la app avisa antes de borrarlo. Tu idioma, tus ajustes de sonido, si usas el modo gimnasio y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste. También se queda aquí si ya viste el recorrido de bienvenida.",
     },
     {
       heading: "Lo que no hacemos",
@@ -632,6 +640,21 @@ export const es: Messages = {
   bodyChartLast: (value) => `Último: ${value}`,
   bodyChartNone: "No hay registros de esta medida en este periodo.",
   resumeTrainingOffer: (name) => `¿Retomar tu entrenamiento de ${name}?`,
+  timerNames: {
+    stopwatch: "cronómetro",
+    forTime: "For Time",
+    amrap: "AMRAP",
+    emom: "EMOM",
+    tabata: "Tabata",
+    intervals: "timer de intervalos",
+  },
+  resumeTimerOffer: (name, time) => `¿Retomar tu ${name}? Va por ${time}.`,
+  resumePausedTimerOffer: (name, time) => `¿Retomar tu ${name}? Está en pausa en ${time}.`,
+  timerEndedOffer: (name, time, date) =>
+    `Tu ${name} terminó ${date === undefined ? "" : `el ${date} `}${/^0?1:/.test(time) ? "a la" : "a las"} ${time}. ¿Guardarlo en el historial?`,
+  dontSaveTimer: "No guardar",
+  discardTimer: "¿Descartar este timer?",
+  discardTimerNote: "No se guardará en el historial.",
   openSession: (name, when) => `Abrir ${name}, ${when}`,
   sessionEdited: "Editada",
   sessionWhen: "Fecha y hora",
@@ -785,7 +808,7 @@ export const es: Messages = {
           "En «EMOM», «Tabata» e «Intervalos», abre «Nombres de las rondas» para ponerle nombre al trabajo de cada ronda, como Burpees.",
           "Toca «Iniciar». Puedes tocar «Pausa» y, en pausa, «Salir». «Saltar» pasa a la siguiente fase; en «Cronómetro» y «For Time», toca «Terminar» cuando acabes el trabajo.",
           "En «Cronómetro», «Vuelta» marca cada vuelta; en «AMRAP», toca «+1 Ronda» cada vez que completes una.",
-          "Al terminar, la sesión se guarda en «Historial». La pantalla se mantiene encendida mientras el timer corre.",
+          "Al terminar, la sesión se guarda en «Historial». La pantalla se mantiene encendida mientras el timer corre. Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar»; si ya terminó, te pregunta si guardarlo.",
         ],
         example: "Tabata: 8 rondas de 20 s de trabajo y 10 s de descanso.",
       },
@@ -803,6 +826,21 @@ export const es: Messages = {
         ],
         example:
           "Con «Avisos por voz» y «Mitad» activos, en un AMRAP de 12 minutos escuchas «Mitad» a los 6 minutos.",
+      },
+      gymMode: {
+        title: "Modo gimnasio",
+        summary:
+          "Una pantalla casi negra con el tiempo en números grandes, para los timers y los descansos de una rutina, donde los toques sin querer no hacen nada.",
+        steps: [
+          "Con un timer o un descanso en marcha, toca «Modo gimnasio». Queda guardado en este dispositivo: tus próximos timers y descansos se abren así.",
+          "Mientras está bloqueado, los toques no hacen nada. Para pausar, saltar o salir, mantén presionada cualquier parte de la pantalla durante 1 segundo: vuelven los botones de siempre.",
+          "Con un teclado, mantén Enter o la barra espaciadora 1 segundo en «Mantén presionado 1 s para desbloquear». Con un lector de pantalla, basta con activar ese botón.",
+          "Se vuelve a bloquear cuando tocas «Bloquear», cuando tocas «Reanudar» en un timer en pausa y con cada timer o descanso nuevo. Cuando un timer o un descanso termina, se desbloquea solo.",
+          "Para desactivarlo, desbloquéalo y toca «Desactivar modo gimnasio»: los próximos timers y descansos se abren como siempre.",
+          "No puede bloquear los botones ni los gestos propios del teléfono. La pantalla se mantiene encendida mientras un timer corre y durante todo un entrenamiento, lo que gasta más batería.",
+        ],
+        example:
+          "Anotas una serie y sus 90 s de pausa se ven en grande, en celeste sobre negro. Para cortarla antes, mantén presionada la pantalla 1 segundo y toca «Saltar descanso».",
       },
       savedWorkouts: {
         title: "Entrenamientos guardados",
@@ -844,7 +882,7 @@ export const es: Messages = {
           "Al anotar una serie empieza la «Pausa» del ejercicio, con los avisos del timer; puedes tocar «Saltar descanso».",
           "Verás «La última vez» y tu «Récord»; si lo superas, aparece «¡Récord nuevo!». Si la última vez llegaste al tope de repeticiones, te sugiere más peso.",
           "Muévete con «Ejercicio anterior» y «Siguiente ejercicio»; «Deshacer la última serie» borra la última que anotaste.",
-          "Toca «Terminar» y confírmalo: la sesión se guarda en «Historial». Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar».",
+          "Toca «Terminar» y confírmalo: la sesión se guarda en «Historial». Si la app se cierra a mitad, al volver te ofrece «Reanudar» o «Descartar», y el descanso sigue donde tiene que estar.",
         ],
         example:
           "Press banca: escribes 8 y 60 kg, tocas «Serie hecha» y empiezan los 90 s de pausa.",

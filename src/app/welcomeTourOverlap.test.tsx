@@ -26,7 +26,7 @@ vi.mock("../help/domain/news", async (original) => {
 });
 
 const NOW = new Date(2027, 0, 10, 12).getTime();
-const NEW = new Date(2026, 11, 27, 9).getTime();
+const NEW = new Date(2026, 11, 28, 9).getTime();
 const OLD = new Date(2026, 2, 3).getTime();
 const flush = async () => {
   await act(async () => {

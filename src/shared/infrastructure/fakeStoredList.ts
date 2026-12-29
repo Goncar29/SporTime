@@ -3,7 +3,8 @@ import type { SubscribeToNewest } from "../application/liveList";
 export interface FakeStoredList<T, Draft> {
   /** Given `newest`, only that many of the newest, like a Firestore query with a limit. */
   subscribe: SubscribeToNewest<T>;
-  add: (draft: Draft) => Promise<void>;
+  /** Under `id` when it has one already; added again, it is still one, as in Firestore. */
+  add: (draft: Draft, id?: string) => Promise<void>;
   update: (item: T) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
@@ -32,9 +33,8 @@ export function createFakeStoredList<Draft, T extends Draft & { id: string }>(
       listener([...read()].sort(newestFirst));
       return () => listeners.delete(listener);
     },
-    add(draft) {
-      const id = `${Date.now()}-${Math.random()}`;
-      write([...read(), { ...draft, id } as T]);
+    add(draft, id = `${Date.now()}-${Math.random()}`) {
+      write([...read().filter((item) => item.id !== id), { ...draft, id } as T]);
       return Promise.resolve();
     },
     update(item) {

@@ -29,7 +29,8 @@ export function createSession(): Session {
 export function positionAt(session: Session, now: number): number {
   return session.anchorAt === null
     ? session.positionMs
-    : session.positionMs + (now - session.anchorAt);
+    : // A clock set backwards holds it still, and never takes it back (gym-mode D4).
+      session.positionMs + Math.max(0, now - session.anchorAt);
 }
 
 export function start(session: Session, now: number): Session {

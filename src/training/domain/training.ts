@@ -51,6 +51,17 @@ export interface TrainingGroup {
   letter: string;
 }
 
+/**
+ * The rest after a set as it is kept on the device while it goes on (gym-mode D5): apart from the
+ * training, which it names so it is never resumed in another one.
+ */
+export interface KeptRest {
+  routineId: string;
+  trainingStartedAt: number;
+  seconds: number;
+  startedAt: number;
+}
+
 /** Where an exercise stands in its group, for showing it like "Superset A · round 2 of 3", "A1". */
 export interface GroupPlace {
   letter: string;
@@ -299,6 +310,15 @@ export function parseTraining(raw: unknown): Training | null {
     sets,
     ...(groups && { groups }),
   };
+}
+
+/** Reads a rest kept on the device (gym-mode D5), or null when it does not read back whole. */
+export function parseRest(raw: unknown): KeptRest | null {
+  if (!isRecord(raw)) return null;
+  const { routineId, trainingStartedAt, seconds, startedAt } = raw;
+  if (typeof routineId !== "string" || !isTimestamp(trainingStartedAt)) return null;
+  if (!intIn(seconds, 1, ROUTINE_LIMITS.restSeconds.max) || !isTimestamp(startedAt)) return null;
+  return { routineId, trainingStartedAt, seconds, startedAt };
 }
 
 /** The rest after a set (S3): one countdown, run by the same timer, sounds and vibration. */

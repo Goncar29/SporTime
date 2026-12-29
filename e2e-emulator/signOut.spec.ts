@@ -3,6 +3,7 @@ import {
   asksBeforeLeaving,
   cacheContains,
   clearEmulatorData,
+  deleteAccount,
   eventually,
   finishStopwatch,
   googleButton,
@@ -95,6 +96,7 @@ test("signing out sends what is pending first, then erases the account from this
   const uid = await signInAs(await openedPage(page), name);
   await page.evaluate(() => {
     localStorage.setItem("sportime.language", "en");
+    localStorage.setItem("sportime.gymMode", "true");
   });
   await saveWorkout(page, "Kept");
   await finishStopwatch(page);
@@ -127,6 +129,8 @@ test("signing out sends what is pending first, then erases the account from this
   expect(await cacheContains(page, "Kept")).toBe(false);
   expect(await outboxKeys(page, uid)).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("sportime.language"))).toBe("en");
+  // The device's own choice, as the language (gym-mode S7).
+  expect(await page.evaluate(() => localStorage.getItem("sportime.gymMode"))).toBe("true");
 
   await context.unroute(/\/Write\/channel/);
   await signInAs(page, name);
@@ -135,6 +139,149 @@ test("signing out sends what is pending first, then erases the account from this
   await expect(savedButton(page, "In flight")).toBeVisible();
   await openTab(page, "History");
   await expect(page.getByRole("listitem")).toHaveCount(1, { timeout: 30_000 });
+});
+
+/** The timers, training and rest in progress this device keeps, whose keys end with the account. */
+const keptHere = (page: Page, uid: string) =>
+  page.evaluate(
+    (who) =>
+      Object.entries(localStorage)
+        .filter(([key]) => /^sportime\.(timer#|training\.|rest\.)/.test(key) && key.endsWith(who))
+        .map(([key, value]) => ({ key, value: value as string })),
+    uid,
+  );
+
+/** Starts a Tabata and closes the page; when it opens again, the timer ended an hour ago. */
+async function closeWhileTimerEnds(page: Page, uid: string) {
+  await openTab(page, "Timer");
+  await page.getByRole("button", { name: /^Tabata/ }).click();
+  await startButton(page).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  const [kept] = await keptHere(page, uid);
+  if (!kept) throw new Error("The timer is not kept");
+  await page.goto("about:blank");
+  // The same as if it had started an hour and 4 minutes before.
+  const run = JSON.parse(kept.value) as { session: { anchorAt: number } };
+  run.session.anchorAt -= 3_840_000;
+  return { key: kept.key, ended: JSON.stringify(run), endedAt: run.session.anchorAt + 240_000 };
+}
+
+test("a timer that ended while the app was closed is one session with its real time, though saved twice (gym-mode S6, D3)", async ({
+  page,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("closed"));
+  const { key, ended, endedAt } = await closeWhileTimerEnds(page, uid);
+  const reopen = async () => {
+    // As kept before the app closed: also what is left when it closes between saving and erasing.
+    await page.goto("/");
+    await page.evaluate(
+      ([name, kept]) => {
+        localStorage.setItem(name!, kept!);
+      },
+      [key, ended],
+    );
+    await page.reload();
+    await expect(startButton(page)).toBeVisible({ timeout: 30_000 });
+  };
+  const question = page.getByRole("region", { name: /^Your Tabata finished (on .+ )?at/ });
+
+  for (let times = 1; times <= 2; times += 1) {
+    await reopen();
+    await question.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(1, { timeout: 30_000 });
+    await eventually(() => historyCount(uid)).toBe(1);
+    await expect.poll(() => outboxKeys(page, uid)).toEqual([]);
+    expect(await keptHere(page, uid)).toEqual([]);
+    // Nothing was refused the second time either.
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
+  const [session] = await stored(uid, "history");
+  expect(session?.fields.finishedAt?.integerValue).toBe(String(endedAt));
+  expect(session?.fields.activeMs?.integerValue).toBe("230000");
+});
+
+for (const [how, end] of [
+  ["signing out", signOut],
+  ["deleting the account", deleteAccount],
+] as const) {
+  test(`${how} erases every kept timer, the training and its rest from this device (gym-mode D1, D5, D11)`, async ({
+    page,
+  }) => {
+    const uid = await signInAs(await openedPage(page), uniqueName("kept"));
+    await openTab(page, "Timer");
+    await page.getByRole("button", { name: /^Stopwatch/ }).click();
+    await startButton(page).click();
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await page.reload();
+    // Another one, with the first still to be answered.
+    await expect(startButton(page)).toBeVisible({ timeout: 30_000 });
+    await startButton(page).click();
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("region", { name: /^Resume your stopwatch\?/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.evaluate((who) => {
+      localStorage.setItem(`sportime.rest.${who}`, "{}");
+      localStorage.setItem(`sportime.training.${who}`, "{}");
+      localStorage.setItem(`sportime.timer#run.x.${who}`, "{}");
+    }, uid);
+    expect(await keptHere(page, uid)).toHaveLength(5);
+
+    await end(page);
+
+    // Only the one of another account, whose id ends the same.
+    expect(await keptHere(page, uid)).toEqual([
+      { key: `sportime.timer#run.x.${uid}`, value: "{}" },
+    ]);
+  });
+}
+
+test("a timer that runs in one tab is not offered in another until that one closes (gym-mode D6)", async ({
+  page,
+  context,
+}) => {
+  await signInAs(await openedPage(page), uniqueName("tabs"));
+  await openTab(page, "Timer");
+  await page.getByRole("button", { name: /^Stopwatch/ }).click();
+  await startButton(page).click();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(startButton(other)).toBeVisible({ timeout: 30_000 });
+  const offered = other.getByRole("region", { name: /^Resume your stopwatch\?/ });
+  // Long enough for it to have come up.
+  await other.waitForTimeout(2_000);
+  await expect(offered).toHaveCount(0);
+  await page.close();
+  await expect(offered).toBeVisible();
+});
+
+test("nothing in progress is kept after a sign-out in another tab (gym-mode D12)", async ({
+  page,
+}) => {
+  const uid = await signInAs(await openedPage(page), uniqueName("elsewhere"));
+  await page.evaluate((who) => {
+    const exercises = [{ exercise: { name: "Bench press", restSeconds: 90 }, position: 1 }];
+    const run = { routineId: "r1", routine: "Push", startedAt: Date.now(), exercises };
+    localStorage.setItem(
+      `sportime.training.${who}`,
+      JSON.stringify({ ...run, current: 0, sets: [[]] }),
+    );
+  }, uid);
+  await page.reload();
+  await page.getByRole("button", { name: "Resume" }).click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Set done" }).click();
+  expect(await keptHere(page, uid)).toHaveLength(2);
+  // What the other tab leaves, before this one is told and reloads: a tab hears only of others.
+  await page.evaluate((who) => {
+    localStorage.setItem("sportime.signedOut", "elsewhere");
+    for (const kind of ["training", "rest"]) localStorage.removeItem(`sportime.${kind}.${who}`);
+  }, uid);
+  await page.getByRole("button", { name: "Set done" }).click();
+  await expect(page.getByRole("list", { name: "Sets done" }).getByRole("listitem")).toHaveCount(2);
+  expect(await keptHere(page, uid)).toEqual([]);
 });
 
 test("signing out sends a held muscle correction first, then leaves none on this device (muscle-map D10)", async ({
@@ -329,6 +476,51 @@ test("another open tab is blocked while one signs out, and usable again after St
   await openTab(other, "Saved");
   await expect(savedButton(other, "Online")).toBeVisible();
   expect(await other.evaluate(() => window.currentUidForTest())).toBe(uid);
+
+  await restoreNetwork(context);
+  await eventually(() => storedNames(uid)).toEqual(["Online", "Stalled"]);
+});
+
+test("a sign-out in another tab goes over a timer in gym mode, which is still locked after Stay (gym-mode S8)", async ({
+  page,
+  context,
+}) => {
+  const uid = await signIn(page, "gym-other-tab");
+  await saveWorkout(page, "Online");
+  await eventually(() => storedNames(uid)).toEqual(["Online"]);
+  const other = await openTabWithStopwatch(page);
+  await other.getByRole("button", { name: "Gym mode", exact: true }).click();
+  const unlock = other.getByRole("button", { name: "Hold 1 s to unlock" });
+  await expect(unlock).toBeVisible();
+
+  // Something left to send on a stalled network keeps the first tab signing out until the warning.
+  await stallNetwork(context);
+  await saveWorkout(page, "Stalled");
+  await openTab(page, "Profile");
+  await signOutButton(page).click();
+  const notice = otherTabNotice(other);
+  await expect(notice).toBeVisible();
+  // On top of it, and what is held there unlocks nothing.
+  const box = (await notice.boundingBox())!;
+  await other.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const onTop = await notice.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+  expect(onTop).toBe(true);
+  await other.mouse.down();
+  await other.waitForTimeout(1_300);
+  await other.mouse.up();
+
+  await expect(warning(page)).toBeVisible({ timeout: 30_000 });
+  await warning(page).getByRole("button", { name: "Stay" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(unlock).toBeVisible();
+  const { width, height } = other.viewportSize()!;
+  await other.mouse.move(width / 2, height / 2);
+  await other.mouse.down();
+  await expect(other.getByRole("button", { name: "Finish" })).toBeVisible();
+  await other.mouse.up();
 
   await restoreNetwork(context);
   await eventually(() => storedNames(uid)).toEqual(["Online", "Stalled"]);

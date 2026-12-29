@@ -188,6 +188,46 @@ describe("history writes", () => {
     expect(firestore.deleteDoc).toHaveBeenCalledWith({ path: OLD, id: "h1" });
   });
 
+  describe("a session added under a known id (gym-mode D3)", () => {
+    const RUN = "users/u1/history/run-1";
+
+    it("is told as held as soon as this device keeps it, before the account is ready", async () => {
+      const { log, store } = setup(undefined, false);
+      const onHeld = vi.fn(() => {
+        expect(store.load()).toEqual([{ id: "run-1", draft }]);
+      });
+      void log.add(draft, { id: "run-1", onHeld });
+      await settle();
+      expect(onHeld).toHaveBeenCalledOnce();
+      expect(firestore.setDoc).not.toHaveBeenCalled();
+    });
+
+    it("is not told as held when the lock refuses it", async () => {
+      const { log, store } = setup(() => Promise.reject(new Error("signed out in another tab")));
+      const onHeld = vi.fn();
+      await expect(log.add(draft, { id: "run-1", onHeld })).rejects.toThrow("signed out");
+      expect(onHeld).not.toHaveBeenCalled();
+      expect(store.load()).toEqual([]);
+    });
+
+    it("added again, while held or once stored, is written once", async () => {
+      firestore.setDoc.mockImplementation((ref) => {
+        firestore.cached.add(ref.path);
+        return Promise.resolve();
+      });
+      const { log, store } = setup();
+      const under = { id: "run-1", onHeld: vi.fn() };
+      void log.add(draft, under);
+      await expect(log.add(draft, under)).resolves.toBeUndefined();
+      // Again after closing the app: Firestore's cache has it.
+      await expect(log.add(draft, under)).resolves.toBeUndefined();
+      await settle();
+      expect(firestore.setDoc.mock.calls.map(([ref]) => ref.path)).toEqual([RUN]);
+      expect(under.onHeld).toHaveBeenCalledTimes(3);
+      expect(store.load()).toEqual([]);
+    });
+  });
+
   describe("routine sessions in an outbox of their own (T12, S14, JD-A-006/JD-B-001)", () => {
     const routine: RoutineSessionDraft = {
       routine: "Día A",

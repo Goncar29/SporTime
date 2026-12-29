@@ -38,6 +38,7 @@ import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { useLiveList } from "../../shared/ui/useLiveList";
 import type { TimerController } from "../../timer/application/timerController";
 import { formatClock } from "../../timer/domain/format";
+import { GymModeButtons, type GymMode } from "../../timer/ui/GymModeButtons";
 import { useTimerView } from "../../timer/ui/useTimerView";
 import {
   completeSet,
@@ -51,6 +52,7 @@ import {
 import { FinishDialog } from "./FinishDialog";
 import { NextWeightNotice } from "./NextWeightNotice";
 import { PlateDialog } from "./PlateDialog";
+import { RestGymLock } from "./RestGymLock";
 import styles from "./TrainingScreen.module.css";
 
 interface TrainingScreenProps {
@@ -67,6 +69,12 @@ interface TrainingScreenProps {
    * Called inside the click on Set done, since browsers only unlock audio during a user gesture.
    */
   startRest: (seconds: number) => TimerController;
+  /** The rest already going on when the training is resumed (gym-mode D5). */
+  resumedRest?: TimerController | null;
+  /** The rest ended by itself or was skipped; one replaced by another set's is not told. */
+  onRestGone?: () => void;
+  /** Whether its rests open in gym mode (gym-mode S7); without it, none is offered. */
+  gymMode?: GymMode;
   /** The session to keep, or null when no set was done. */
   onFinish: (draft: RoutineSessionDraft | null) => void;
   /** Leaves without keeping anything. */
@@ -100,6 +108,9 @@ export function TrainingScreen({
   now,
   history,
   startRest,
+  resumedRest = null,
+  onRestGone,
+  gymMode,
   onFinish,
   onExit,
   plateStore,
@@ -141,11 +152,31 @@ export function TrainingScreen({
     if (stepSheetsClosed === 0) return;
     (editStepRef.current ?? headingRef.current)?.focus({ preventScroll: true });
   }, [stepSheetsClosed]);
-  const [rest, setRest] = useState<TimerController | null>(null);
+  const [rest, setRest] = useState<TimerController | null>(resumedRest);
   /** Said once in a live region: the rest started, or it ended by itself. */
-  const [restNote, setRestNote] = useState<"resting" | "over" | null>(null);
+  const [restNote, setRestNote] = useState<"resting" | "over" | null>(
+    resumedRest ? "resting" : null,
+  );
   // Read on unmount, so a rest still running is stopped with the screen.
   const restRef = useRef<TimerController | null>(null);
+  useEffect(() => {
+    // One resumed, too.
+    restRef.current = rest;
+  }, [rest]);
+  /** Held to unlock the rest going on: until it is locked, or another starts (gym-mode S8). */
+  const [restUnlocked, setRestUnlocked] = useState(false);
+  const lockRest = () => {
+    setRestUnlocked(false);
+  };
+  const restLocked = gymMode?.on === true && rest !== null && !restUnlocked;
+  // Unlocked, the focus went with it, unless it was given back to where it was. The page stays put.
+  const wasRestLocked = useRef(restLocked);
+  useEffect(() => {
+    if (wasRestLocked.current && !restLocked && focusIsLost()) {
+      headingRef.current?.focus({ preventScroll: true });
+    }
+    wasRestLocked.current = restLocked;
+  }, [restLocked]);
   // A rest that ends, by itself or skipped, takes Skip rest with it: focus left there goes to
   // the exercise.
   const restGone = useRef(false);
@@ -177,7 +208,8 @@ export function TrainingScreen({
     restRef.current?.dispose();
     restRef.current = null;
     setRest(null);
-  }, []);
+    onRestGone?.();
+  }, [onRestGone]);
 
   const endRest = useCallback(() => {
     stopRest();
@@ -317,6 +349,20 @@ export function TrainingScreen({
     onFinish(finishTraining(last, now()));
   };
 
+  /** What is done next: the exercise shown, with its round in a group. */
+  const nextUpText = (going: Training) => {
+    const shown = going.exercises[going.current];
+    if (!shown) return "";
+    const name =
+      shown.exercise.name === undefined
+        ? t.exerciseNumber(shown.position)
+        : isolate(shown.exercise.name);
+    const place = groupPlace(going);
+    return place
+      ? t.nextUpInGroup(`${place.tag} ${name}`, place.round, place.rounds)
+      : t.nextUp(name);
+  };
+
   const handleSetDone = () => {
     const set = typedSet();
     if (!current || set === null) return;
@@ -328,23 +374,15 @@ export function TrainingScreen({
     const { training: next, restSeconds: seconds } = completeSet(training, set);
     update(next);
     const shown = next.exercises[next.current];
-    if (shown && next.current !== training.current) {
-      // Said politely; focus stays on Set done, still there for the next set.
-      const name =
-        shown.exercise.name === undefined
-          ? t.exerciseNumber(shown.position)
-          : isolate(shown.exercise.name);
-      const place = groupPlace(next);
-      setShownNote(
-        place ? t.nextUpInGroup(`${place.tag} ${name}`, place.round, place.rounds) : t.nextUp(name),
-      );
-    }
+    // Said politely; focus stays on Set done, still there for the next set.
+    if (shown && next.current !== training.current) setShownNote(nextUpText(next));
     if (seconds > 0) {
       restRef.current?.dispose();
       const controller = startRest(seconds);
       restRef.current = controller;
       setRest(controller);
       setRestNote("resting");
+      lockRest();
     }
   };
 
@@ -374,89 +412,92 @@ export function TrainingScreen({
 
   return (
     <main className={styles.page}>
-      <header className={styles.header}>
-        <div className={helpButtonClass.titleGroup}>
-          <h1 className={styles.title}>
-            <bdi>{training.routine}</bdi>
-          </h1>
-          {/* In the header, away from Set done and the rest's countdown (feature-help T4). */}
-          <HelpButton topic="training" />
-        </div>
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={() => {
-            if (anyDone) setConfirmingDiscard(true);
-            else onExit();
-          }}
-        >
-          {t.exit}
-        </button>
-      </header>
+      <div className={styles.reachable} inert={restLocked}>
+        <header className={styles.header}>
+          <div className={helpButtonClass.titleGroup}>
+            <h1 className={styles.title}>
+              <bdi>{training.routine}</bdi>
+            </h1>
+            {/* In the header, away from Set done and the rest's countdown (feature-help T4). */}
+            <HelpButton topic="training" />
+          </div>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => {
+              if (anyDone) setConfirmingDiscard(true);
+              else onExit();
+            }}
+          >
+            {t.exit}
+          </button>
+        </header>
 
-      <section className={styles.exercise}>
-        <p className={styles.muted}>
-          {t.trainingExercise(training.current + 1, training.exercises.length)}
-        </p>
-        {stage !== undefined && (
-          <p className={styles.stage}>
-            <bdi>{stage}</bdi>
+        <section className={styles.exercise}>
+          <p className={styles.muted}>
+            {t.trainingExercise(training.current + 1, training.exercises.length)}
           </p>
-        )}
-        {place && (
-          <p className={styles.group}>
-            {t.groupRound(t.groupTitle(place.size, place.letter), place.round, place.rounds)}
-          </p>
-        )}
-        <h2 ref={headingRef} tabIndex={-1} className={styles.name}>
+          {stage !== undefined && (
+            <p className={styles.stage}>
+              <bdi>{stage}</bdi>
+            </p>
+          )}
           {place && (
-            <>
-              <span className={styles.groupTag}>{place.tag}</span>{" "}
-            </>
+            <p className={styles.group}>
+              {t.groupRound(t.groupTitle(place.size, place.letter), place.round, place.rounds)}
+            </p>
           )}
-          {exercise.name === undefined ? t.exerciseNumber(position) : <bdi>{exercise.name}</bdi>}
-        </h2>
-        <dl className={styles.target}>
-          {exercise.repsMin !== undefined && (
-            <div>
-              <dt>{t.reps}</dt>
-              <dd>{formatReps(exercise)}</dd>
-            </div>
-          )}
-          {place ? (
-            // Inside a group the exercise's own rest is not used (routine-groups S4, D2).
-            <div>
-              <dt>{t.groupRest}</dt>
-              <dd>{formatRest(place.restSeconds)}</dd>
-            </div>
-          ) : (
-            exercise.restSeconds !== undefined && (
+          <h2 ref={headingRef} tabIndex={-1} className={styles.name}>
+            {place && (
+              <>
+                <span className={styles.groupTag}>{place.tag}</span>{" "}
+              </>
+            )}
+            {exercise.name === undefined ? t.exerciseNumber(position) : <bdi>{exercise.name}</bdi>}
+          </h2>
+          <dl className={styles.target}>
+            {exercise.repsMin !== undefined && (
               <div>
-                <dt>{t.restTime}</dt>
-                <dd>{formatRest(exercise.restSeconds)}</dd>
+                <dt>{t.reps}</dt>
+                <dd>{formatReps(exercise)}</dd>
               </div>
-            )
+            )}
+            {place ? (
+              // Inside a group the exercise's own rest is not used (routine-groups S4, D2).
+              <div>
+                <dt>{t.groupRest}</dt>
+                <dd>{formatRest(place.restSeconds)}</dd>
+              </div>
+            ) : (
+              exercise.restSeconds !== undefined && (
+                <div>
+                  <dt>{t.restTime}</dt>
+                  <dd>{formatRest(exercise.restSeconds)}</dd>
+                </div>
+              )
+            )}
+            {exercise.weight !== undefined && (
+              <div>
+                <dt>{t.weight}</dt>
+                <dd>{`${number.format(exercise.weight)} ${exercise.weightUnit ?? "kg"}`}</dd>
+              </div>
+            )}
+          </dl>
+          {exercise.notes !== undefined && (
+            <p className={styles.notes}>
+              <bdi>{exercise.notes}</bdi>
+            </p>
           )}
-          {exercise.weight !== undefined && (
-            <div>
-              <dt>{t.weight}</dt>
-              <dd>{`${number.format(exercise.weight)} ${exercise.weightUnit ?? "kg"}`}</dd>
-            </div>
+          {last && last.length > 0 && (
+            <p className={styles.muted}>{t.lastTime(last.map(formatSet).join(", "))}</p>
           )}
-        </dl>
-        {exercise.notes !== undefined && (
-          <p className={styles.notes}>
-            <bdi>{exercise.notes}</bdi>
-          </p>
-        )}
-        {last && last.length > 0 && (
-          <p className={styles.muted}>{t.lastTime(last.map(formatSet).join(", "))}</p>
-        )}
-        {recordParts.length > 0 && (
-          <p className={styles.muted}>{t.recordToBeat(recordParts.join(" · "))}</p>
-        )}
-      </section>
+          {recordParts.length > 0 && (
+            <p className={styles.muted}>{t.recordToBeat(recordParts.join(" · "))}</p>
+          )}
+        </section>
+      </div>
 
+      {/* What is said is never locked away: a rest in gym mode is told as any other (D8). */}
       <p className={styles.visuallyHidden} aria-live="polite">
         {shownNote}
       </p>
@@ -467,7 +508,7 @@ export function TrainingScreen({
         {restNote === "resting" ? t.resting : restNote === "over" ? t.restOver : ""}
       </p>
       {rest && (
-        <section className={styles.rest}>
+        <section className={styles.rest} inert={restLocked}>
           <RestCountdown controller={rest} onEnd={endRest} />
           <button
             type="button"
@@ -480,6 +521,11 @@ export function TrainingScreen({
           >
             {t.skipRest}
           </button>
+          {gymMode && (
+            <div className={styles.gym}>
+              <GymModeButtons mode={gymMode} onLock={lockRest} className={styles.secondary} />
+            </div>
+          )}
         </section>
       )}
       <p role="status" className={celebrated ? styles.newRecord : styles.visuallyHidden}>
@@ -493,201 +539,203 @@ export function TrainingScreen({
           )}
       </p>
 
-      {doneHere.length > 0 && (
-        <ol className={styles.sets} aria-label={t.setsDone}>
-          {doneHere.map((set, index) => (
-            <li key={index}>{t.loggedSet(index + 1, formatSet(set))}</li>
-          ))}
-        </ol>
-      )}
+      <div className={styles.reachable} inert={restLocked}>
+        {doneHere.length > 0 && (
+          <ol className={styles.sets} aria-label={t.setsDone}>
+            {doneHere.map((set, index) => (
+              <li key={index}>{t.loggedSet(index + 1, formatSet(set))}</li>
+            ))}
+          </ol>
+        )}
 
-      {suggestion && (
-        <NextWeightNotice
-          next={suggestion}
-          stepsUnread={weightSteps?.state === "loading" || weightSteps?.state === "failed"}
-          formatSet={formatSet}
-          onUse={() => {
-            setTyped(null);
-            setApplied(suggestion.set);
-            // The button goes away with the notice. The page stays put, to see the fields change.
-            headingRef.current?.focus({ preventScroll: true });
-          }}
-          onLost={() => {
-            headingRef.current?.focus({ preventScroll: true });
-          }}
-          edit={
-            weightSteps !== undefined &&
-            exercise.name !== undefined &&
-            muscleKey(exercise.name) !== ""
-              ? {
-                  label: t.editWeightStep(isolate(exercise.name)),
-                  ref: editStepRef,
-                  onEdit: () => {
-                    if (exercise.name === undefined) return;
-                    setEditingStep({ name: exercise.name, unit: suggestion.set.weightUnit });
-                  },
-                }
-              : undefined
-          }
-        />
-      )}
+        {suggestion && (
+          <NextWeightNotice
+            next={suggestion}
+            stepsUnread={weightSteps?.state === "loading" || weightSteps?.state === "failed"}
+            formatSet={formatSet}
+            onUse={() => {
+              setTyped(null);
+              setApplied(suggestion.set);
+              // The button goes away with the notice. The page stays put, to see the fields change.
+              headingRef.current?.focus({ preventScroll: true });
+            }}
+            onLost={() => {
+              headingRef.current?.focus({ preventScroll: true });
+            }}
+            edit={
+              weightSteps !== undefined &&
+              exercise.name !== undefined &&
+              muscleKey(exercise.name) !== ""
+                ? {
+                    label: t.editWeightStep(isolate(exercise.name)),
+                    ref: editStepRef,
+                    onEdit: () => {
+                      if (exercise.name === undefined) return;
+                      setEditingStep({ name: exercise.name, unit: suggestion.set.weightUnit });
+                    },
+                  }
+                : undefined
+            }
+          />
+        )}
 
-      <div className={styles.inputs}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={`${id}-reps`}>
-            {t.reps}
-          </label>
-          <input
-            id={`${id}-reps`}
-            className={styles.input}
-            inputMode="numeric"
-            autoComplete="off"
-            value={inputs.reps}
-            aria-invalid={reps === null}
-            aria-describedby={reps === null ? `${id}-reps-error` : undefined}
-            onChange={(event) => {
-              change({ reps: event.target.value });
+        <div className={styles.inputs}>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor={`${id}-reps`}>
+              {t.reps}
+            </label>
+            <input
+              id={`${id}-reps`}
+              className={styles.input}
+              inputMode="numeric"
+              autoComplete="off"
+              value={inputs.reps}
+              aria-invalid={reps === null}
+              aria-describedby={reps === null ? `${id}-reps-error` : undefined}
+              onChange={(event) => {
+                change({ reps: event.target.value });
+              }}
+            />
+            {reps === null && (
+              <p id={`${id}-reps-error`} className={styles.fieldError}>
+                {t.invalidSetReps}
+              </p>
+            )}
+          </div>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor={`${id}-weight`}>
+              {t.weight}
+            </label>
+            <input
+              id={`${id}-weight`}
+              className={styles.input}
+              inputMode="decimal"
+              autoComplete="off"
+              value={inputs.weight}
+              aria-invalid={weight === null}
+              aria-describedby={weight === null ? `${id}-weight-error` : undefined}
+              onChange={(event) => {
+                change({ weight: event.target.value });
+              }}
+            />
+            {weight === null && (
+              <p id={`${id}-weight-error`} className={styles.fieldError}>
+                {t.invalidWeight}
+              </p>
+            )}
+          </div>
+          {plateStore && (
+            <button
+              type="button"
+              className={`${styles.secondary} ${styles.platesButton}`}
+              aria-label={platesLabel}
+              onClick={() => {
+                setPlatesOpen(true);
+              }}
+            >
+              {t.plates}
+            </button>
+          )}
+          <div className={styles.unitField}>
+            <label className={styles.label} htmlFor={`${id}-unit`}>
+              {t.weightUnit}
+            </label>
+            <select
+              id={`${id}-unit`}
+              className={styles.input}
+              value={inputs.unit}
+              onChange={(event) => {
+                change({ unit: event.target.value === "lb" ? "lb" : "kg" });
+              }}
+            >
+              {WEIGHT_UNITS.map((unit) => (
+                <option key={unit} value={unit}>
+                  {unit}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={invalid || atLimit}
+          aria-describedby={atLimit ? `${id}-limit` : undefined}
+          onClick={handleSetDone}
+        >
+          {t.setDone}
+        </button>
+        {atLimit && (
+          <p id={`${id}-limit`} className={styles.muted}>
+            {t.setLimitReached(SESSION_LIMITS.setsPerExercise)}
+          </p>
+        )}
+
+        {/* Below Set done: one that arrives late must not move it from under the finger. */}
+        {weightSteps !== undefined && (
+          <UnsavedWeightSteps
+            unsaved={weightSteps.unsaved}
+            nameOf={(refused) =>
+              training.exercises.find(
+                ({ exercise: { name } }) => name !== undefined && muscleKey(name) === refused,
+              )?.exercise.name
+            }
+            onDismiss={weightSteps.dismiss}
+            onDismissed={() => {
+              headingRef.current?.focus({ preventScroll: true });
             }}
           />
-          {reps === null && (
-            <p id={`${id}-reps-error`} className={styles.fieldError}>
-              {t.invalidSetReps}
-            </p>
-          )}
-        </div>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={`${id}-weight`}>
-            {t.weight}
-          </label>
-          <input
-            id={`${id}-weight`}
-            className={styles.input}
-            inputMode="decimal"
-            autoComplete="off"
-            value={inputs.weight}
-            aria-invalid={weight === null}
-            aria-describedby={weight === null ? `${id}-weight-error` : undefined}
-            onChange={(event) => {
-              change({ weight: event.target.value });
-            }}
-          />
-          {weight === null && (
-            <p id={`${id}-weight-error`} className={styles.fieldError}>
-              {t.invalidWeight}
-            </p>
-          )}
-        </div>
-        {plateStore && (
+        )}
+
+        <div className={styles.row}>
           <button
             type="button"
-            className={`${styles.secondary} ${styles.platesButton}`}
-            aria-label={platesLabel}
+            className={styles.secondary}
+            disabled={doneHere.length === 0}
             onClick={() => {
-              setPlatesOpen(true);
+              const next = removeLastSet(training);
+              update(next);
+              // The set that beat the record is gone, so is its celebration.
+              setCelebrated(null);
+              if ((next.sets[next.current] ?? []).length === 0) focusHeading.current = true;
             }}
           >
-            {t.plates}
+            {t.undoLastSet}
           </button>
-        )}
-        <div className={styles.unitField}>
-          <label className={styles.label} htmlFor={`${id}-unit`}>
-            {t.weightUnit}
-          </label>
-          <select
-            id={`${id}-unit`}
-            className={styles.input}
-            value={inputs.unit}
-            onChange={(event) => {
-              change({ unit: event.target.value === "lb" ? "lb" : "kg" });
+        </div>
+        <div className={styles.row}>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={training.current === 0}
+            onClick={() => {
+              moveBy(-1);
             }}
           >
-            {WEIGHT_UNITS.map((unit) => (
-              <option key={unit} value={unit}>
-                {unit}
-              </option>
-            ))}
-          </select>
+            {t.previousExercise}
+          </button>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={training.current === training.exercises.length - 1}
+            onClick={() => {
+              moveBy(1);
+            }}
+          >
+            {t.nextExercise}
+          </button>
         </div>
-      </div>
-
-      <button
-        type="button"
-        className={styles.primary}
-        disabled={invalid || atLimit}
-        aria-describedby={atLimit ? `${id}-limit` : undefined}
-        onClick={handleSetDone}
-      >
-        {t.setDone}
-      </button>
-      {atLimit && (
-        <p id={`${id}-limit`} className={styles.muted}>
-          {t.setLimitReached(SESSION_LIMITS.setsPerExercise)}
-        </p>
-      )}
-
-      {/* Below Set done: one that arrives late must not move it from under the finger. */}
-      {weightSteps !== undefined && (
-        <UnsavedWeightSteps
-          unsaved={weightSteps.unsaved}
-          nameOf={(refused) =>
-            training.exercises.find(
-              ({ exercise: { name } }) => name !== undefined && muscleKey(name) === refused,
-            )?.exercise.name
-          }
-          onDismiss={weightSteps.dismiss}
-          onDismissed={() => {
-            headingRef.current?.focus({ preventScroll: true });
-          }}
-        />
-      )}
-
-      <div className={styles.row}>
         <button
           type="button"
-          className={styles.secondary}
-          disabled={doneHere.length === 0}
+          className={styles.finish}
           onClick={() => {
-            const next = removeLastSet(training);
-            update(next);
-            // The set that beat the record is gone, so is its celebration.
-            setCelebrated(null);
-            if ((next.sets[next.current] ?? []).length === 0) focusHeading.current = true;
+            setConfirmingFinish(true);
           }}
         >
-          {t.undoLastSet}
+          {t.finishTraining}
         </button>
       </div>
-      <div className={styles.row}>
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={training.current === 0}
-          onClick={() => {
-            moveBy(-1);
-          }}
-        >
-          {t.previousExercise}
-        </button>
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={training.current === training.exercises.length - 1}
-          onClick={() => {
-            moveBy(1);
-          }}
-        >
-          {t.nextExercise}
-        </button>
-      </div>
-      <button
-        type="button"
-        className={styles.finish}
-        onClick={() => {
-          setConfirmingFinish(true);
-        }}
-      >
-        {t.finishTraining}
-      </button>
 
       {confirmingFinish &&
         (unlogged ? (
@@ -760,6 +808,14 @@ export function TrainingScreen({
           }}
         />
       )}
+
+      <RestGymLock
+        rest={restLocked ? rest : null}
+        next={nextUpText(training)}
+        onUnlock={() => {
+          setRestUnlocked(true);
+        }}
+      />
     </main>
   );
 }

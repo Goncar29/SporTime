@@ -20,14 +20,14 @@ describe("PrivacyScreen: what help keeps on this device (feature-help T3, D6)", 
   it("says which tips and news were seen stay here, in English", () => {
     renderIn("en");
     expect(onThisDevice("On this device")).toHaveTextContent(
-      "Your language choice, your sound settings and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
+      "Your language choice, your sound settings, whether you use gym mode and your kg/cm or lb/in choice stay here. So does a note of the tips you dismissed and the What's new entries you have seen.",
     );
   });
 
   it("says it in Spanish", () => {
     renderIn("es");
     expect(onThisDevice("En este dispositivo")).toHaveTextContent(
-      "Tu idioma, tus ajustes de sonido y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste.",
+      "Tu idioma, tus ajustes de sonido, si usas el modo gimnasio y tu elección de kg/cm o lb/in se quedan aquí. También una marca de las sugerencias que cerraste y de las novedades que ya viste.",
     );
   });
 });

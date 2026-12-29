@@ -22,14 +22,17 @@ This file is the shared roadmap, so both PCs see it. Engram memory is per PC and
 | 14  | Estimated 1RM and volume over time               | progress-over-time.md                                      | #57      |
 | 15  | Welcome tour for new accounts                    | welcome-tour.md                                            | #58      |
 | 16  | Weekly volume per muscle                         | weekly-muscles.md                                          | #59      |
+| 17  | Gym mode, and a timer the phone closed           | gym-mode.md                                                | #60      |
 
 ## Next, in the agreed order (2026-12-22)
 
-1. **Lock-screen timer** (Media Session API).
-2. **In-app feedback, last.** The app is free for now, so it would be a free `mailto:` link that opens the user's email with the device details filled in, with no Firebase cost. Storing feedback in Firestore fits the free plan. Automatic notifications need Cloud Functions, which means the paid Blaze plan.
+1. **In-app feedback, last.** The app is free for now, so it would be a free `mailto:` link that opens the user's email with the device details filled in, with no Firebase cost. Storing feedback in Firestore fits the free plan. Automatic notifications need Cloud Functions, which means the paid Blaze plan.
+
+An optional lock-screen card (Media Session API), for those who train without music, was left for later: it stops the music.
 
 ## Housekeeping
 
+- muscle-corrections.spec.ts:115 (emulator) fails now and then: it reloads offline without waiting for the service worker.
 - history-session-edit.md: T2 and T2b are done but still unchecked.
 - The SessionDetail "stops adding exercises at 150" test times out at 5 s on slow machines.
 - Old branches are kept until the user decides about them. Never delete branches unasked.

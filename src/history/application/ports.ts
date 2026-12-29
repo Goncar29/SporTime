@@ -7,12 +7,20 @@ import type { WeightStep } from "../domain/weightStep";
 /** How many of the newest sessions the history loads; older ones are only counted (S15). */
 export const HISTORY_WINDOW = 100;
 
+/** How to add a session that may have been added already (gym-mode D3). */
+export interface AddUnder {
+  /** The id it is kept under: adding it again under the same one never makes two of it. */
+  id: string;
+  /** Told once this device holds it, long before the server answers: it can no longer be lost. */
+  onHeld: () => void;
+}
+
 /** One user's finished sessions, newest first. Writes apply locally right away and sync when online. */
 export interface HistoryLog {
   /** The newest `HISTORY_WINDOW` sessions. */
   subscribe: SubscribeToList<HistoryEntry>;
   /** Settles when the server answers, which never happens offline, so callers must not wait for it. */
-  add(draft: HistoryDraft): Promise<void>;
+  add(draft: HistoryDraft, under?: AddUnder): Promise<void>;
   /**
    * Settles when the server answers; the entry disappears from the list right away, and is held on
    * this device until sent, like a session. One changed elsewhere before that stays.

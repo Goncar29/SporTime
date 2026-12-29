@@ -274,15 +274,18 @@ export function createSystemVoice(): VoicePlayer {
 }
 
 export function createWakeLockScreenAwake(): ScreenAwake {
-  let wanted = false;
+  /** How many want it now: a training and its rest each do (gym-mode S9). */
+  let wanted = 0;
   let sentinel: WakeLockSentinel | null = null;
+  /** The device may take the lock back by itself, as when its battery is low. */
+  const isHeld = () => sentinel !== null && !sentinel.released;
 
   const request = async () => {
-    if (!("wakeLock" in navigator) || sentinel) return;
+    if (!("wakeLock" in navigator) || isHeld()) return;
     try {
       const acquired = await navigator.wakeLock.request("screen");
       // Overlapping requests (a quick pause and resume) each get a lock: keep only one.
-      if (wanted && !sentinel) sentinel = acquired;
+      if (wanted > 0 && !isHeld()) sentinel = acquired;
       else await acquired.release();
     } catch {
       // Denied or unsupported: the timer still works, the screen may just dim.
@@ -291,7 +294,7 @@ export function createWakeLockScreenAwake(): ScreenAwake {
 
   // Browsers drop the lock when the page is hidden, so take it again on return.
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && wanted) {
+    if (document.visibilityState === "visible" && wanted > 0) {
       sentinel = null;
       void request();
     }
@@ -299,11 +302,12 @@ export function createWakeLockScreenAwake(): ScreenAwake {
 
   return {
     acquire() {
-      wanted = true;
+      wanted += 1;
       void request();
     },
     release() {
-      wanted = false;
+      wanted = Math.max(0, wanted - 1);
+      if (wanted > 0) return;
       void sentinel?.release();
       sentinel = null;
     },
