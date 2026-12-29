@@ -139,7 +139,9 @@ for (const language of ["en", "es"] as const) {
       test("the keyboard alone goes through it, and Escape skips it for good", async ({ page }) => {
         await startAsNew(page);
         const tour = page.getByRole("dialog");
-        await expect(tour).toHaveAccessibleName(t.steps[0]);
+        // It opens by itself, and hears the keyboard a moment after it is drawn, with its title focused.
+        const first = tour.getByRole("heading", { name: t.steps[0] });
+        await expect(first).toBeFocused();
         // Skip, then Next; and from Next back to Skip, never out of the dialog.
         await page.keyboard.press("Tab");
         await expect(tour.getByRole("button", { name: t.skip })).toBeFocused();
@@ -156,7 +158,7 @@ for (const language of ["en", "es"] as const) {
 
         // A reload in the middle is not leaving it.
         await page.reload();
-        await expect(tour).toHaveAccessibleName(t.steps[0]);
+        await expect(first).toBeFocused();
         await page.keyboard.press("Escape");
         await expect(tour).toHaveCount(0);
         await page.reload();
