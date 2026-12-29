@@ -64,6 +64,21 @@ it("the privacy notice tells what a feedback email carries, and that deleting th
   );
 });
 
+it("the privacy notice tells of the backups, and how long they keep what an account deleted (backups S2, D1)", () => {
+  expect(MESSAGES.en.privacySections[1]?.body).toContain(
+    "Google makes a copy of it all every day and keeps each one for 4 weeks. We use them only to recover data lost by mistake.",
+  );
+  expect(MESSAGES.es.privacySections[1]?.body).toContain(
+    "Google hace una copia de todo cada día y guarda cada una durante 4 semanas. Solo las usamos para recuperar datos perdidos por error.",
+  );
+  expect(MESSAGES.en.privacySections[4]?.body).toContain(
+    "Your data stays in the backups until they expire, 4 weeks later at most.",
+  );
+  expect(MESSAGES.es.privacySections[4]?.body).toContain(
+    "Tus datos siguen en las copias de seguridad hasta que vencen, como máximo 4 semanas después.",
+  );
+});
+
 it("the privacy notice tells that this device keeps whether the welcome tour was seen (welcome-tour D4)", () => {
   expect(MESSAGES.en.privacySections[2]?.body).toContain(
     "Whether you saw the welcome tour stays here too.",
