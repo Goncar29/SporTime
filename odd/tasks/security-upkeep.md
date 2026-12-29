@@ -32,3 +32,8 @@ Branches: chore/update-dependencies (T1), then feat/security-headers (T2), from 
 - L4 (2026-12-29): The user, on hosting:pruebas with T1 and T2 together and their own Google account: "ya cerre sesion y abri nuevamente, no tuve problemas con eso".
   - The user: "si notas que pasan y antes fallaban recuerda que debes de tener evidencias". For the rules test given more time, the rule was broken in 3 ways, letting 192.168.x or .internal through or turned around: 4, 3 and 7 tests failed; intact, none. The headers were broken in 4 ways, all caught.
   - Native review of T2: approved, no findings. That of T1 cannot run: the lockfile exceeds its size limit.
+- L5 (2026-12-29): Independent verify of T1 by gentle-ai-verify: no regression found; it could not install the old dependencies, so the parent ran what it left written, on 3892bf9 and ddd37d6, each with its own.
+  - Both install from the lockfile and build; the same files by name, 1.73 and 1.74 MB; the browsers supported do not change (Chrome 111, Firefox 114, Safari 16.4). Every package comes from the registry with its hash; no new install script.
+  - Update in Chrome with the emulators, SDK 13.1.0 to 13.5.1, 3 of 3, and back, 3 of 3: the session, a setting, the cached data and a change not sent yet survive, and it is sent once. Firestore's database stays at version 18. With a build broken on purpose to erase it, the test fails.
+  - Fixed: scripts/capacity/README.md still named a Java 21 folder in its command.
+  - L2 leaves out two paths: exegesis also uses glob 10, and filelist and readdir-glob use minimatch 5, which has no advisory in the audit.
