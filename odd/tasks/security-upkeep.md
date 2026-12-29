@@ -18,7 +18,7 @@ Branches: chore/update-dependencies (T1), then feat/security-headers (T2), from 
 ## Tasks
 
 - [x] T1 (S3, S4, D1, D2) Update the dependencies; whole suite, build, pruebas. Route: inline. Commit: the one that holds L2
-- [ ] T2 (S2) Permissions-Policy, Cross-Origin-Opener-Policy, security.txt; tests, pruebas with a real Google sign-in. Route: inline, test-first. Commit:
+- [x] T2 (S2) Permissions-Policy, Cross-Origin-Opener-Policy, security.txt; tests, pruebas with a real Google sign-in. Route: inline, test-first. Commit: those of L3 and L6
 
 ## Log
 
@@ -26,7 +26,7 @@ Branches: chore/update-dependencies (T1), then feat/security-headers (T2), from 
 - L2 (2026-12-29): Advisories 52 -> 3 (3 critical, 36 high -> none). Compatible updates, vite-plus 1.12.0 (its 1.4.0 had a critical one), TypeScript 7.1.2, and one major, firebase-tools 16, which alone closed 23. It needs Java 25 for the emulators: CI and documents changed. AGENTS.md's block is written by vite-plus on install.
   - Left, all moderate and only in tools (D2): glob and minimatch under workbox-build (the build) and archiver (firebase-tools), whose own ranges ask for the old ones.
   - Unit 3779, rules 349, e2e 168, emulator 108. One rules test was cut at 5 s: with the old firebase-tools it takes the same 5.4 s, so the limit is now 20 s, as for the unit tests.
-- L3 (2026-12-29): T2, test-first: 4 RED. security.txt goes in the site's root with a rewrite for its standard address, as Hosting is told not to deploy names that start with a dot. The opener policy leaves pop-ups alone: "same-origin" would cut the Google sign-in's.
+- L3 (2026-12-29): T2, test-first: 4 RED. security.txt goes in the site's root with a rewrite for its standard address, so as not to depend on how Hosting ignores names that start with a dot. The opener policy leaves pop-ups alone: "same-origin" would make the app take the Google sign-in's for closed.
   - Left out: Cross-Origin-Embedder-Policy, which would stop Google's profile photos, and Cross-Origin-Resource-Policy, which would stop the image of link previews.
   - On hosting:pruebas with Chrome: the wake lock is granted, camera, microphone, location, payment and USB are off, the Google pop-up opens and closing it brings the button back; no console messages, after taking out "bluetooth", which Chrome does not know.
 - L4 (2026-12-29): The user, on hosting:pruebas with T1 and T2 together and their own Google account: "ya cerre sesion y abri nuevamente, no tuve problemas con eso".
@@ -37,3 +37,8 @@ Branches: chore/update-dependencies (T1), then feat/security-headers (T2), from 
   - Update in Chrome with the emulators, SDK 13.1.0 to 13.5.1, 3 of 3, and back, 3 of 3: the session, a setting, the cached data and a change not sent yet survive, and it is sent once. Firestore's database stays at version 18. With a build broken on purpose to erase it, the test fails.
   - Fixed: scripts/capacity/README.md still named a Java 21 folder in its command.
   - L2 leaves out two paths: exegesis also uses glob 10, and filelist and readdir-glob use minimatch 5, which has no advisory in the audit.
+- L6 (2026-12-29): Before merging T1, asked by the user "verifica si no hay que hacer pruebas adversariales", the parent ran two.
+  - Supply chain: 1102 packages with a verified registry signature, none with other contents for the same version; of 387 new versions, 28 under 7 days old. fast-deep-equal 3.1.5, published in a new way after 6 years, was compared with 3.1.3: small fixes, built from its author's repository.
+  - Two tabs on different versions, one of them training, both writing online and offline: 5 of 5 each way, everything stored once.
+  - The user, on hosting:pruebas: "comprobe que el sonido y la foto de perfil sigue estando bien". PR #65 merged by the user as b6f514a, not deployed: it goes live with T2.
+- L7 (2026-12-29): Independent verify of T2 by gentle-ai-verify: met, no blockers. 27 paths on both sites gain only the two headers; in Chrome and Firefox the pop-up's relation with the app holds with same-origin-allow-popups and is lost with same-origin; a tab left on the old version keeps working. Fixed: two wrong reasons in comments, and tests for the gaps it named. Not run: Safari and an installed app.

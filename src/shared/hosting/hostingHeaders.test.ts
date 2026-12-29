@@ -137,8 +137,17 @@ describe("hosting headers", () => {
   });
 
   it("keeps other sites' windows apart, but not the pop-up of the Google sign-in (security-upkeep S2)", () => {
-    // "same-origin" would cut the pop-up from the app, and the sign-in would never end.
+    // With "same-origin" the app would take the pop-up for closed at once, and the sign-in for cancelled.
     expect(header(pageRule(), "Cross-Origin-Opener-Policy")).toBe("same-origin-allow-popups");
+  });
+
+  it("sends each new header once, only from the rule that leaves /__/ out (security-upkeep S2)", () => {
+    for (const name of ["Permissions-Policy", "Cross-Origin-Opener-Policy"]) {
+      const senders = rules.flatMap((rule) =>
+        rule.headers.filter(({ key }) => key === name).map(() => rule),
+      );
+      expect(senders, name).toEqual([pageRule()]);
+    }
   });
 
   it("still leaves Firebase's own sign-in pages under /__/ without the app's policy", () => {
@@ -164,12 +173,26 @@ describe("hosting headers", () => {
 
 describe("security.txt (security-upkeep S2)", () => {
   it("is served at its standard address, before the rule that answers everything with the app", () => {
-    // From a file of another name: Hosting is told not to deploy anything that starts with a dot.
+    // From a file of another name, not to depend on how Hosting ignores names that start with a dot.
     expect(live.rewrites[0]).toEqual({
       source: "/.well-known/security.txt",
       destination: "/security.txt",
     });
     expect(live.rewrites.at(-1)?.destination).toBe("/index.html");
+  });
+
+  it("is deployed, with no redirect on its address, and dotfiles still stay out", () => {
+    expect(live.ignore).toEqual(["firebase.json", "**/.*", "**/node_modules/**"]);
+    expect(live).not.toHaveProperty("redirects");
+  });
+
+  // It fails on the day it expires, as a reminder: write a new date, at most a year away.
+  it("has not expired, and holds for a year at most", () => {
+    const expires = [...securityTxt.matchAll(/^Expires: (.+)$/gm)].map(([, date]) => date!);
+    expect(expires).toHaveLength(1);
+    const left = Date.parse(expires[0]!) - Date.now();
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(366 * 24 * 60 * 60 * 1_000);
   });
 
   it("says whom to write to, and until when it holds", () => {
