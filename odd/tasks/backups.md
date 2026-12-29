@@ -6,21 +6,33 @@ Branch: feat/backups, from main at c317032. Asked by the user, not in a roadmap.
 ## Specs
 
 - S1. "bien hagamos las copias de seguridad, los avisos automaticos que mencionas y borremos las ramas viejas pero solo en las que creamos nosotros, las que venian trabajando en otra pc las dekamos intactas"
-- S2. The user's choices: "Oficiales de Google (plan Blaze)": "Vos activás el plan con tu tarjeta; yo configuro lo demás y los avisos te los indico"; and "4 semanas": "da tiempo a notar un error sin guardar de más los datos de quien se fue".
+- S2. The user's first choice, "Oficiales de Google (plan Blaze)", was replaced by S4. What stays of it: "4 semanas": "da tiempo a notar un error sin guardar de más los datos de quien se fue".
+- S3. App Check is not enforced (L3).
+- S4. The user's choice, after L3: "Copia propia, cifrada y gratis en GitHub": "Sin tarjeta ni riesgo de factura. Más trabajo mío y una clave que tenés que cuidar vos." As it was explained: "La segunda guardaría las copias cifradas en un repositorio privado tuyo", automatic "aunque tu PC esté apagada", with "una llave de solo lectura".
+- S5. Told to the user without objection: "GitHub pide a Google un permiso temporal y de solo lectura en cada copia"; "GitHub solo tiene el candado. La llave que abre las copias la tenés solo vos"; "Vencen solas a las 4 semanas"; "Un tope de lecturas, para que la copia nunca agote la cuota gratis y frene la app".
 
 ## Decisions (agent-owned)
 
-- D1. The privacy text tells of the backups, and that a deleted account's data stays in them until they expire. It is published right before they are turned on.
+- D1. The privacy text tells that an encrypted copy of everything is made every day and kept for 4 weeks on GitHub, only to recover data lost by mistake, and that a deleted account's data stays in the copies until they expire. It is published right before they are turned on.
 - D2. The database has delete protection, free on any plan.
+- D3. The code is in this public repository, `scripts/backup/`, with its tests. The private repository, `sportime-backups`, has only the workflow, which runs it at a pinned commit, never at a branch.
+- D4. No npm package handles the data: Node 24 alone runs the TypeScript, over Firestore's REST API, and `age` (Ubuntu's package) encrypts. The plain text goes from memory to `age` by a pipe, never to a file, a log or an error message.
+- D5. Reads: one query of every document of every collection, by pages, all at one read time, so the copy is of one moment and a new collection is never left out. The values are kept as REST gives them, so nothing is lost in a conversion.
+- D6. First it counts. Over 15,000 documents it fails and copies nothing, as the free quota is 50,000 reads a day for everyone. It also fails with none. A failure turns the workflow red, and GitHub writes to the owner.
+- D7. Access by Workload Identity Federation, limited to that repository's main branch, with `roles/datastore.viewer` alone: no key exists. The set-up is one script the owner runs in Cloud Shell.
+- D8. The encrypted file is an artifact with `retention-days: 28`: a commit would keep it for ever. Beside it, only counts by collection: no ids, no emails.
+- D9. Recovering: a script compares a copy with the database for the paths it is told, says what is missing or different, and writes nothing unless asked. Asked, it only creates what is missing, never replaces; replacing needs a flag of its own. Told no path it refuses, so a deleted account never comes back by accident. It reads the decrypted copy from its standard input.
 
 ## Tasks
 
 - [x] T1 (S1) GitHub's alerts and fixes for advisories; old branches. Route: inline. Evidence: L1
-- [x] T2 (S2, D1, D2) Privacy text, docs/backups.md. Route: inline, test-first (1 RED). Commit: the one that adds docs/backups.md
-- [ ] T3 (S2) Blaze by the user, the schedule, and a backup restored once to prove it. Route: parent and user. Evidence:
+- [ ] T2 (S4, S5, D3-D6, D9) scripts/backup: copy and recover, tested against the emulator. Route: worker, test-first. Commit:
+- [ ] T3 (S2, S4, D1, D7, D8) Privacy text, docs/backups.md, the set-up script and the workflow for the private repository. Route: the same worker. Commit:
+- [ ] T4 Independent verify; the key and Cloud Shell by the user; the private repository; publish; a first copy, and one recovered to prove it. Route: parent and user. Evidence:
 
 ## Log
 
 - L1 (2026-12-29): Dependabot alerts and security updates on; it lists the same 3 moderate advisories as the audit. 21 merged branches of this PC deleted here, 19 of them on GitHub too. Kept: feat/routine-groups, which came here from GitHub, and feat/history-session-edit, only there.
 - L2 (2026-12-29): Delete protection on. Firestore's backups need Blaze, cost nothing worth noting at this size, and go to a new database when restored. Google's spend caps do not cover Firestore.
 - L3 (2026-12-29): The user, asked whether to add App Check before Blaze or go with a budget alert alone: "hazlo". Checked before writing any code: with App Check enforced, Firestore drops for good what was queued offline if there is no valid token on reconnecting (firebase-js-sdk#10777, reproduced there in a browser with the persistent cache, open and with no answer; the SDK in use, 13.5.1, has only the fix for streams already open). Installed versions without App Check would never have a token. It would risk the very data the backups are for, so it was not built, and the user is asked again.
+- L4 (2026-12-29): Asked again without App Check, the user chose S4.
