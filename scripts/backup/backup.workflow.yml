@@ -9,6 +9,11 @@ on:
     # minute, as GitHub delays or drops what everyone asks for on the hour.
     - cron: "23 8 * * *"
   workflow_dispatch:
+    inputs:
+      run_anyway:
+        description: Run even after 2 others in 20 hours. It may use up the reads of everyone's day.
+        type: boolean
+        default: false
 
 # Two at once would read the database twice. The one in progress ends first.
 concurrency:
@@ -19,6 +24,8 @@ permissions:
   contents: read
   # To prove to Google which repository this is. It is what replaces a key.
   id-token: write
+  # To count the runs of the last hours.
+  actions: read
 
 jobs:
   backup:
@@ -28,6 +35,34 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # The limit of documents is of each run, and three can use up the free reads of a whole day,
+      # which stops the app for everyone (docs/backups.md).
+      - name: Do not read too much in one day
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ANYWAY: ${{ inputs.run_anyway }}
+        run: |
+          set -euo pipefail
+          if [[ "$RUN_ANYWAY" == "true" ]]; then
+            echo "::warning::Not counting the other runs, as asked."
+            exit 0
+          fi
+          since="$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          others="$(gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/runs" \
+            -f created=">=$since" -F per_page=100 --jq '
+              [.workflow_runs[]
+                | select(.id != (env.GITHUB_RUN_ID | tonumber))
+                | select(.status != "completed" or .conclusion == "success")]
+              | length')"
+          # Anything else refuses too, as when the answer is not a number.
+          if [[ ! "$others" =~ ^[01]$ ]]; then
+            echo "::error::There were already ${others:-an unknown number of} runs in the last 20 hours, and each one can cost a third of the free reads of the day. To run it on purpose, start it with run_anyway."
+            exit 1
+          fi
+
       # The lock, not the key: with it anyone can close a copy, and nobody can open one.
       - name: Check the public key
         shell: bash
@@ -53,8 +88,21 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
+      # Not Ubuntu's, which is older: it does not know the kind of key (age1pq1) that age makes since
+      # its version 1.4. This one takes both. The sum is of what its author published.
       - name: Install age
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+        shell: bash
+        env:
+          AGE_VERSION: v1.4.0
+          AGE_SHA256: 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o age.tar.gz \
+            "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz"
+          echo "${AGE_SHA256}  age.tar.gz" | sha256sum --check --quiet
+          tar -xzf age.tar.gz
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
 
       # Last, as the access it gives is short: 10 minutes, and only to read Firestore.
       - id: google
@@ -92,8 +140,8 @@ jobs:
             echo "::error::The file is not one of age's."
             exit 1
           fi
-          # Encrypting nothing gives about 200 bytes.
-          if (( $(stat -c %s "$file") < 1000 )); then
+          # Encrypting nothing gives up to 1,700 bytes, by the kind of key.
+          if (( $(stat -c %s "$file") < 4000 )); then
             echo "::error::The file is too small to be a copy."
             exit 1
           fi

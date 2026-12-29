@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from "vite-plus/test";
-import { connect, type FirestoreOptions } from "./firestoreRest.ts";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  connect,
+  connectFromEnvironment,
+  type FirestoreOptions,
+  type WriteOutcome,
+} from "./firestoreRest.ts";
 import { PERSONAL, PROJECT, ROOT } from "./testing.ts";
 
 const TIME = "2026-12-29T10:00:00Z";
@@ -141,6 +146,13 @@ it("a zero with a minus sign keeps it, which JSON in JavaScript drops", async ()
   );
 });
 
+/** Everything write() tells, one group after another. */
+async function outcomesOf(groups: AsyncIterable<WriteOutcome[]>): Promise<WriteOutcome[]> {
+  const outcomes: WriteOutcome[] = [];
+  for await (const group of groups) outcomes.push(...group);
+  return outcomes;
+}
+
 it("writes go in parts that fit in one request, by number and by size", async () => {
   const sizes: number[] = [];
   const { db, fetch } = answering([counted]);
@@ -154,10 +166,12 @@ it("writes go in parts that fit in one request, by number and by size", async ()
     fields: { text: { stringValue: text } },
     onlyIf: { exists: false as const },
   });
-  expect(await db.write(Array.from({ length: 450 }, () => write("a")))).toHaveLength(450);
+  expect(await outcomesOf(db.write(Array.from({ length: 450 }, () => write("a"))))).toHaveLength(
+    450,
+  );
   expect(sizes).toEqual([200, 200, 50]);
   sizes.length = 0;
-  await db.write(Array.from({ length: 5 }, () => write("a".repeat(2_000_000))));
+  await outcomesOf(db.write(Array.from({ length: 5 }, () => write("a".repeat(2_000_000)))));
   expect(sizes).toEqual([2, 2, 1]);
 });
 
@@ -167,5 +181,49 @@ it("tells a write whose condition did not hold from one that failed", async () =
   const { db } = answering([() => Response.json({ status })]);
   const onlyIf = { exists: false as const };
   const writes = status.map((_, index) => ({ path: `users/${index}`, fields: {}, onlyIf }));
-  expect(await db.write(writes)).toEqual(["written", "refused", "refused", "refused", "failed"]);
+  expect(await outcomesOf(db.write(writes))).toEqual([
+    "written",
+    "refused",
+    "refused",
+    "refused",
+    "failed",
+  ]);
+});
+
+it("after a lost answer, what is not written now may have been written then", async () => {
+  const answer = () => Response.json({ status: [{}, { code: 6 }, { code: 14 }] });
+  const lost = () => Promise.reject(new TypeError(LEAK));
+  const { db } = answering([lost, answer]);
+  const onlyIf = { exists: false as const };
+  const writes = [1, 2, 3].map((id) => ({ path: `users/${id}`, fields: {}, onlyIf }));
+  expect(await outcomesOf(db.write(writes))).toEqual(["written", "unsure", "unsure"]);
+  // Only that group: the next one had its answer at once.
+  expect(await outcomesOf(db.write(writes))).toEqual(["written", "refused", "failed"]);
+});
+
+describe("the database the environment names", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [
+      { BACKUP_ACCESS_TOKEN: "secret-token" },
+      "the live database",
+      `https://firestore.googleapis.com/v1/${ROOT}:runAggregationQuery`,
+      "Bearer secret-token",
+    ],
+    [
+      { BACKUP_ACCESS_TOKEN: "secret-token", FIRESTORE_EMULATOR_HOST: "localhost:1" },
+      "the emulator",
+      `http://localhost:1/v1/${ROOT}:runAggregationQuery`,
+      "Bearer owner",
+    ],
+  ])("is told as it is, and is the one asked (%#)", async (env, told, url, authorization) => {
+    const fetch = vi.fn<Request>(async () => counted());
+    vi.stubGlobal("fetch", fetch);
+    const { db, where } = connectFromEnvironment(PROJECT, env);
+    expect(where).toBe(told);
+    await db.count();
+    expect(fetch.mock.calls[0]?.[0]).toBe(url);
+    expect(fetch.mock.calls[0]?.[1].headers).toMatchObject({ authorization });
+  });
 });

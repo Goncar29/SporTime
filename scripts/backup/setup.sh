@@ -19,23 +19,68 @@ READ_ROLE="roles/datastore.viewer"
 ACT_AS_ROLE="roles/iam.workloadIdentityUser"
 
 step() { printf '\n==> %s\n' "$1"; }
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
 
 pools() { gcloud iam workload-identity-pools "$@" --project="$PROJECT" --location=global; }
 providers() { pools providers "$@" --workload-identity-pool="$POOL"; }
 accounts() { gcloud iam service-accounts "$@" --project="$PROJECT"; }
 
-# ACTIVE, DELETED (Google keeps them for 30 days, and their names stay taken) or nothing.
-pool_state() { pools describe "$POOL" --format='value(state)' 2>/dev/null || true; }
-provider_state() { providers describe "$PROVIDER" --format='value(state)' 2>/dev/null || true; }
-account_exists() { accounts describe "$ACCOUNT" >/dev/null 2>&1; }
+# These ask for whole lists: not being in one is an answer, while asking for one thing fails the
+# same when it is not there as when Google cannot tell. Any failure is told and stops everything,
+# so call them in a line of their own, where bash sees it.
+CANNOT_TELL="Google did not answer what there is: nothing more was done. Read the error above."
 
-project_roles() {
-  gcloud projects get-iam-policy "$PROJECT" --flatten='bindings[].members' \
-    --filter="bindings.members=serviceAccount:${ACCOUNT}" --format='value(bindings.role)'
+# From lines of a name and a state: ACTIVE, DELETED (Google keeps them for 30 days, and their
+# names stay taken) or nothing.
+state_in() {
+  local name state
+  while IFS=$'\t' read -r name state; do
+    if [[ "$name" == */"$2" ]]; then printf '%s\n' "$state"; fi
+  done <<<"$1"
+}
+pool_state() {
+  local list
+  list="$(pools list --show-deleted --format='value(name,state)')" || fail "$CANNOT_TELL"
+  state_in "$list" "$POOL"
+}
+# Only when the pool is active: without it, there is no list to ask for.
+provider_state() {
+  local list
+  list="$(providers list --show-deleted --format='value(name,state)')" || fail "$CANNOT_TELL"
+  state_in "$list" "$PROVIDER"
+}
+account_if_there() {
+  local list email
+  list="$(accounts list --format='value(email)')" || fail "$CANNOT_TELL"
+  while read -r email; do
+    if [[ "$email" == "$ACCOUNT" ]]; then printf '%s\n' "$email"; fi
+  done <<<"$list"
+}
+
+# The account's roles in the project, each with the name it has there: Google changes that name
+# when the account is deleted before its permission.
+project_bindings() {
+  local list role member
+  list="$(gcloud projects get-iam-policy "$PROJECT" --flatten='bindings[].members' \
+    --format='value(bindings.role,bindings.members)')" || fail "$CANNOT_TELL"
+  while IFS=$'\t' read -r role member; do
+    case "$member" in
+      "serviceAccount:${ACCOUNT}" | "deleted:serviceAccount:${ACCOUNT}?uid="*)
+        printf '%s\t%s\n' "$role" "$member"
+        ;;
+    esac
+  done <<<"$list"
 }
 who_acts_as_account() {
-  accounts get-iam-policy "$ACCOUNT" --flatten='bindings[].members' \
-    --filter="bindings.role=${ACT_AS_ROLE}" --format='value(bindings.members)'
+  local list role member
+  list="$(accounts get-iam-policy "$ACCOUNT" --flatten='bindings[].members' \
+    --format='value(bindings.role,bindings.members)')" || fail "$CANNOT_TELL"
+  while IFS=$'\t' read -r role member; do
+    if [[ "$role" == "$ACT_AS_ROLE" ]]; then printf '%s\n' "$member"; fi
+  done <<<"$list"
 }
 
 # A new account takes some seconds to be known everywhere.
@@ -50,59 +95,98 @@ patiently() {
   return 1
 }
 
+what_is_left() {
+  local bindings account pool
+  bindings="$(project_bindings)" || exit 1
+  account="$(account_if_there)" || exit 1
+  pool="$(pool_state)" || exit 1
+  if [[ -n "$bindings" ]]; then echo "its permission to read"; fi
+  if [[ -n "$account" ]]; then echo "the account"; fi
+  if [[ "$pool" == "ACTIVE" ]]; then echo "GitHub's way in"; fi
+}
+
 remove() {
   # The APIs stay on: the app itself uses Firestore's.
+  local bindings role member account pool provider left try
+
   step "Taking away the account's permission to read"
-  local role roles
-  # On its own line, or a failure to list them would pass for having none.
-  roles="$(project_roles)"
-  for role in $roles; do
-    gcloud projects remove-iam-policy-binding "$PROJECT" --member="serviceAccount:${ACCOUNT}" \
-      --role="$role" --condition=None --quiet >/dev/null
-  done
+  bindings="$(project_bindings)"
+  while IFS=$'\t' read -r role member; do
+    if [[ -n "$role" ]]; then
+      gcloud projects remove-iam-policy-binding "$PROJECT" --member="$member" --role="$role" \
+        --all --quiet >/dev/null
+    fi
+  done <<<"$bindings"
+
   step "Deleting the account"
-  if account_exists; then accounts delete "$ACCOUNT" --quiet; fi
+  account="$(account_if_there)"
+  if [[ -n "$account" ]]; then accounts delete "$ACCOUNT" --quiet; fi
+
   step "Deleting GitHub's way in"
-  if [[ "$(provider_state)" == "ACTIVE" ]]; then providers delete "$PROVIDER" --quiet; fi
-  if [[ "$(pool_state)" == "ACTIVE" ]]; then pools delete "$POOL" --quiet; fi
-  printf '\nDone: no repository can read the database now.\n'
+  pool="$(pool_state)"
+  if [[ "$pool" == "ACTIVE" ]]; then
+    provider="$(provider_state)"
+    if [[ "$provider" == "ACTIVE" ]]; then providers delete "$PROVIDER" --quiet; fi
+    pools delete "$POOL" --quiet
+  fi
+
+  step "Checking that nothing is left"
+  for try in 1 2 3 4 5; do
+    left="$(what_is_left)"
+    if [[ -z "$left" ]]; then
+      printf '\nDone, and checked: nothing is left that can read the database.\n'
+      echo "An access lent just before may still last up to 10 minutes."
+      return
+    fi
+    # A deletion takes some seconds to be known everywhere.
+    echo "    Not yet (${try} of 5)."
+    sleep 10
+  done
+  fail "Still there: $(paste -sd, - <<<"$left"). Run this again."
 }
 
 set_up() {
-  local repository_id="$1" number member members other condition roles
+  local repository_id="$1" number member members other condition roles bindings pool provider account
 
   step "Turning on the APIs that lend access, and Firestore's"
   gcloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
     firestore.googleapis.com --project="$PROJECT"
 
   step "Making the group for what comes from GitHub"
-  case "$(pool_state)" in
+  pool="$(pool_state)"
+  case "$pool" in
     ACTIVE) echo "    It is there." ;;
     DELETED) pools undelete "$POOL" ;;
-    *) pools create "$POOL" --display-name="GitHub backups" ;;
+    "") pools create "$POOL" --display-name="GitHub backups" ;;
+    *) fail "The group is in a state this script does not know: ${pool}." ;;
   esac
 
-  step "Trusting GitHub's word, only for the main branch of ${REPOSITORY}"
+  step "Trusting GitHub's word, only for the main branch of ${REPOSITORY}, while it is private"
   # The id as well as the name: whoever took the name after a deletion would have another id.
   condition="assertion.repository == '${REPOSITORY}'"
   condition+=" && assertion.repository_id == '${repository_id}'"
   condition+=" && assertion.ref == '${BRANCH}'"
+  # Making it public by mistake stops the access, and with it the copies anyone could download.
+  condition+=" && assertion.repository_visibility == 'private'"
   local settings=(
     --issuer-uri="https://token.actions.githubusercontent.com"
     --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id"
     --attribute-condition="$condition"
   )
-  case "$(provider_state)" in
+  provider="$(provider_state)"
+  case "$provider" in
     ACTIVE) providers update-oidc "$PROVIDER" "${settings[@]}" ;;
     DELETED)
       providers undelete "$PROVIDER"
       patiently providers update-oidc "$PROVIDER" "${settings[@]}"
       ;;
-    *) patiently providers create-oidc "$PROVIDER" "${settings[@]}" ;;
+    "") patiently providers create-oidc "$PROVIDER" "${settings[@]}" ;;
+    *) fail "GitHub's provider is in a state this script does not know: ${provider}." ;;
   esac
 
   step "Making the account the backups read with"
-  if account_exists; then
+  account="$(account_if_there)"
+  if [[ -n "$account" ]]; then
     echo "    It is there."
   else
     accounts create "${ACCOUNT%%@*}" --display-name="Reads Firestore for the backups"
@@ -111,10 +195,10 @@ set_up() {
   step "Letting that account read Firestore, and nothing else"
   patiently gcloud projects add-iam-policy-binding "$PROJECT" \
     --member="serviceAccount:${ACCOUNT}" --role="$READ_ROLE" --condition=None
-  roles="$(project_roles)"
+  bindings="$(project_bindings)"
+  roles="$(awk -F'\t' '$2 !~ /^deleted:/ { print $1 }' <<<"$bindings")"
   if [[ "$roles" != "$READ_ROLE" ]]; then
-    printf 'The account should only have %s, but it has:\n%s\n' "$READ_ROLE" "$roles" >&2
-    exit 1
+    fail "The account should only have ${READ_ROLE}, but it has: $(paste -sd' ' - <<<"$roles")"
   fi
 
   step "Letting only that repository act as the account"

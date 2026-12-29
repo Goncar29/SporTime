@@ -5,7 +5,9 @@ import type { Firestore } from "./firestoreRest.ts";
 
 /**
  * Over this many documents nothing is copied: the free plan gives 50,000 reads a day to everyone,
- * and a copy must never be what stops the app.
+ * and a copy must never be what stops the app. The limit is of each run, not of the day: with its
+ * count and its retries, one can cost about 16,500 reads, so three in a day take nearly all. The
+ * workflow counts the runs, and docs/backups.md tells how many are safe.
  */
 export const READ_LIMIT = 15_000;
 

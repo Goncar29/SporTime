@@ -4,7 +4,7 @@
  */
 import { isDeepStrictEqual } from "node:util";
 import type { Copy } from "./copyFormat.ts";
-import { BackupFailure } from "./failure.ts";
+import { BackupFailure, tellable } from "./failure.ts";
 import type { Firestore, StoredDocument, Write } from "./firestoreRest.ts";
 
 /** Checks the paths, and drops those that are inside another one. */
@@ -43,13 +43,17 @@ export interface Comparison {
   extra: string[];
 }
 
-/** It reads every document under those paths, up to `limit`. */
+/**
+ * It reads every document under those paths, up to `limit`. A path that is nowhere is a mistake
+ * in it, which would otherwise pass for nothing being lost.
+ */
 export async function compare(
   copy: Copy,
   db: Pick<Firestore, "pages">,
-  paths: string[],
+  given: string[],
   limit: number,
 ): Promise<Comparison> {
+  const paths = parsePaths(given);
   const stored = new Map<string, StoredDocument>();
   for (const under of paths) {
     for await (const page of db.pages({ under })) {
@@ -60,6 +64,12 @@ export async function compare(
         );
       }
     }
+  }
+
+  const known = [...copy.documents.map(({ path }) => path), ...stored.keys()];
+  const nowhere = given.findIndex((above) => !known.some((path) => isUnder(path, above)));
+  if (nowhere !== -1) {
+    throw new BackupFailure(`Path ${nowhere + 1} is in neither the copy nor the database.`);
   }
 
   const result: Comparison = { missing: [], different: [], equal: [], extra: [] };
@@ -82,6 +92,10 @@ export interface Recovered {
   /** Someone wrote them after they were compared, so they were left as they are. */
   refused: string[];
   failed: string[];
+  /** Not written now, but an answer was lost before, so they may be already. */
+  unsure: string[];
+  /** What stopped it before its end, if anything did. */
+  stopped: string | null;
 }
 
 export async function recover(
@@ -99,17 +113,41 @@ export async function recover(
     fields,
     onlyIf: { updateTime },
   }));
-  const result: Recovered = { created: [], replaced: [], refused: [], failed: [] };
-  const apply = async (writes: Write[], done: string[]) => {
-    const outcomes = await db.write(writes);
-    writes.forEach(({ path }, index) => {
-      const outcome = outcomes[index];
-      if (outcome === "written") done.push(path);
-      else if (outcome === "refused") result.refused.push(path);
-      else result.failed.push(path);
-    });
+  const result: Recovered = {
+    created: [],
+    replaced: [],
+    refused: [],
+    failed: [],
+    unsure: [],
+    stopped: null,
   };
-  if (createMissing) await apply(creates, result.created);
-  if (replaceDifferent) await apply(replaces, result.replaced);
+  const apply = async (writes: Write[], written: string[]) => {
+    const left = writes.values();
+    for await (const group of db.write(writes)) {
+      for (const outcome of group) {
+        const { value } = left.next();
+        if (value) (outcome === "written" ? written : result[outcome]).push(value.path);
+      }
+    }
+  };
+  try {
+    if (createMissing) await apply(creates, result.created);
+    if (replaceDifferent) await apply(replaces, result.replaced);
+  } catch (error) {
+    // What was written until now must still be told.
+    result.stopped = tellable(error);
+  }
   return result;
 }
+
+/**
+ * The path as JSON, with every character that is not seen written as its code. Ids are chosen by
+ * people, and some of those characters give orders to a terminal or turn its text around.
+ */
+export const quoted = (path: string): string =>
+  JSON.stringify(path).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) =>
+    character
+      .split("")
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`)
+      .join(""),
+  );

@@ -24,8 +24,11 @@ export interface Write {
   onlyIf: { exists: false } | { updateTime: string };
 }
 
-/** `refused`: its `onlyIf` did not hold. `failed`: anything else. */
-export type WriteOutcome = "written" | "refused" | "failed";
+/**
+ * `refused`: its `onlyIf` did not hold. `failed`: anything else. `unsure`: either of them after a
+ * try whose answer was lost, which may have written it.
+ */
+export type WriteOutcome = "written" | "refused" | "failed" | "unsure";
 
 export interface FirestoreOptions {
   /** `https://firestore.googleapis.com/v1`, or the emulator's. */
@@ -40,7 +43,7 @@ export interface FirestoreOptions {
 
 export type Firestore = ReturnType<typeof connect>;
 
-export const LIVE_URL = "https://firestore.googleapis.com/v1";
+const LIVE_URL = "https://firestore.googleapis.com/v1";
 
 /**
  * For the whole run, not for each request: a page read again is paid again, and the free quota of
@@ -228,21 +231,24 @@ export function connect({
     };
   }
 
-  /** Writes documents, each one on its own: one that is refused does not stop the others. */
-  async function write(writes: Write[]): Promise<WriteOutcome[]> {
+  /**
+   * Writes documents, each one on its own: one that is refused does not stop the others. It tells
+   * the outcomes group by group, so what was written is known even if a later group fails.
+   */
+  async function* write(writes: Write[]): AsyncGenerator<WriteOutcome[], void> {
     const what = "a group of writes";
-    const outcomes: WriteOutcome[] = [];
     for (const part of inParts(writes)) {
+      const before = retries;
       const answer = await ask("batchWrite", { writes: part }, what);
+      const again = retries < before;
       const { status } = (answer ?? {}) as { status?: { code?: number }[] };
       if (!Array.isArray(status) || status.length !== part.length) throw notUnderstood(what);
-      outcomes.push(
-        ...status.map(({ code = 0 }) =>
-          code === 0 ? "written" : REFUSED_CODES.includes(code) ? "refused" : "failed",
-        ),
-      );
+      yield status.map(({ code = 0 }) => {
+        if (code === 0) return "written";
+        if (again) return "unsure";
+        return REFUSED_CODES.includes(code) ? "refused" : "failed";
+      });
     }
-    return outcomes;
   }
 
   function* inParts(writes: Write[]): Generator<unknown[]> {
@@ -270,10 +276,16 @@ const keepMinusZero = (_key: string, value: unknown): unknown =>
   Object.is(value, -0) ? "-0" : value;
 
 /** Connects as the environment says: to the emulator if it is named, else to the live database. */
-export function connectFromEnvironment(project: string): Firestore {
-  const { FIRESTORE_EMULATOR_HOST: emulator, BACKUP_ACCESS_TOKEN: token } = process.env;
+export function connectFromEnvironment(
+  project: string,
+  env: Record<string, string | undefined> = process.env,
+): { db: Firestore; where: string } {
+  const { FIRESTORE_EMULATOR_HOST: emulator, BACKUP_ACCESS_TOKEN: token } = env;
   // The emulator takes this word as someone the rules do not stop.
-  if (emulator) return connect({ baseUrl: `http://${emulator}/v1`, project, token: "owner" });
+  if (emulator) {
+    const db = connect({ baseUrl: `http://${emulator}/v1`, project, token: "owner" });
+    return { db, where: "the emulator" };
+  }
   if (!token) throw new BackupFailure("BACKUP_ACCESS_TOKEN must hold an access token of Google's.");
-  return connect({ baseUrl: LIVE_URL, project, token });
+  return { db: connect({ baseUrl: LIVE_URL, project, token }), where: "the live database" };
 }

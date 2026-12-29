@@ -41,8 +41,8 @@ Pacific time). The app keeps showing what each device has cached but stops synci
 - **Actions** (save, edit, share, receive): about 10 reads a day.
 
 - **The daily backup**, once for everyone: one read per document in the database. It copies nothing
-  over 15,000 documents, so it takes at most 30% of the daily quota
-  ([backups.md](backups.md#what-it-costs)).
+  over 15,000 documents, so it takes at most about 16,500 reads, a third of the daily quota. Every
+  run by hand costs the same again ([backups.md](backups.md#what-it-costs)).
 
 ## Daily capacity estimate
 

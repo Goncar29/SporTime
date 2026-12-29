@@ -7,7 +7,7 @@ import { READ_LIMIT } from "./copy.ts";
 import { countByCollection, parseCopy } from "./copyFormat.ts";
 import { BackupFailure, runCommand, writeOut } from "./failure.ts";
 import { connectFromEnvironment } from "./firestoreRest.ts";
-import { compare, parsePaths, recover, type Comparison } from "./recover.ts";
+import { compare, parsePaths, quoted, recover, type Comparison } from "./recover.ts";
 
 const USAGE =
   "Usage: runRecover.ts [--list] [--create-missing] [--replace-different] <path>... < copy";
@@ -73,7 +73,8 @@ function table(comparison: Comparison): string {
 
 await runCommand(async () => {
   const { list, createMissing, replaceDifferent, given } = readArguments();
-  const paths = parsePaths(given);
+  // Before anything else, so a mistake in them is told at once.
+  parsePaths(given);
   const whole = given.findIndex((path) => !path.includes("/"));
   if (whole !== -1 && (createMissing || replaceDifferent)) {
     throw new BackupFailure(
@@ -83,19 +84,17 @@ await runCommand(async () => {
 
   const copy = parseCopy(await readInput());
   // Always the database the copy is of.
-  const db = connectFromEnvironment(copy.project);
-  const where = process.env.FIRESTORE_EMULATOR_HOST ? "the emulator" : "the live database";
+  const { db, where } = connectFromEnvironment(copy.project);
   await writeOut(
     `Copy of ${copy.readTime}, compared with ${where} of ${copy.project}.\n` +
       "missing: only in the copy. extra: only in the database.\n\n",
   );
-  const comparison = await compare(copy, db, paths, READ_LIMIT);
+  const comparison = await compare(copy, db, given, READ_LIMIT);
   await writeOut(table(comparison));
   if (list) {
     for (const [name, found] of groupsOf(comparison)) {
       if (name === "equal") continue;
-      // As JSON, so an id with odd characters cannot play tricks on the terminal.
-      for (const path of found) await writeOut(`${name.padEnd(9)}  ${JSON.stringify(path)}\n`);
+      for (const path of found) await writeOut(`${name.padEnd(9)}  ${quoted(path)}\n`);
     }
   }
 
@@ -107,10 +106,12 @@ await runCommand(async () => {
   await writeOut(
     `\nCreated: ${result.created.length}. Replaced: ${result.replaced.length}. Deleted: never.\n`,
   );
-  const left = result.refused.length + result.failed.length;
-  if (left > 0) {
-    throw new BackupFailure(
-      `Not written: ${result.refused.length} that changed after they were compared, ${result.failed.length} that failed. Run it again.`,
-    );
-  }
+  const { refused, failed, unsure, stopped } = result;
+  const problems = [
+    refused.length + failed.length > 0 &&
+      `Not written: ${refused.length} that changed after they were compared, ${failed.length} that failed.`,
+    unsure.length > 0 && `An answer was lost, so ${unsure.length} may already be written.`,
+    stopped !== null && `${stopped} That group may be written in part, and nothing after it was.`,
+  ].filter((problem) => problem !== false);
+  if (problems.length > 0) throw new BackupFailure([...problems, "Compare again."].join(" "));
 });

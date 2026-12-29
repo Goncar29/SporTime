@@ -22,7 +22,7 @@ await runCommand(async () => {
   const { BACKUP_PROJECT: project, GITHUB_STEP_SUMMARY: summaryFile } = process.env;
   if (!project) throw new BackupFailure("BACKUP_PROJECT must hold the project's id.");
 
-  const { readTime, count, byCollection } = await copyDatabase(connectFromEnvironment(project), {
+  const { readTime, count, byCollection } = await copyDatabase(connectFromEnvironment(project).db, {
     limit,
     write: writeOut,
   });

@@ -1,13 +1,19 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer, type RequestListener } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vite-plus/test";
-import { copyDatabase } from "./copy.ts";
+import { READ_LIMIT, copyDatabase } from "./copy.ts";
 import { collectionOf, documentLine, footerLine, headerLine, parseCopy } from "./copyFormat.ts";
+import { BackupFailure, tellable } from "./failure.ts";
 import { connect, type Fields, type FirestoreOptions } from "./firestoreRest.ts";
-import { compare, parsePaths, recover } from "./recover.ts";
+import { compare, parsePaths, quoted, recover } from "./recover.ts";
 import {
   BASE_URL,
   EMULATOR,
@@ -58,6 +64,9 @@ const EVERY_VALUE: Fields = {
     },
   },
   emptyList: { arrayValue: {} },
+  // The emulator stores it as 0, so this only proves that it takes the text a copy holds. That the
+  // sign is kept in the copy is tested in firestoreRest.test.ts.
+  minusZero: { doubleValue: "-0" },
 };
 
 const rules = readFileSync(new URL("../../firestore/firestore.rules", import.meta.url), "utf8");
@@ -113,6 +122,18 @@ async function withServer<T>(answer: RequestListener, work: (host: string) => Pr
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+}
+
+/** Gives the emulator's answer, so a test can stand between it and a process. */
+async function passOn(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const parts: Buffer[] = [];
+  for await (const part of request) parts.push(part as Buffer);
+  const answer = await fetch(`http://${EMULATOR}${request.url}`, {
+    method: "POST",
+    headers: { authorization: "Bearer owner", "content-type": "application/json" },
+    body: Buffer.concat(parts).toString("utf8"),
+  });
+  response.writeHead(answer.status).end(await answer.text());
 }
 
 const scratch = mkdtempSync(join(tmpdir(), "sportime-backup-"));
@@ -287,6 +308,96 @@ describe("copying", () => {
   });
 });
 
+describe("the read limit", () => {
+  /** A database of this many documents, which remembers the size of each page asked for. */
+  async function withDatabaseOf<T>(count: number, work: (host: string) => Promise<T>) {
+    const time = "2026-12-29T10:00:00Z";
+    const pages: number[] = [];
+    let given = 0;
+    const result = await withServer(async (request, response) => {
+      if (request.url?.endsWith(":runAggregationQuery")) {
+        const aggregateFields = { documents: { integerValue: String(count) } };
+        response.end(JSON.stringify([{ result: { aggregateFields }, readTime: time }]));
+        return;
+      }
+      let body = "";
+      for await (const part of request) body += String(part);
+      const { limit } = (JSON.parse(body) as { structuredQuery: { limit: number } })
+        .structuredQuery;
+      pages.push(limit);
+      const page = Array.from({ length: Math.min(limit, count - given) }, () => ({
+        document: {
+          name: `${ROOT}/users/uid-of-ana/history/${(given += 1)}`,
+          createTime: time,
+          updateTime: time,
+        },
+        readTime: time,
+      }));
+      response.end(JSON.stringify(page));
+    }, work);
+    return { result, pages };
+  }
+  const envOf = (host: string) => ({ BACKUP_PROJECT: PROJECT, FIRESTORE_EMULATOR_HOST: host });
+  /** 15,000 in pages of 300, and one more that comes empty and so tells the end. */
+  const EVERY_PAGE = Array.from({ length: 51 }, () => 300);
+
+  it("is 15,000 documents, read 300 at a time", async () => {
+    expect(READ_LIMIT).toBe(15_000);
+    const { result, pages } = await withDatabaseOf(15_000, (host) =>
+      run("runCopy.ts", [], { env: envOf(host) }),
+    );
+    expect(result.code).toBe(0);
+    expect(pages).toEqual(EVERY_PAGE);
+  });
+
+  it("stops a copy of one more before it reads any", async () => {
+    const { result, pages } = await withDatabaseOf(15_001, (host) =>
+      run("runCopy.ts", [], { env: envOf(host) }),
+    );
+    expect(result).toMatchObject({ code: 1, stdout: "" });
+    expect(pages).toEqual([]);
+  });
+
+  it("stops a comparison too, before it writes", async () => {
+    const { result, pages } = await withDatabaseOf(20_000, (host) =>
+      run("runRecover.ts", ["--create-missing", "users/uid-of-ana"], {
+        input: textOf({ "users/uid-of-ana/history/1": {} }),
+        env: envOf(host),
+      }),
+    );
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      "There are over 15000 documents under those paths: nothing was written.\n",
+    );
+    expect(pages).toEqual(EVERY_PAGE);
+  });
+});
+
+it("of an unexpected error only one word is told: its code or its kind", () => {
+  const withCode = (code: unknown) => Object.assign(new Error("Ana Secreta"), { code });
+  expect(tellable(withCode("EPIPE"))).toBe("Stopped by an unexpected error (EPIPE).");
+  expect(tellable(new SyntaxError("Ana Secreta"))).toBe(
+    "Stopped by an unexpected error (SyntaxError).",
+  );
+  expect(tellable(withCode("Ana Secreta"))).toBe("Stopped by an unexpected error (Error).");
+  expect(tellable(withCode("ana@example.com"))).toBe("Stopped by an unexpected error (Error).");
+  for (const odd of ["Ana Secreta", null, undefined, { name: "Ana Secreta" }]) {
+    expect(tellable(odd)).toBe("Stopped by an unexpected error (unknown).");
+  }
+  expect(tellable(new BackupFailure("Ours."))).toBe("Ours.");
+});
+
+it("a listed path cannot play tricks on the terminal, and is still the same path", () => {
+  const tricks = [
+    0x1b, 0x7f, 0x85, 0x9b, 0xad, 0x200b, 0x200f, 0x202e, 0x2028, 0x2029, 0x2066, 0xfeff, 0xe0041,
+  ];
+  const path = `users/${tricks.map((code) => String.fromCodePoint(code)).join("a")}ñ💪"\\`;
+  const shown = quoted(path);
+  expect(shown).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+  expect(shown).toContain("ñ💪");
+  expect(JSON.parse(shown)).toBe(path);
+});
+
 describe("the paths to recover", () => {
   it("are refused when there are none, or one is not a path", () => {
     expect(() => parsePaths([])).toThrow("Tell which paths to recover");
@@ -417,11 +528,13 @@ describe("recovering", () => {
       "users/ab/history/1": ["users/ab/history/1", "users/ab/history/1/deep/x"],
       "directory/ab@example.com": ["directory/ab@example.com"],
       directory: ["directory/ab@example.com", "directory/ab@example.com.ar"],
-      "users/a": [],
     };
     for (const [prefix, paths] of Object.entries(expected)) {
       expect(await under(prefix)).toEqual(paths);
     }
+    await expect(under("users/a")).rejects.toThrow(
+      "Path 1 is in neither the copy nor the database.",
+    );
     await clear();
     await run("runRecover.ts", ["--create-missing", "users/ab"], { input: textOf(all) });
     expect(
@@ -471,16 +584,9 @@ describe("recovering", () => {
     await clear();
     const ended = await withServer(
       async (request, response) => {
-        const parts: Buffer[] = [];
-        for await (const part of request) parts.push(part as Buffer);
         // Someone writes it between the comparison and the write.
         if (request.url?.endsWith(":batchWrite")) await put({ [taken]: text("new") });
-        const answer = await fetch(`http://${EMULATOR}${request.url}`, {
-          method: "POST",
-          headers: { authorization: "Bearer owner", "content-type": "application/json" },
-          body: Buffer.concat(parts).toString("utf8"),
-        });
-        response.writeHead(answer.status).end(await answer.text());
+        await passOn(request, response);
       },
       (host) =>
         run("runRecover.ts", ["--create-missing", "users/uid-of-ana"], {
@@ -491,10 +597,115 @@ describe("recovering", () => {
     expect(ended.code).toBe(1);
     expect(ended.stdout).toContain("Created: 1.");
     expect(ended.stderr).toBe(
-      "Not written: 1 that changed after they were compared, 0 that failed. Run it again.\n",
+      "Not written: 1 that changed after they were compared, 0 that failed. Compare again.\n",
     );
     expect(await rawAnswer(taken)).toContain('"new"');
     expect(await rawAnswer(fine)).toContain('"old"');
+  });
+
+  it("as a process: a path that is nowhere stops it before it writes, told by its number", async () => {
+    await put(EVERYTHING);
+    const input = await copyText();
+    const later = "users/uid-of-ana/routines/later";
+    await remove("users/uid-of-ana/routines/1");
+    await put({ [later]: text("added") });
+    const now = parseCopy(await copyText()).documents;
+    const good = "users/uid-of-ana";
+    const cases: [string[], number][] = [
+      [[good, "users/uid-of-an"], 2],
+      [["Users/uid-of-ana", good], 1],
+      [[good, "users/*"], 2],
+      [[good, `${good}\n`], 2],
+      // Inside another path, which has no need to look at it apart.
+      [[good, `${good}/routines`, `${good}/routine`], 3],
+    ];
+    for (const [paths, number] of cases) {
+      for (const flags of [[], ["--create-missing", "--replace-different"]]) {
+        const ended = await run("runRecover.ts", [...flags, ...paths], { input });
+        expect(ended.code).toBe(1);
+        expect(ended.stderr).toBe(`Path ${number} is in neither the copy nor the database.\n`);
+        expectNothingPersonal(ended.stdout);
+      }
+    }
+    expect(parseCopy(await copyText()).documents).toEqual(now);
+    // In one of the two is enough.
+    for (const path of [later, "users/uid-of-ana/routines/1"]) {
+      expect((await run("runRecover.ts", [path], { input })).code).toBe(0);
+    }
+  });
+
+  it("tells what was written before a group of writes failed for good", async () => {
+    const ids = Array.from({ length: 250 }, (_, index) => `users/uid-of-ana/history/${index}`);
+    const changed = "users/uid-of-ana/workouts/1";
+    const input = textOf(Object.fromEntries([...ids, changed].map((path) => [path, text(path)])));
+    // The first 200 are written, and the second group is refused: by then nothing else is tried.
+    const attempt = async (args: string[], failingGroup: number) => {
+      await clear();
+      await put({ [changed]: text("changed") });
+      let groups = 0;
+      const ended = await withServer(
+        async (request, response) => {
+          if (request.url?.endsWith(":batchWrite")) groups += 1;
+          if (groups === failingGroup) response.writeHead(403).end(PERSONAL.join(" "));
+          else await passOn(request, response);
+        },
+        (host) => run("runRecover.ts", args, { input, env: { FIRESTORE_EMULATOR_HOST: host } }),
+      );
+      expect(groups).toBe(failingGroup);
+      expect(ended.code).toBe(1);
+      expect(ended.stderr).toBe(
+        "Firestore answered 403 to a group of writes. That group may be written in part, and nothing after it was. Compare again.\n",
+      );
+      return ended.stdout;
+    };
+    const both = ["--create-missing", "--replace-different", "users/uid-of-ana"];
+    expect(await attempt(both, 2)).toContain("Created: 200. Replaced: 0.");
+    expect(await attempt(both, 3)).toContain("Created: 250. Replaced: 0.");
+    expect(await rawAnswer(changed)).toContain('"changed"');
+  });
+
+  it("does not say that others changed what it may have written itself", async () => {
+    const path = "users/uid-of-ana/history/1";
+    const input = textOf({ [path]: text("old") });
+    let writes = 0;
+    const ended = await withServer(
+      async (request, response) => {
+        if (!request.url?.endsWith(":batchWrite")) return passOn(request, response);
+        writes += 1;
+        // Written, but its answer is lost.
+        if (writes === 1) {
+          await put({ [path]: text("old") });
+          response.destroy();
+        } else await passOn(request, response);
+      },
+      (host) =>
+        run("runRecover.ts", ["--create-missing", path], {
+          input,
+          env: { FIRESTORE_EMULATOR_HOST: host },
+        }),
+    );
+    expect(writes).toBe(2);
+    expect(ended.code).toBe(1);
+    expect(ended.stdout).toContain("Created: 0.");
+    expect(ended.stderr).toBe("An answer was lost, so 1 may already be written. Compare again.\n");
+  });
+
+  it("always asks the project the copy is of, and tells which database that is", async () => {
+    const asked = new Set<string | undefined>();
+    const ended = await withServer(
+      (request, response) => {
+        asked.add(request.url?.split("/")[3]);
+        response.end("[]");
+      },
+      (host) =>
+        run("runRecover.ts", ["users/a"], {
+          input: textOf({ "users/a/history/1": {} }, "another-project"),
+          env: { FIRESTORE_EMULATOR_HOST: host, BACKUP_PROJECT: PROJECT },
+        }),
+    );
+    expect(ended.code).toBe(0);
+    expect([...asked]).toEqual(["another-project"]);
+    expect(ended.stdout).toContain("compared with the emulator of another-project.\n");
   });
 
   it("refuses what is not whole or not told before asking the database anything", async () => {
@@ -521,6 +732,7 @@ describe("recovering", () => {
       [["--create-missing"], copy, "Tell which paths to recover"],
       [["--create-missing", "users"], copy, "Path 1 is a whole collection"],
       [["--replace-different", "directory"], copy, "Path 1 is a whole collection"],
+      [["--create-missing", "users/uid-of-ana", "users"], copy, "Path 2 is a whole collection"],
       [["--delete", "users/uid-of-ana"], copy, "Usage: "],
     ];
     for (const [given, input, message] of refused) {
@@ -533,11 +745,11 @@ describe("recovering", () => {
 });
 
 /** A copy of these documents, without a database. */
-function textOf(documents: Record<string, Fields>): string {
+function textOf(documents: Record<string, Fields>, project = PROJECT): string {
   const time = "2026-12-29T10:00:00Z";
   const entries = Object.entries(documents);
   return [
-    headerLine({ project: PROJECT, readTime: time, count: entries.length }),
+    headerLine({ project, readTime: time, count: entries.length }),
     ...entries.map(([path, fields]) =>
       documentLine({ path, fields, createTime: time, updateTime: time }),
     ),
