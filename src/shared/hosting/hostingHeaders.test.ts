@@ -1,6 +1,8 @@
 // @vitest-environment node
 import firebaseConfig from "../../../firebase.json";
 import indexHtml from "../../../index.html?raw";
+import securityTxt from "../../../public/security.txt?raw";
+import { CONTACT_EMAIL } from "../domain/contactEmail";
 import { authDomainFor } from "../firebase/firebaseApp";
 
 interface HeaderRule {
@@ -110,6 +112,44 @@ describe("hosting headers", () => {
     expect(header(pageRule(), "X-Frame-Options")).toBe("DENY");
   });
 
+  it("turns off the device features the app never uses, and none it does (security-upkeep S2)", () => {
+    const features = (header(pageRule(), "Permissions-Policy") ?? "").split(", ");
+    expect(features).toEqual(
+      [
+        "accelerometer",
+        "camera",
+        "display-capture",
+        "geolocation",
+        "gyroscope",
+        "hid",
+        "magnetometer",
+        "microphone",
+        "midi",
+        "payment",
+        "serial",
+        "usb",
+      ].map((feature) => `${feature}=()`),
+    );
+    // The screen that stays on, the cues and the copy buttons need these.
+    for (const used of ["screen-wake-lock", "autoplay", "clipboard-write"]) {
+      expect(features.join()).not.toContain(used);
+    }
+  });
+
+  it("keeps other sites' windows apart, but not the pop-up of the Google sign-in (security-upkeep S2)", () => {
+    // With "same-origin" the app would take the pop-up for closed at once, and the sign-in for cancelled.
+    expect(header(pageRule(), "Cross-Origin-Opener-Policy")).toBe("same-origin-allow-popups");
+  });
+
+  it("sends each new header once, only from the rule that leaves /__/ out (security-upkeep S2)", () => {
+    for (const name of ["Permissions-Policy", "Cross-Origin-Opener-Policy"]) {
+      const senders = rules.flatMap((rule) =>
+        rule.headers.filter(({ key }) => key === name).map(() => rule),
+      );
+      expect(senders, name).toEqual([pageRule()]);
+    }
+  });
+
   it("still leaves Firebase's own sign-in pages under /__/ without the app's policy", () => {
     for (const path of ["/", "/index.html", "/sw.js", "/assets/index.js", "/_", "/_x", "/x__"]) {
       expect(coversPath(path), path).toBe(true);
@@ -128,6 +168,44 @@ describe("hosting headers", () => {
     expect(rules.find((rule) => rule.source === "/assets/**")?.headers).toEqual([
       { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
     ]);
+  });
+});
+
+describe("security.txt (security-upkeep S2)", () => {
+  it("is served at its standard address, before the rule that answers everything with the app", () => {
+    // From a file of another name, not to depend on how Hosting ignores names that start with a dot.
+    expect(live.rewrites[0]).toEqual({
+      source: "/.well-known/security.txt",
+      destination: "/security.txt",
+    });
+    expect(live.rewrites.at(-1)?.destination).toBe("/index.html");
+  });
+
+  it("is deployed, with no redirect on its address, and dotfiles still stay out", () => {
+    expect(live.ignore).toEqual(["firebase.json", "**/.*", "**/node_modules/**"]);
+    expect(live).not.toHaveProperty("redirects");
+  });
+
+  // It fails on the day it expires, as a reminder: write a new date, at most a year away.
+  it("has not expired, and holds for a year at most", () => {
+    const expires = [...securityTxt.matchAll(/^Expires: (.+)$/gm)].map(([, date]) => date!);
+    expect(expires).toHaveLength(1);
+    const left = Date.parse(expires[0]!) - Date.now();
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(366 * 24 * 60 * 60 * 1_000);
+  });
+
+  it("says whom to write to, and until when it holds", () => {
+    const fields = new Map(
+      securityTxt
+        .trim()
+        .split("\n")
+        .map((line) => line.split(/: (.*)/s).slice(0, 2) as [string, string]),
+    );
+    expect([...fields.keys()]).toEqual(["Contact", "Expires", "Preferred-Languages", "Canonical"]);
+    expect(fields.get("Contact")).toBe(`mailto:${CONTACT_EMAIL}`);
+    expect(fields.get("Expires")).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(fields.get("Canonical")).toBe("https://sportime-4dc6e.web.app/.well-known/security.txt");
   });
 });
 

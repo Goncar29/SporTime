@@ -36,3 +36,4 @@ An optional lock-screen card (Media Session API), for those who train without mu
 ## Housekeeping
 
 - Old branches are kept until the user decides about them. Never delete branches unasked.
+- public/security.txt expires on 2027-12-29: renew its date before then, or a unit test fails that day.
