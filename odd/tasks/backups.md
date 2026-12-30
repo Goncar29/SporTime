@@ -49,3 +49,4 @@ Branch: feat/backups, from main at c317032. Asked by the user, not in a roadmap.
   - Recovery on the live database, with a saved workout made for it: in the second copy (42 documents), deleted in the app and put back by the user, with their own key and token: "salio bien".
   - Seen with the user: their terminal is zsh, and their home folder was an empty git repository; the guide tells both now.
   - Not seen yet: the first run by schedule, and a copy expiring.
+- L11 (2026-12-30): The user, offered one command for the weekly check: "si hazlo sera mas rapido". scripts/backup/check.sh, test-first (15 RED): it needs neither the uid nor Google's access, only the passphrase. 13 breakages; two were missed and have tests now. Run with --quick against the real repository: all is well, in 6 s.

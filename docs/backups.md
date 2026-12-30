@@ -171,41 +171,22 @@ The fields come back exactly as they were. The times Firestore keeps of when eac
 
 ### Every week
 
-It takes a few minutes, writes nothing, and proves the key, the file and the script. In bash, in the folder of this repository, one block at a time:
+One command, in the folder of this repository. It takes less than a minute, asks only for the passphrase of the key, writes nothing and does not touch the database:
 
-1. There must be a green run for each day. The page of a run tells how many documents each collection had: a sudden drop is a sign of lost data.
+```bash
+bash scripts/backup/check.sh
+```
 
-   ```bash
-   gh run list -R Goncar29/sportime-backups -w backup.yml -L 8
-   ```
+It must end with **All is well**. It looks that:
 
-2. Download the last copy:
+- the repository is private and its daily run is on;
+- there is a copy of every day of the last week, and the last one is under 36 hours old;
+- the documents did not drop by more than a tenth, a sign of lost data, nor get near the limit;
+- the key opens the last copy, and it is whole. The copy is deleted at the end.
 
-   ```bash
-   run="$(gh run list -R Goncar29/sportime-backups -w backup.yml --status success -L 1 --json databaseId --jq '.[0].databaseId')"
-   dir="$(mktemp -d)"
-   gh run download "$run" -R Goncar29/sportime-backups -n backup -D "$dir"
-   key="$(ls ~/sportime-keys/*.age | tail -n 1)"
-   ```
+Each `PROBLEM` says what to do. With `--quick` it asks for nothing, and does not prove the key: do the whole one at least once a month.
 
-3. Paste the token of Cloud Shell (step 4 above), and then your own uid:
-
-   ```bash
-   read -rsp "Access token: " BACKUP_ACCESS_TOKEN; echo; export BACKUP_ACCESS_TOKEN; read -rp "Your uid: " uid
-   ```
-
-4. Almost everything must be `equal`. The first line must tell a copy of today or yesterday:
-
-   ```bash
-   age -d -i "$key" "$dir"/*.age | node scripts/backup/runRecover.ts "users/$uid"
-   ```
-
-5. **Close it all**, also if something failed:
-
-   ```bash
-   unset BACKUP_ACCESS_TOKEN
-   rm -r "$dir"
-   ```
+To prove the recovery too, compare your own account, with steps 2 to 6 and 8 of above: almost everything must be `equal`.
 
 ## What it costs
 

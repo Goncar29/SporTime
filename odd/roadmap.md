@@ -40,4 +40,4 @@ An optional lock-screen card (Media Session API), for those who train without mu
 - Never delete branches unasked. feat/routine-groups and feat/history-session-edit came from the other PC and stay, as the user asked on 2026-12-29.
 - Dependabot tells of advisories on GitHub and proposes their fixes since 2026-12-29.
 - public/security.txt expires on 2027-12-29: renew its date before then, or a unit test fails that day.
-- Every week, the check of docs/backups.md: a schedule that stops tells nobody, and the copies expire after 28 days.
+- Every week, `bash scripts/backup/check.sh`: a schedule that stops tells nobody, and the copies expire after 28 days.
