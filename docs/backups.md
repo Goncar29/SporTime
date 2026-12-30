@@ -23,7 +23,7 @@ What GitHub keeps can only be opened with a key that only the owner has. But to 
 
 Recovering compares a copy with the database for the paths you name, and writes nothing until you ask. It never deletes. It needs Node 24, [age](https://github.com/FiloSottile/age), `gh` signed in and the private key.
 
-Use bash, in the folder of this repository. **Paste one block at a time**, and keep the same terminal to the end.
+Use bash, in the folder of this repository: if the terminal is zsh, type `bash` first, as its `read` is another one. **Paste one block at a time**, and keep the same terminal to the end.
 
 1. **Stop what is losing it.** If it is a bug, publish the fix first.
 
@@ -171,7 +171,7 @@ The fields come back exactly as they were. The times Firestore keeps of when eac
 
 ### Every week
 
-It takes a few minutes, writes nothing, and proves the key, the file and the script. In the folder of this repository, one block at a time:
+It takes a few minutes, writes nothing, and proves the key, the file and the script. In bash, in the folder of this repository, one block at a time:
 
 1. There must be a green run for each day. The page of a run tells how many documents each collection had: a sudden drop is a sign of lost data.
 
@@ -241,7 +241,7 @@ It is a file in `~/sportime-keys`, outside any repository, locked with a passphr
 bash scripts/backup/newKey.sh
 ```
 
-It never touches the key there was. It asks for the passphrase, checks that the new key opens what it closes, and only then tells the public key and the two steps that are left: keep the file in a second place, and save the public key as the variable. If anything fails, it leaves no file and tells no public key, and the backups go on as they were.
+It never touches the key there was. It asks for the passphrase, checks that the new key opens what it closes, and only then tells the public key and the two steps that are left: keep the file in a second place, and save the public key as the variable. If anything fails, it leaves no file and tells no public key, and the backups go on as they were. It refuses if the home folder is itself a git repository: rename that `.git` if it is an empty one.
 
 Use the same version of `age` or a newer one to open a copy: what version 1.4 makes does not open with one before 1.3. The workflow brings its own, and takes the keys of any.
 

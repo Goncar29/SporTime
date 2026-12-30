@@ -28,7 +28,7 @@ Branch: feat/backups, from main at c317032. Asked by the user, not in a roadmap.
 - [x] T1 (S1) GitHub's alerts and fixes for advisories; old branches. Route: inline. Evidence: L1
 - [x] T2 (S4, S5, D3-D6, D9) scripts/backup: copy and recover, tested against the emulator. Route: worker, test-first. Commit: the one that adds copy.ts
 - [x] T3 (S2, S4, D1, D7, D8) Privacy text, docs/backups.md, the set-up script and the workflow for the private repository. Route: the same worker. Commit: the one that adds setup.sh
-- [ ] T4 Independent verify; the key and Cloud Shell by the user; the private repository; publish; a first copy, and one recovered to prove it. Route: parent and user. Evidence:
+- [x] T4 Independent verify; the key and Cloud Shell by the user; the private repository; publish; a first copy, and one recovered to prove it. Route: parent and user. Evidence: L7-L10
 
 ## Log
 
@@ -44,3 +44,8 @@ Branch: feat/backups, from main at c317032. Asked by the user, not in a roadmap.
 - L8 (2026-12-29): All of it fixed by the same worker, test-first: newKey.sh, a guard on runs by hand, weekly checks, what was written told truly, setup.sh telling "not there" from a failure. 58 breakages, all caught in the end. Rules suite 439/439.
   - By the parent with the real age: newKey.sh with a good, a mismatched and a wrong passphrase, and twice: it leaves nothing on failure and never touches the old key. It showed what stand-ins could not: age makes since 1.4 a kind of key that the 1.1.1 of GitHub's machine does not know. The workflow now brings 1.4.0, checked by its sum, and the smallest file accepted went from 1,000 to 4,000 bytes, as nothing encrypted with that key takes 1,659. Both kinds of key closed and opened a copy.
 - L9 (2026-12-29): Verified again by gentle-ai-verify: "fit to be turned on", once the ids of the four actions are checked, which the parent had done with gh api: they are the versions named. Fixed after it, by the parent: "Re-run" escaped the guard on runs by hand; the recovery of a whole database failed when nobody was in the search by email, and compared the wrong thing at its end; a wait when Google is slow to show the new group. 6 breakages, all caught.
+- L10 (2026-12-30): Live. PR #67 merged by the user as adb5909 and deployed first, 116 files identical, with the privacy text. Then the user made the key (age 1.2.1), kept a second one on a USB stick, and ran setup.sh in Cloud Shell, which had to wait once for the new account to be known. The private repository runs the workflow at adb5909.
+  - First run by hand: green, 41 documents, 28.4 KB, expires in 28 days; nothing readable in the file, no token nor email in the log. That proves the count, the query of everything, the access without a key and the read-only role against Google.
+  - Recovery on the live database, with a saved workout made for it: in the second copy (42 documents), deleted in the app and put back by the user, with their own key and token: "salio bien".
+  - Seen with the user: their terminal is zsh, and their home folder was an empty git repository; the guide tells both now.
+  - Not seen yet: the first run by schedule, and a copy expiring.

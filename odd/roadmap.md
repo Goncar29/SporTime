@@ -24,6 +24,8 @@ This file is the shared roadmap, so both PCs see it. Engram memory is per PC and
 | 16  | Weekly volume per muscle                         | weekly-muscles.md                                          | #59      |
 | 17  | Gym mode, and a timer the phone closed           | gym-mode.md                                                | #60      |
 | 18  | Feedback by email                                | feedback.md                                                | #61      |
+| 19  | Security headers and dependencies                | security-upkeep.md                                         | #65, #66 |
+| 20  | Our own daily encrypted backups                  | backups.md                                                 | #67      |
 
 ## Next, in the agreed order (2026-12-22)
 
@@ -38,3 +40,4 @@ An optional lock-screen card (Media Session API), for those who train without mu
 - Never delete branches unasked. feat/routine-groups and feat/history-session-edit came from the other PC and stay, as the user asked on 2026-12-29.
 - Dependabot tells of advisories on GitHub and proposes their fixes since 2026-12-29.
 - public/security.txt expires on 2027-12-29: renew its date before then, or a unit test fails that day.
+- Every week, the check of docs/backups.md: a schedule that stops tells nobody, and the copies expire after 28 days.
