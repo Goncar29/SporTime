@@ -23,7 +23,7 @@ What GitHub keeps can only be opened with a key that only the owner has. But to 
 
 Recovering compares a copy with the database for the paths you name, and writes nothing until you ask. It never deletes. It needs Node 24, [age](https://github.com/FiloSottile/age), `gh` signed in and the private key.
 
-Use bash, in the folder of this repository. **Paste one block at a time**, and keep the same terminal to the end.
+Use bash, in the folder of this repository: if the terminal is zsh, type `bash` first, as its `read` is another one. **Paste one block at a time**, and keep the same terminal to the end.
 
 1. **Stop what is losing it.** If it is a bug, publish the fix first.
 
@@ -171,41 +171,22 @@ The fields come back exactly as they were. The times Firestore keeps of when eac
 
 ### Every week
 
-It takes a few minutes, writes nothing, and proves the key, the file and the script. In the folder of this repository, one block at a time:
+One command, in the folder of this repository. It takes less than a minute, asks only for the passphrase of the key, writes nothing and does not touch the database:
 
-1. There must be a green run for each day. The page of a run tells how many documents each collection had: a sudden drop is a sign of lost data.
+```bash
+bash scripts/backup/check.sh
+```
 
-   ```bash
-   gh run list -R Goncar29/sportime-backups -w backup.yml -L 8
-   ```
+It must end with **All is well**. It looks that:
 
-2. Download the last copy:
+- the repository is private and its daily run is on;
+- there is a copy of every day of the last week, and the last one is under 36 hours old;
+- the documents did not drop by more than a tenth, a sign of lost data, nor get near the limit;
+- the key opens the last copy, and it is whole. The copy is deleted at the end.
 
-   ```bash
-   run="$(gh run list -R Goncar29/sportime-backups -w backup.yml --status success -L 1 --json databaseId --jq '.[0].databaseId')"
-   dir="$(mktemp -d)"
-   gh run download "$run" -R Goncar29/sportime-backups -n backup -D "$dir"
-   key="$(ls ~/sportime-keys/*.age | tail -n 1)"
-   ```
+Each `PROBLEM` says what to do. With `--quick` it asks for nothing, and does not prove the key: do the whole one at least once a month.
 
-3. Paste the token of Cloud Shell (step 4 above), and then your own uid:
-
-   ```bash
-   read -rsp "Access token: " BACKUP_ACCESS_TOKEN; echo; export BACKUP_ACCESS_TOKEN; read -rp "Your uid: " uid
-   ```
-
-4. Almost everything must be `equal`. The first line must tell a copy of today or yesterday:
-
-   ```bash
-   age -d -i "$key" "$dir"/*.age | node scripts/backup/runRecover.ts "users/$uid"
-   ```
-
-5. **Close it all**, also if something failed:
-
-   ```bash
-   unset BACKUP_ACCESS_TOKEN
-   rm -r "$dir"
-   ```
+To prove the recovery too, compare your own account, with steps 2 to 6 and 8 of above: almost everything must be `equal`.
 
 ## What it costs
 
@@ -241,7 +222,7 @@ It is a file in `~/sportime-keys`, outside any repository, locked with a passphr
 bash scripts/backup/newKey.sh
 ```
 
-It never touches the key there was. It asks for the passphrase, checks that the new key opens what it closes, and only then tells the public key and the two steps that are left: keep the file in a second place, and save the public key as the variable. If anything fails, it leaves no file and tells no public key, and the backups go on as they were.
+It never touches the key there was. It asks for the passphrase, checks that the new key opens what it closes, and only then tells the public key and the two steps that are left: keep the file in a second place, and save the public key as the variable. If anything fails, it leaves no file and tells no public key, and the backups go on as they were. It refuses if the home folder is itself a git repository: rename that `.git` if it is an empty one.
 
 Use the same version of `age` or a newer one to open a copy: what version 1.4 makes does not open with one before 1.3. The workflow brings its own, and takes the keys of any.
 

@@ -446,3 +446,157 @@ describe("the workflow", () => {
     expect(existsSync(path)).toBe(false);
   });
 });
+
+describe("check.sh", () => {
+  const HOUR = 3_600_000;
+  const NOW = Date.UTC(2027, 0, 20, 15);
+  const dailyRun = (daysAgo: number, count = 42) => ({
+    databaseId: 1000 - daysAgo,
+    // The schedule's hour.
+    createdAt: new Date(Date.UTC(2027, 0, 20 - daysAgo, 8, 23)).toISOString().replace(".000", ""),
+    count,
+  });
+  const WEEK = Array.from({ length: 9 }, (_, daysAgo) => dailyRun(daysAgo));
+
+  /** A copy as runCopy.ts writes it, with someone's data in it. */
+  const copyOf = (count: number) =>
+    [
+      {
+        format: "sportime-backup",
+        version: 1,
+        project: "p",
+        readTime: "2027-01-20T08:24:00Z",
+        count,
+      },
+      ...Array.from({ length: count }, (_, id) => ({
+        path: `users/uid-of-ana/history/${id}`,
+        fields: { name: { stringValue: "Ana Secreta" } },
+        createTime: "t",
+        updateTime: "t",
+      })),
+      { end: true, count },
+    ]
+      .map((line) => `${JSON.stringify(line)}\n`)
+      .join("");
+
+  interface World {
+    runs?: ReturnType<typeof dailyRun>[];
+    isPrivate?: boolean;
+    state?: string;
+    copy?: string;
+    opens?: boolean;
+    now?: number;
+  }
+  const check = (
+    {
+      runs = WEEK,
+      isPrivate = true,
+      state = "active",
+      copy = copyOf(42),
+      opens = true,
+      now = NOW,
+    }: World,
+    ...args: string[]
+  ) => {
+    writeFileSync(join(scratch, "runs.json"), JSON.stringify(runs));
+    writeFileSync(join(scratch, "copy"), copy);
+    mkdirSync(join(scratch, "sportime-keys"), { recursive: true });
+    for (const day of ["2026-01-01", "2026-12-29"]) {
+      writeFileSync(join(scratch, "sportime-keys", `backup-key-${day}-101112.age`), day);
+    }
+    standIn("date", `exec /usr/bin/env -i /bin/date "$@"`);
+    standIn(
+      "gh",
+      `case "$1 $2" in
+         "api repos/Goncar29/sportime-backups") echo ${isPrivate} ;;
+         "api repos/Goncar29/sportime-backups/actions/workflows/backup.yml") echo ${state} ;;
+         "run list") while [[ "$1" != "--jq" ]]; do shift; done; jq -r "$2" "$HOME/runs.json" ;;
+         "run view") echo "x	y	Copied $(jq -r ".[] | select(.databaseId == $3) | .count" "$HOME/runs.json") documents, as of" ;;
+         "run download") echo "$3" > "$HOME/downloaded"; while [[ "$1" != "-D" ]]; do shift; done; echo closed > "$2/sportime.age"; echo "$2" > "$HOME/folder" ;;
+         *) exit 1 ;;
+       esac`,
+    );
+    standIn("age", `echo "$@" > "$HOME/age-asked"; ${opens ? 'cat "$HOME/copy"' : "exit 1"}`);
+    return bash([fileHere("check.sh"), ...args], { CHECK_NOW: String(now / 1000) });
+  };
+  const folderLeft = () => existsSync(readFileSync(join(scratch, "folder"), "utf8").trim());
+
+  it("says all is well, opening the last copy with the newest key, and leaves nothing", () => {
+    const { status, stdout, stderr } = check({});
+    expect(stderr).toBe("");
+    expect(stdout).not.toContain("PROBLEM");
+    expect(stdout).toContain("All is well");
+    expect(stdout).toContain("42 documents");
+    expect(status).toBe(0);
+    expect(readFileSync(join(scratch, "downloaded"), "utf8").trim()).toBe("1000");
+    expect(readFileSync(join(scratch, "age-asked"), "utf8")).toContain("backup-key-2026-12-29");
+    expect(folderLeft()).toBe(false);
+    for (const personal of ["uid-of-ana", "Ana Secreta"]) expect(stdout).not.toContain(personal);
+  });
+
+  it.each<[string, World, string]>([
+    ["the last copy is old", { runs: WEEK.slice(2) }, "last copy"],
+    ["there is none", { runs: [] }, "no copy"],
+    ["a day has none", { runs: WEEK.filter((_, daysAgo) => daysAgo !== 3) }, "2027-01-17"],
+    ["the repository is public", { isPrivate: false }, "public"],
+    ["the schedule is off", { state: "disabled_inactivity" }, "disabled_inactivity"],
+    ["the documents drop", { runs: [dailyRun(0, 33), ...WEEK.slice(1)], copy: copyOf(33) }, "33"],
+    ["they get near the limit", { runs: WEEK.map((run) => ({ ...run, count: 12_001 })) }, "15,000"],
+    ["the key does not open it", { opens: false }, "did not open"],
+    ["the copy is cut", { copy: copyOf(42).slice(0, -30) }, "did not open"],
+    ["it has other documents than its run said", { copy: copyOf(41) }, "41"],
+  ])("tells it, and fails, when %s", (_, world, told) => {
+    const { status, stdout } = check(world);
+    expect(stdout).toMatch(/PROBLEM/);
+    expect(stdout).toContain(told);
+    expect(stdout).not.toContain("All is well");
+    expect(status).toBe(1);
+    if (existsSync(join(scratch, "folder"))) expect(folderLeft()).toBe(false);
+  });
+
+  it("does not take for missing the days before the first copy, nor today", () => {
+    const beforeTodays = Date.UTC(2027, 0, 20, 7);
+    expect(check({ runs: WEEK.slice(1, 3), now: beforeTodays }).status).toBe(0);
+  });
+
+  it("takes a last copy of up to 36 hours", () => {
+    const last = Date.parse(WEEK[1]!.createdAt);
+    expect(check({ runs: WEEK.slice(1), now: last + 35.9 * HOUR }).status).toBe(0);
+    expect(check({ runs: WEEK.slice(1), now: last + 36.1 * HOUR }).status).toBe(1);
+  });
+
+  it("can do without the key, saying that it did not open any", () => {
+    const { status, stdout } = check({ opens: false }, "--quick");
+    expect(status).toBe(0);
+    expect(stdout).toContain("not opened");
+    expect(existsSync(join(scratch, "downloaded"))).toBe(false);
+  });
+
+  it.each([
+    "api repos/Goncar29/sportime-backups",
+    "api repos/Goncar29/sportime-backups/actions",
+    "run list",
+    "run view",
+    "run download",
+  ])("stops when GitHub does not answer to %s, never saying that all is well", (asked) => {
+    check({});
+    const script = readFileSync(join(bin, "gh"), "utf8").replace("#!/usr/bin/env bash", "");
+    const exact = asked.endsWith("backups") ? "" : "*";
+    standIn("gh", `case "$1 $2" in "${asked}"${exact}) exit 1 ;; esac\n${script}`);
+    const { status, stdout, stderr } = bash([fileHere("check.sh")], {
+      CHECK_NOW: String(NOW / 1000),
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain("GitHub did not answer");
+    expect(stdout).not.toContain("PROBLEM");
+    expect(stdout).not.toContain("All is well");
+  });
+
+  it("does not trust a copy that age gave whole and then refused", () => {
+    check({});
+    standIn("age", 'cat "$HOME/copy"; exit 1');
+    const { status, stdout } = bash([fileHere("check.sh")], { CHECK_NOW: String(NOW / 1000) });
+    expect(status).toBe(1);
+    expect(stdout).toContain("did not open");
+  });
+});
